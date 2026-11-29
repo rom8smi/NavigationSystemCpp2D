@@ -1,5 +1,8 @@
 #include "main_component.hpp"
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/input_event_mouse_button.hpp>
+#include <godot_cpp/classes/input_event_mouse_motion.hpp>
+#include "rts/godot_wrapper/godot_utils.hpp"
 
 void MainComponent::_bind_methods()
 {
@@ -46,5 +49,18 @@ void MainComponent::_input(const Ref<InputEvent> &event)
 {
 	if (Engine::get_singleton()->is_editor_hint() == false)
 	{
+		if (event->is_class("InputEventMouseMotion"))
+		{
+			Ref<InputEventMouseMotion> motion_event = static_cast<Ref<InputEventMouseMotion>>(event);
+			main_system.input_mouse_position(GodotUtils::to_float2(motion_event->get_position()));
+		}
+		else if (event->is_class("InputEventMouseButton"))
+		{
+			Ref<InputEventMouseButton> button_event = static_cast<Ref<InputEventMouseButton>>(event);
+			if (button_event->get_button_index() == 1)
+			{
+				main_system.input_left_mouse_button(button_event->is_pressed());
+			}
+		}
 	}
 }

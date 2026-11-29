@@ -12,9 +12,9 @@ namespace NavigationSystemCode
         GodotScreenSystem &godot_screen_system,
         GodotWorld &godot_world)
     {
-        control.create(p_main_component.node);
-        fps_counter_ui_system.create(control);
-        navigation_tests_ui_system.create(control, godot_screen_system);
+        ui_renderer.create(p_main_component.node);
+        fps_counter_ui_system.create(ui_renderer);
+        navigation_tests_ui_system.create(ui_renderer, godot_screen_system);
     }
 
     void UISystem::process(
@@ -22,21 +22,24 @@ namespace NavigationSystemCode
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
         NavigationTestsSystem &navigation_tests_system,
+        const MouseMotion &mouse_motion,
         float delta)
     {
-        fps_counter_ui_system.process(delta);
+        fps_counter_ui_system.process(ui_renderer, delta);
 
         navigation_tests_ui_system.process(
+            ui_renderer,
             navigation_tests_system,
             godot_screen_system,
             navigation_system,
-            godot_world);
+            godot_world,
+            mouse_motion);
     }
 
     void UISystem::apply_scene(
         Scene &scene,
         GodotScreenSystem &godot_screen_system)
     {
-        navigation_tests_ui_system.set_visible(scene.run_navigation_tests, godot_screen_system);
+        navigation_tests_ui_system.set_visible(ui_renderer, scene.run_navigation_tests, godot_screen_system);
     }
 }

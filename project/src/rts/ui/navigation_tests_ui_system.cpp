@@ -9,11 +9,11 @@
 namespace NavigationSystemCode
 {
     void NavigationTestsUISystem::create(
-        GodotControlWrapper &godot_control,
+        GodotUIRenderer &ui_renderer,
         GodotScreenSystem &godot_screen_system)
     {
         set_button_and_scene_references();
-        create_buttons(godot_control, godot_screen_system);
+        create_buttons(ui_renderer, godot_screen_system);
 
         last_window_width = godot_screen_system.window_width;
         last_window_height = godot_screen_system.window_height;
@@ -70,46 +70,48 @@ namespace NavigationSystemCode
     }
 
     void NavigationTestsUISystem::create_buttons(
-        GodotControlWrapper &godot_control,
+        GodotUIRenderer &ui_renderer,
         GodotScreenSystem &godot_screen_system)
     {
-        button_colors.create(godot_control, number_of_buttons);
-        button_texts.create(godot_control, number_of_buttons);
-        buttons.create(godot_control, number_of_buttons);
-        update_buttons_size(godot_screen_system);
+        button_colors.create(ui_renderer, number_of_buttons);
+        button_texts.create(ui_renderer, number_of_buttons);
+        buttons.create(number_of_buttons);
+        update_buttons_size(ui_renderer, godot_screen_system);
 
         Rgba button_color = Rgba(0.8f, 0.8f, 0.8f, 1.0f);
-        button_colors.set_color(button_color);
+        button_colors.set_color(ui_renderer, button_color);
 
         for (int i = 0; i < button_names.size(); i++)
         {
             string name = "[center]" + button_names[i] + "[/center]";
-            button_texts.set_text(name, i);
+            button_texts.set_text(ui_renderer, name, i);
         }
 
-        button_texts.set_use_text_bbcode(true);
+        button_texts.set_use_text_bbcode(ui_renderer, true);
 
         Rgba text_color = RgbaPresets::black();
-        button_texts.set_text_color(text_color);
+        button_texts.set_text_color(ui_renderer, text_color);
     }
 
     void NavigationTestsUISystem::process(
+        GodotUIRenderer &ui_renderer,
         NavigationTestsSystem &navigation_tests_system,
         GodotScreenSystem &godot_screen_system,
         NavigationSystem &navigation_system,
-        GodotWorld &godot_world)
+        GodotWorld &godot_world,
+        const MouseMotion &mouse_motion)
     {
         if (MathUtils::abs(last_window_width - godot_screen_system.window_width) > 0.01f ||
             MathUtils::abs(last_window_height - godot_screen_system.window_height) > 0.01f)
         {
-            update_buttons_size(godot_screen_system);
+            update_buttons_size(ui_renderer, godot_screen_system);
             last_window_width = godot_screen_system.window_width;
             last_window_height = godot_screen_system.window_height;
         }
 
         int press_mode;
         int index;
-        buttons.process(press_mode, index);
+        buttons.process(mouse_motion, press_mode, index);
 
         if (index != -1 && press_mode == UIButtonPressMode::PRESSED_DOWN)
         {
@@ -125,7 +127,7 @@ namespace NavigationSystemCode
         }
     }
 
-    void NavigationTestsUISystem::update_buttons_size(GodotScreenSystem &godot_screen_system)
+    void NavigationTestsUISystem::update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system)
     {
         float button_width = godot_screen_system.to_absolute_width(0.2f);
         float button_height = godot_screen_system.to_absolute_height(0.04f);
@@ -138,22 +140,22 @@ namespace NavigationSystemCode
         Float2 size = Float2(button_width, button_height);
         Float2 gap = Float2(0.0f, button_height_with_gap);
 
-        button_colors.set_positions(begin, size, gap);
-        button_texts.set_positions(begin, size, gap);
+        button_colors.set_positions(ui_renderer, begin, size, gap);
+        button_texts.set_positions(ui_renderer, begin, size, gap);
         buttons.set_positions(begin, size, gap);
 
-        button_texts.set_font_size(button_height * 1.5f / 3.0f);
+        button_texts.set_font_size(ui_renderer, button_height * 1.5f / 3.0f);
     }
 
-    void NavigationTestsUISystem::set_visible(bool visible, GodotScreenSystem &godot_screen_system)
+    void NavigationTestsUISystem::set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system)
     {
-        button_colors.set_visible(visible);
-        button_texts.set_visible(visible);
+        button_colors.set_visible(ui_renderer, visible);
+        button_texts.set_visible(ui_renderer, visible);
         buttons.set_visible(visible);
 
         if (visible)
         {
-            update_buttons_size(godot_screen_system);
+            update_buttons_size(ui_renderer, godot_screen_system);
         }
     }
 }

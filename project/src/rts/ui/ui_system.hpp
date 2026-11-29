@@ -2,7 +2,7 @@
 #define UI_SYSTEM_HPP
 
 #include <godot_cpp/classes/node.hpp>
-#include "rts/godot_wrapper/godot_control_wrapper.hpp"
+#include "rts/godot_wrapper/godot_ui_renderer.hpp"
 #include "fps_counter_ui_system.hpp"
 #include "navigation_tests_ui_system.hpp"
 
@@ -12,7 +12,7 @@ namespace NavigationSystemCode
 {
     struct UISystem
     {
-        GodotControlWrapper control;
+        GodotUIRenderer ui_renderer;
         FPSCounterUISystem fps_counter_ui_system;
         NavigationTestsUISystem navigation_tests_ui_system;
 
@@ -25,6 +25,7 @@ namespace NavigationSystemCode
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
             NavigationTestsSystem &navigation_tests_system,
+            const MouseMotion &mouse_motion,
             float delta);
         void apply_scene(
             Scene &scene,
