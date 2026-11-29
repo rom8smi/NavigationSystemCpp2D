@@ -3,14 +3,14 @@
 
 namespace NavigationSystemCode
 {
-    void ButtonUIDirectionalGroup::create(GodotControlWrapper &p_godot_control, int p_ui_elements_count)
+    void ButtonUIDirectionalGroup::create(int p_ui_elements_count)
     {
         ui_elements_count = p_ui_elements_count;
         ui_elements.resize(ui_elements_count);
 
         for (int i = 0; i < ui_elements_count; i++)
         {
-            ui_elements[i].create(p_godot_control);
+            ui_elements[i].create();
         }
     }
 
@@ -107,12 +107,12 @@ namespace NavigationSystemCode
         return -1;
     }
 
-    void ButtonUIDirectionalGroup::process(int &press_mode, int &index)
+    void ButtonUIDirectionalGroup::process(const MouseMotion &mouse_motion, int &press_mode, int &index)
     {
         for (int i = 0; i < ui_elements_count; i++)
         {
             int button_press_mode;
-            ui_elements[i].process(button_press_mode);
+            ui_elements[i].process(mouse_motion, button_press_mode);
 
             if (button_press_mode != UIButtonPressMode::UNPRESSED)
             {

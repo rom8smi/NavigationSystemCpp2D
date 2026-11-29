@@ -2,7 +2,6 @@
 #define NAVIGATION_TESTS_UI_SYSTEM_HPP
 
 #include "rts/navigation/navigation_tests/navigation_tests_system.hpp"
-#include "rts/godot_wrapper/godot_control_wrapper.hpp"
 #include "rts/godot_wrapper/godot_screen_system.hpp"
 #include "rts/math/float2.hpp"
 #include "rts/math/rgba.hpp"
@@ -25,19 +24,21 @@ namespace NavigationSystemCode
         float last_window_height;
 
         void create(
-            GodotControlWrapper &godot_control,
+            GodotUIRenderer &ui_renderer,
             GodotScreenSystem &godot_screen_system);
         void set_button_and_scene_references();
         void create_buttons(
-            GodotControlWrapper &godot_control,
+            GodotUIRenderer &ui_renderer,
             GodotScreenSystem &godot_screen_system);
         void process(
+            GodotUIRenderer &ui_renderer,
             NavigationTestsSystem &navigation_tests_system,
             GodotScreenSystem &godot_screen_system,
             NavigationSystem &navigation_system,
-            GodotWorld &godot_world);
-        void update_buttons_size(GodotScreenSystem &godot_screen_system);
-        void set_visible(bool visible, GodotScreenSystem &godot_screen_system);
+            GodotWorld &godot_world,
+            const MouseMotion &mouse_motion);
+        void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);
+        void set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system);
     };
 }
 

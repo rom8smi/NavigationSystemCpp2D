@@ -44,7 +44,18 @@ namespace NavigationSystemCode
             navigation_system,
             godot_world,
             navigation_tests_system,
+            mouse_motion,
             delta);
+    }
+
+    void MainSystem::input_mouse_position(const Float2 &position)
+    {
+        mouse_motion.set_position(position);
+    }
+
+    void MainSystem::input_left_mouse_button(bool pressed)
+    {
+        mouse_motion.set_left_mouse_button_pressed(pressed);
     }
 
     void MainSystem::set_from_loaded_scene()

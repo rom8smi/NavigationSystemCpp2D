@@ -5,6 +5,7 @@
 #include "rts/godot_wrapper/godot_world.hpp"
 #include "rts/navigation/navigation_system.hpp"
 #include "rts/ui/ui_system.hpp"
+#include "rts/input/mouse_motion.hpp"
 
 namespace NavigationSystemCode
 {
@@ -16,12 +17,15 @@ namespace NavigationSystemCode
 		GodotScreenSystem godot_screen_system;
 		NavigationSystem navigation_system;
 		NavigationTestsSystem navigation_tests_system;
+        MouseMotion mouse_motion;
 
 		MainSystem();
 		MainSystem(GodotWorld p_godot_world);
 
 		void ready();
 		void process(float delta);
+        void input_mouse_position(const Float2 &position);
+        void input_left_mouse_button(bool pressed);
 
         void set_from_loaded_scene();
         void reset();

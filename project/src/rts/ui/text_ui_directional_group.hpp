@@ -2,25 +2,25 @@
 #define TEXT_UI_DIRECTIONAL_GROUP_HPP
 
 #include <vector>
-#include "rts/godot_wrapper/godot_rich_text_label_wrapper.hpp"
+#include "ui_rich_text_label.hpp"
 
 namespace NavigationSystemCode
 {
     struct TextUIDirectionalGroup
     {
-        vector<GodotRichTextLabelWrapper> ui_elements;
+        vector<UIRichTextLabel> ui_elements;
         int ui_elements_count;
 
-        void create(GodotControlWrapper &p_godot_control, int p_ui_elements_count);
-        void set_positions(Float2 &begin, Float2 &size, Float2 &gap);
-        void set_text(const string &text, int index);
-        void set_font_size(int font_size);
-        void set_text_color(Rgba &rgba);
-        void set_element_text_color(int index, Rgba &rgba);
-        void set_use_text_bbcode(bool value);
-        void set_vertical_alignment_center();
-        void set_visible(bool visible);
-        void set_element_visible(int index, bool visible);
+        void create(GodotUIRenderer &ui_renderer, int p_ui_elements_count);
+        void set_positions(GodotUIRenderer &ui_renderer, Float2 &begin, Float2 &size, Float2 &gap);
+        void set_text(GodotUIRenderer &ui_renderer, const string &text, int index);
+        void set_font_size(GodotUIRenderer &ui_renderer, int font_size);
+        void set_text_color(GodotUIRenderer &ui_renderer, Rgba &rgba);
+        void set_element_text_color(GodotUIRenderer &ui_renderer, int index, Rgba &rgba);
+        void set_use_text_bbcode(GodotUIRenderer &ui_renderer, bool value);
+        void set_vertical_alignment_center(GodotUIRenderer &ui_renderer);
+        void set_visible(GodotUIRenderer &ui_renderer, bool visible);
+        void set_element_visible(GodotUIRenderer &ui_renderer, int index, bool visible);
         bool is_element_visible(int index);
     };
 }
