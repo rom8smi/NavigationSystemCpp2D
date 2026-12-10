@@ -7,7 +7,7 @@ namespace rts
     {
         use_debug_agents_mover = false;
         use_debug_nav_mesh = false;
-        nav_mesh_version = 0;
+        nav_mesh_updated = false;
 
         agentTypes = p_agent_types;
 
@@ -39,7 +39,7 @@ namespace rts
         {
             navMesh.Create(p_obstacles, p_bounds, p_reason);
         }
-        nav_mesh_version++;
+        nav_mesh_updated = true;
     }
 
     void NavigationSystem::process(float delta)
@@ -178,6 +178,7 @@ namespace rts
 
     void NavigationSystem::reset()
     {
+        nav_mesh_updated = false;
         agents.clear();
         agentPositions.clear();
         agentNeighbours.clear();

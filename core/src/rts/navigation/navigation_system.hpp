@@ -22,7 +22,7 @@ namespace rts
         DebugAgentsMover debug_agents_mover;
         bool use_debug_agents_mover;
         bool use_debug_nav_mesh;
-        int nav_mesh_version;
+        bool nav_mesh_updated;
 
         vector<Agent> agents;
         vector<Float2> agentPositions;
