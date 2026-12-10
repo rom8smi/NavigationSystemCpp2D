@@ -41,7 +41,7 @@ namespace rts
                     navMesh.allPoints[p],
                     navMesh.allPoints[q]};
 
-                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line));
+                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line, 0.05f));
             }
         }
 
@@ -52,8 +52,11 @@ namespace rts
             line_meshes[i].clear();
         }
 
-        int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, walkable_mesh_color);
-        walkable_mesh.push_back(mesh_instance_index);
+        if (final_mesh.vertices.size() > 0)
+        {
+            int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, walkable_mesh_color);
+            walkable_mesh.push_back(mesh_instance_index);
+        }
         final_mesh.clear();
     }
 
@@ -82,7 +85,7 @@ namespace rts
                     navMesh.allPoints[p],
                     navMesh.allPoints[q]};
 
-                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line));
+                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line, 0.1f));
             }
         }
 
@@ -93,8 +96,11 @@ namespace rts
             line_meshes[i].clear();
         }
 
-        int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, unwalkable_mesh_color);
-        unwalkable_mesh.push_back(mesh_instance_index);
+        if (final_mesh.vertices.size() > 0)
+        {
+            int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, unwalkable_mesh_color);
+            unwalkable_mesh.push_back(mesh_instance_index);
+        }
         final_mesh.clear();
     }
 
@@ -125,7 +131,7 @@ namespace rts
                     obstacles[i].obstacleCorners[j],
                     obstacles[i].obstacleCorners[j_next]};
 
-                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line));
+                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line, 0.15f));
             }
         }
 
@@ -136,8 +142,11 @@ namespace rts
             line_meshes[i].clear();
         }
 
-        int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, obstacles_mesh_color);
-        obstacles_mesh.push_back(mesh_instance_index);
+        if (final_mesh.vertices.size() > 0)
+        {
+            int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, obstacles_mesh_color);
+            obstacles_mesh.push_back(mesh_instance_index);
+        }
         final_mesh.clear();
     }
 
@@ -165,7 +174,7 @@ namespace rts
         return final_mesh;
     }
 
-    Mesh PlaneNavMeshDrawer::create_drawer_line(float terrain_size, int resolution, vector<Float2> &points)
+    Mesh PlaneNavMeshDrawer::create_drawer_line(float terrain_size, int resolution, vector<Float2> &points, float y_offset)
     {
         float cell_size = terrain_size / resolution;
         int terrain_resolution = resolution;
@@ -248,8 +257,8 @@ namespace rts
             Float2 left_clamped = left;
             Float2 right_clamped = right;
 
-            float right_y = 0.0f;
-            float left_y = 0.0f;
+            float right_y = y_offset;
+            float left_y = y_offset;
 
             mesh_points.push_back(Float3(right.x, right_y, right.y));
             mesh_points.push_back(Float3(left.x, left_y, left.y));
@@ -273,8 +282,8 @@ namespace rts
                 left_clamped = left;
                 right_clamped = right;
 
-                right_y = 0.0f;
-                left_y = 0.0f;
+                right_y = y_offset;
+                left_y = y_offset;
 
                 mesh_points.push_back(Float3(right.x, right_y, right.y));
                 mesh_points.push_back(Float3(left.x, left_y, left.y));

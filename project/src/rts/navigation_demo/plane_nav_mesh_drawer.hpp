@@ -28,7 +28,7 @@ namespace rts
         void create_unwalkable_mesh_drawer(float terrain_size, int resolution, NavMesh &navMesh, GodotWorld &godot_world);
         void create_obstacles_mesh_drawer(float terrain_size, int resolution, vector<Obstacle> &obstacles, GodotWorld &godot_world);
         Mesh merge_line_meshes(vector<Mesh> &line_meshes);
-        Mesh create_drawer_line(float terrain_size, int resolution, vector<Float2> &points);
+        Mesh create_drawer_line(float terrain_size, int resolution, vector<Float2> &points, float y_offset);
         void reset(GodotWorld &godot_world);
         void reset_walkable_mesh_drawer(GodotWorld &godot_world);
         void reset_unwalkable_mesh_drawer(GodotWorld &godot_world);
