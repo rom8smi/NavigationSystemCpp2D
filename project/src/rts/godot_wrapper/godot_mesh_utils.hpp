@@ -10,6 +10,8 @@ namespace NavigationSystemCode
 {
     struct GodotMeshUtils
     {
+       static Ref<godot::Mesh> create_box_mesh(const Float3 &size);
+       static Ref<godot::Mesh> create_capsule_mesh(float radius, float height);
        static Ref<ArrayMesh> get_quad_mesh_xy(float size, bool invert);
        static Ref<ArrayMesh> get_quad_mesh_xy(float size_x, float size_y, bool invert);
        static Ref<ArrayMesh> get_quad_mesh_xz(float size_x, float size_z, bool invert);

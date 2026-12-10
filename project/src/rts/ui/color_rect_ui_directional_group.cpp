@@ -24,8 +24,7 @@ namespace NavigationSystemCode
                 Float2 ui_element_begin = begin + gap * element_index;
                 Float2 ui_element_end = ui_element_begin + size;
 
-                ui_elements[i].set_begin(ui_renderer, ui_element_begin);
-                ui_elements[i].set_end(ui_renderer, ui_element_end);
+                ui_elements[i].set_bounds(ui_renderer, ui_element_begin, ui_element_end);
 
                 element_index++;
             }

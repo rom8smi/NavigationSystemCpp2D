@@ -18,6 +18,7 @@ namespace NavigationSystemCode
         void create();
         void set_begin(const Float2 &p_begin);
         void set_end(const Float2 &p_end);
+        void set_bounds(const Float2 &p_begin, const Float2 &p_end);
         void set_visible(bool visible);
         void process(const MouseMotion &mouse_motion, int &press_mode);
         bool is_hovered(const Float2 &mouse_position);

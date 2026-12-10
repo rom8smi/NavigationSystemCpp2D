@@ -1,10 +1,29 @@
 #include "godot_mesh_utils.hpp"
+#include <godot_cpp/classes/box_mesh.hpp>
+#include <godot_cpp/classes/capsule_mesh.hpp>
 #include <godot_cpp/classes/surface_tool.hpp>
 #include "godot_utils.hpp"
 #include "rts/math/math_utils.hpp"
 
 namespace NavigationSystemCode
 {
+    Ref<godot::Mesh> GodotMeshUtils::create_box_mesh(const Float3 &size)
+    {
+        Ref<BoxMesh> box_mesh;
+        box_mesh.instantiate();
+        box_mesh->set_size(GodotUtils::to_vector3(size));
+        return box_mesh;
+    }
+
+    Ref<godot::Mesh> GodotMeshUtils::create_capsule_mesh(float radius, float height)
+    {
+        Ref<CapsuleMesh> capsule_mesh;
+        capsule_mesh.instantiate();
+        capsule_mesh->set_radius(radius);
+        capsule_mesh->set_height(height);
+        return capsule_mesh;
+    }
+
     Ref<ArrayMesh> GodotMeshUtils::get_quad_mesh_xy(float size, bool invert)
     {
         PackedVector3Array vertices;

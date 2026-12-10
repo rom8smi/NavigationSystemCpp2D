@@ -13,9 +13,9 @@ namespace NavigationSystemCode
 {
     struct PlaneNavMeshDrawer
     {
-        vector<GodotMeshInstance3DWrapper> walkable_mesh;
-        vector<GodotMeshInstance3DWrapper> unwalkable_mesh;
-        vector<GodotMeshInstance3DWrapper> obstacles_mesh;
+        vector<int> walkable_mesh;
+        vector<int> unwalkable_mesh;
+        vector<int> obstacles_mesh;
         bool create_nav_mesh_drawers;
         bool create_obstacle_drawers;
         Rgba walkable_mesh_color;
@@ -29,10 +29,10 @@ namespace NavigationSystemCode
         void create_obstacles_mesh_drawer(float terrain_size, int resolution, vector<Obstacle> &obstacles, GodotWorld &godot_world);
         Mesh merge_line_meshes(vector<Mesh> &line_meshes);
         Mesh create_drawer_line(float terrain_size, int resolution, vector<Float2> &points);
-        void reset();
-        void reset_walkable_mesh_drawer();
-        void reset_unwalkable_mesh_drawer();
-        void reset_obstacles_mesh_drawer();
+        void reset(GodotWorld &godot_world);
+        void reset_walkable_mesh_drawer(GodotWorld &godot_world);
+        void reset_unwalkable_mesh_drawer(GodotWorld &godot_world);
+        void reset_obstacles_mesh_drawer(GodotWorld &godot_world);
     };
 }
 

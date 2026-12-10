@@ -26,7 +26,7 @@ void MainComponent::_process(double delta)
 	{
 		f_updates += updates_per_frame;
 
-		if (f_updates > 1.0f)
+		if (f_updates >= 1.0f)
 		{
 			int i_updates = (int)f_updates;
 

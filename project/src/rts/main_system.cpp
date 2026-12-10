@@ -18,6 +18,7 @@ namespace NavigationSystemCode
 
         godot_screen_system.ready(godot_world);
         godot_world.create_world();
+        multimeshes_system.ready();
 
         navigation_system.ready(godot_world);
 
@@ -25,7 +26,7 @@ namespace NavigationSystemCode
             godot_world.main_component,
             godot_screen_system,
             godot_world);
-        navigation_tests_system.ready(godot_world.node3D);
+        navigation_tests_system.ready(godot_world, multimeshes_system);
 
         set_from_loaded_scene();
     }
@@ -37,13 +38,14 @@ namespace NavigationSystemCode
         navigation_system.process(
             delta);
 
-        navigation_tests_system.process(navigation_system, godot_world, delta);
+        navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, delta);
 
         ui_system.process(
             godot_screen_system,
             navigation_system,
             godot_world,
             navigation_tests_system,
+            multimeshes_system,
             mouse_motion,
             delta);
     }
@@ -69,7 +71,7 @@ namespace NavigationSystemCode
             scene_system.scene,
             godot_screen_system);
 
-        navigation_tests_system.apply_scene(navigation_system, godot_world, scene_system.scene);
+        navigation_tests_system.apply_scene(navigation_system, godot_world, multimeshes_system, scene_system.scene);
     }
 
     void MainSystem::reset()

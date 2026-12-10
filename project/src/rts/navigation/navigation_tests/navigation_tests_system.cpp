@@ -1,62 +1,58 @@
 #include "navigation_tests_system.hpp"
-#include "rts/godot_wrapper/godot_mesh_utils.hpp"
-#include "rts/godot_wrapper/godot_standard_material3d_wrapper.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/math/obstacle_utils.hpp"
 #include "rts/navigation/obstacles_kd_tree.hpp"
 #include "rts/math/angle_utils.hpp"
-#include <godot_cpp/classes/capsule_mesh.hpp>
-#include "rts/godot_wrapper/godot_utils.hpp"
 
 namespace NavigationSystemCode
 {
-    void NavigationTestsSystem::ready(GodotNode3DWrapper &node3D)
+    void NavigationTestsSystem::ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
     {
         run_navigation_tests = false;
-        capsule_mesh.create();
-        box_mesh.create();
+        plane_mesh_instance_index = -1;
+        capsule_mesh_index = godot_world.create_capsule_mesh(0.5f, 2.0f);
+        box_mesh_index = godot_world.create_box_mesh(Float3(1.0f, 1.0f, 1.0f));
 
-        create_standard_multimesh(agents_multimesh, node3D, capsule_mesh.mesh, "NavigationTestsAgents");
-        create_standard_multimesh(obstacles_multimesh, node3D, box_mesh.mesh, "NavigationTestsObstacles");
+        agents_multimesh_index = create_standard_multimesh(godot_world, multimeshes_system, capsule_mesh_index);
+        obstacles_multimesh_index = create_standard_multimesh(godot_world, multimeshes_system, box_mesh_index);
 
         current_scene_index = -1;
         number_of_agents = 0;
         obstacle_color = Rgba(0.53f, 0.42f, 0.235f, 1.0f);
     }
 
-    void NavigationTestsSystem::create_standard_multimesh(
-        GodotMultimesh &multimesh,
-        GodotNode3DWrapper &node3D,
-        godot::Mesh *mesh,
-        const string &multimesh_name)
+    int NavigationTestsSystem::create_standard_multimesh(
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
+        int mesh_index)
     {
-        multimesh.multi_mesh.create();
+        int global_multimesh_index = multimeshes_system.create_multimesh(
+            godot_world,
+            mesh_index,
+            true,
+            false,
+            10,
+            false);
 
-        multimesh.multi_mesh.set_name(multimesh_name + "Multimesh");
-        multimesh.multi_mesh.set_transform_format_3d();
-        multimesh.multi_mesh.set_mesh(mesh);
-        multimesh.set_use_colors(true);
-        multimesh.set_use_custom_data(false);
+        multimeshes_system.set_lod_bias(global_multimesh_index, 0.0f);
+        multimeshes_system.set_ignore_culling(global_multimesh_index, true);
 
-        multimesh.multi_mesh_instance.create(node3D.node3D);
-        multimesh.multi_mesh_instance.set_name(multimesh_name + "MultimeshInstance3D");
-        multimesh.multi_mesh_instance.set_multimesh(multimesh.multi_mesh.multi_mesh);
-        multimesh.multi_mesh_instance.set_lod_bias(0.0f);
-        multimesh.multi_mesh_instance.set_ignore_occlusion_culling(true);
+        int material_index = godot_world.create_standard_material(
+            Rgba(1.0f, 1.0f, 1.0f, 1.0f),
+            false,
+            false,
+            true,
+            false,
+            false);
+        multimeshes_system.set_material_override(godot_world, global_multimesh_index, material_index);
 
-        GodotStandardMaterial3DWrapper material;
-        material.create();
-        material.set_flag_albedo_from_vertex_color(true);
-
-        multimesh.multi_mesh_instance.set_material_override(material.material);
-
-        multimesh.instance_count = 0;
-        multimesh.update_buffer_chunk_size();
+        return global_multimesh_index;
     }
 
     void NavigationTestsSystem::process(
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
         float delta)
     {
         if (!run_navigation_tests)
@@ -67,21 +63,22 @@ namespace NavigationSystemCode
         for (int i = 0; i < number_of_agents; i++)
         {
             Float3 position = VectorUtils::float2_x0z(navigation_system.agentPositions[i]);
-            agents_multimesh.update_instance_position(i, position);
+            multimeshes_system.multimeshes[agents_multimesh_index].update_instance_position(i, position);
         }
 
         if (number_of_agents > 0)
         {
-            agents_multimesh.set_buffer();
+            multimeshes_system.set_buffer(agents_multimesh_index);
         }
 
-        update_random_dynamic_obstacles(navigation_system, godot_world, delta);
-        update_random_dynamic_agents(navigation_system, delta);
+        update_random_dynamic_obstacles(navigation_system, godot_world, multimeshes_system, delta);
+        update_random_dynamic_agents(navigation_system, multimeshes_system, delta);
     }
 
     void NavigationTestsSystem::update_random_dynamic_obstacles(
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
         float delta)
     {
         int random_dynamic_obstacle_spawners_count = navigation_tests_scene.random_dynamic_obstacle_spawners.size();
@@ -104,7 +101,8 @@ namespace NavigationSystemCode
                             navigation_tests_scene.random_dynamic_obstacle_spawners[i].randomize_rotation,
                             true,
                             navigation_system,
-                            godot_world))
+                            godot_world,
+                            multimeshes_system))
                     {
                         navigation_tests_scene.random_dynamic_obstacle_spawners[i].creation_time_passed = 0.0f;
 
@@ -143,11 +141,12 @@ namespace NavigationSystemCode
             {
                 if (navigation_tests_scene.random_dynamic_obstacles_visible)
                 {
-                    obstacles_multimesh.remove_by_mask(new_indices, true);
-                    obstacles_multimesh.set_buffer();
+                    multimeshes_system.remove_by_mask(obstacles_multimesh_index, new_indices, true);
+                    multimeshes_system.set_buffer(obstacles_multimesh_index);
                 }
 
-                for (int i = 0; i < navigation_tests_scene.random_dynamic_obstacles.size(); i++)
+                int remaining_obstacles_count = navigation_tests_scene.random_dynamic_obstacles.size();
+                for (int i = 0; i < remaining_obstacles_count; i++)
                 {
                     int new_index = new_indices[i];
                     if (new_index != -1)
@@ -183,7 +182,8 @@ namespace NavigationSystemCode
         bool randomize_rotation,
         bool consider_indersection,
         NavigationSystem &navigation_system,
-        GodotWorld &godot_world)
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system)
     {
         float x = random.next_float(min.x, max.x);
         float y = random.next_float(min.y, max.y);
@@ -211,10 +211,12 @@ namespace NavigationSystemCode
         {
             if (navigation_tests_scene.random_dynamic_obstacles_visible)
             {
-                add_visible_obstacle(center,
-                                     rotation,
-                                     scale);
-                obstacles_multimesh.set_buffer();
+                add_visible_obstacle(
+                    multimeshes_system,
+                    center,
+                    rotation,
+                    scale);
+                multimeshes_system.set_buffer(obstacles_multimesh_index);
             }
 
             refresh_navmesh(navigation_system, godot_world);
@@ -227,6 +229,7 @@ namespace NavigationSystemCode
 
     void NavigationTestsSystem::update_random_dynamic_agents(
         NavigationSystem &navigation_system,
+        MultimeshesSystem &multimeshes_system,
         float delta)
     {
         int random_dynamic_agent_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners.size();
@@ -266,6 +269,7 @@ namespace NavigationSystemCode
                     create_rectangular_spawner_agents(
                         navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j],
                         navigation_system,
+                        multimeshes_system,
                         number_to_spawn,
                         spawner_index,
                         true);
@@ -299,10 +303,11 @@ namespace NavigationSystemCode
 
             if (removals_needed)
             {
-                agents_multimesh.remove_by_mask(new_indices, true);
-                agents_multimesh.set_buffer();
+                multimeshes_system.remove_by_mask(agents_multimesh_index, new_indices, true);
+                multimeshes_system.set_buffer(agents_multimesh_index);
 
-                for (int i = 0; i < navigation_tests_scene.random_dynamic_agents.size(); i++)
+                int remaining_agents_count = navigation_tests_scene.random_dynamic_agents.size();
+                for (int i = 0; i < remaining_agents_count; i++)
                 {
                     int new_index = new_indices[i];
                     if (new_index != -1)
@@ -343,6 +348,7 @@ namespace NavigationSystemCode
     void NavigationTestsSystem::apply_scene(
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
         const Scene &scene)
     {
         run_navigation_tests = scene.run_navigation_tests;
@@ -350,40 +356,39 @@ namespace NavigationSystemCode
         if (run_navigation_tests)
         {
             current_scene_index = 0;
-            create_all(navigation_system, godot_world);
+            create_all(navigation_system, godot_world, multimeshes_system);
         }
     }
 
     void NavigationTestsSystem::create_all(
         NavigationSystem &navigation_system,
-        GodotWorld &godot_world)
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system)
     {
         create_plane_mesh(godot_world);
         navigation_tests_scene.create_scene_properties(current_scene_index);
-        create_obstacle_meshes();
+        create_obstacle_meshes(multimeshes_system);
         create_navmesh_obstacles(navigation_system, godot_world);
-        create_random_obstacles(navigation_system, godot_world);
+        create_random_obstacles(navigation_system, godot_world, multimeshes_system);
         refresh_navmesh(navigation_system, godot_world);
-        create_all_agents(navigation_system);
+        create_all_agents(navigation_system, multimeshes_system);
     }
 
     void NavigationTestsSystem::create_plane_mesh(GodotWorld &godot_world)
     {
-        string name = "NavigationTestsPlane";
+        if (plane_mesh_instance_index != -1)
+        {
+            godot_world.destroy_mesh_instance(plane_mesh_instance_index);
+        }
+
         Rgba color = Rgba(0.5f, 0.6f, 0.2f, 1.0f);
-
-        GodotStandardMaterial3DWrapper material;
-        material.create();
-        material.set_albedo(color);
-
-        plane_mesh_instance.create(godot_world.node3D.node3D);
-
-        plane_mesh_instance.set_mesh(GodotMeshUtils::get_quad_mesh_xz(100.0f, 100.0f, true));
-        plane_mesh_instance.set_material_override(material.material);
-        plane_mesh_instance.set_name(name);
+        int plane_mesh_index = godot_world.create_quad_mesh_xz(100.0f, 100.0f, true);
+        int material_index = godot_world.create_standard_material(color, false, false, false, false, false);
+        plane_mesh_instance_index = godot_world.create_mesh_instance(plane_mesh_index);
+        godot_world.set_mesh_instance_material_override(plane_mesh_instance_index, material_index);
     }
 
-    void NavigationTestsSystem::create_obstacle_meshes()
+    void NavigationTestsSystem::create_obstacle_meshes(MultimeshesSystem &multimeshes_system)
     {
         int manual_obstacle_spawners_count = navigation_tests_scene.manual_obstacle_spawners.size();
 
@@ -391,9 +396,11 @@ namespace NavigationSystemCode
         {
             if (navigation_tests_scene.manual_obstacle_spawners[i].is_visible)
             {
-                add_visible_obstacle(navigation_tests_scene.manual_obstacle_spawners[i].center,
-                                     0.0f,
-                                     navigation_tests_scene.manual_obstacle_spawners[i].size);
+                add_visible_obstacle(
+                    multimeshes_system,
+                    navigation_tests_scene.manual_obstacle_spawners[i].center,
+                    0.0f,
+                    navigation_tests_scene.manual_obstacle_spawners[i].size);
             }
         }
 
@@ -412,7 +419,8 @@ namespace NavigationSystemCode
                 Float2 chain_direction = navigation_tests_scene.chained_obstacle_spawners[i].chain_direction.normalized();
                 Float2 chain_direction_perpendicular_scaled = VectorUtils::PerpendicularCounterClockwise(chain_direction) * additional_offset_epsilon;
 
-                for (int j = 0; j < navigation_tests_scene.chained_obstacle_spawners[i].number_to_spawn; j++)
+                int chained_number_to_spawn = navigation_tests_scene.chained_obstacle_spawners[i].number_to_spawn;
+                for (int j = 0; j < chained_number_to_spawn; j++)
                 {
                     Float2 center = navigation_tests_scene.chained_obstacle_spawners[i].start +
                                     chain_direction * j * obstacle_separation;
@@ -428,22 +436,28 @@ namespace NavigationSystemCode
                         center += additional_offset;
                     }
 
-                    add_visible_obstacle(center,
-                                         0.0f,
-                                         scale);
+                    add_visible_obstacle(
+                        multimeshes_system,
+                        center,
+                        0.0f,
+                        scale);
                 }
             }
         }
 
-        obstacles_multimesh.set_buffer();
+        multimeshes_system.set_buffer(obstacles_multimesh_index);
     }
 
-    void NavigationTestsSystem::add_visible_obstacle(Float2 &position_xz, float rotation, Float3 &scale)
+    void NavigationTestsSystem::add_visible_obstacle(
+        MultimeshesSystem &multimeshes_system,
+        Float2 &position_xz,
+        float rotation,
+        Float3 &scale)
     {
-        int index_on_multimesh = obstacles_multimesh.get_used_instance_count();
+        int index_on_multimesh = multimeshes_system.multimeshes[obstacles_multimesh_index].get_used_instance_count();
         int multi_mesh_count = index_on_multimesh + 1;
-        obstacles_multimesh.set_instance_count(multi_mesh_count);
-        obstacles_multimesh.add_instance_to_buffer();
+        multimeshes_system.set_instance_count(obstacles_multimesh_index, multi_mesh_count);
+        multimeshes_system.multimeshes[obstacles_multimesh_index].add_instance_to_buffer();
 
         Float3 position = Float3(position_xz.x, 1.0f, position_xz.y);
         Float3x3 basis;
@@ -453,8 +467,8 @@ namespace NavigationSystemCode
         basis.scale(scale);
         basis = Float3x3::rotated(full_rotation, basis);
 
-        obstacles_multimesh.update_instance_position_basis(index_on_multimesh, position, basis);
-        obstacles_multimesh.update_instance_color(index_on_multimesh, obstacle_color);
+        multimeshes_system.multimeshes[obstacles_multimesh_index].update_instance_position_basis(index_on_multimesh, position, basis);
+        multimeshes_system.multimeshes[obstacles_multimesh_index].update_instance_color(index_on_multimesh, obstacle_color);
     }
 
     void NavigationTestsSystem::create_navmesh_obstacles(
@@ -555,13 +569,16 @@ namespace NavigationSystemCode
 
     void NavigationTestsSystem::create_random_obstacles(
         NavigationSystem &navigation_system,
-        GodotWorld &godot_world)
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system)
     {
-        for (int i = 0; i < navigation_tests_scene.random_obstacle_spawners.size(); i++)
+        int random_obstacle_spawners_count = navigation_tests_scene.random_obstacle_spawners.size();
+        for (int i = 0; i < random_obstacle_spawners_count; i++)
         {
             random.set_seed(navigation_tests_scene.random_obstacle_spawners[i].seed);
 
-            for (int j = 0; j < navigation_tests_scene.random_obstacle_spawners[i].number_to_spawn; j++)
+            int spawner_number_to_spawn = navigation_tests_scene.random_obstacle_spawners[i].number_to_spawn;
+            for (int j = 0; j < spawner_number_to_spawn; j++)
             {
                 try_create_random_obstacle(
                     navigation_tests_scene.random_obstacle_spawners[i].min,
@@ -571,7 +588,8 @@ namespace NavigationSystemCode
                     navigation_tests_scene.random_obstacle_spawners[i].randomize_rotation,
                     false,
                     navigation_system,
-                    godot_world);
+                    godot_world,
+                    multimeshes_system);
             }
         }
     }
@@ -669,16 +687,17 @@ namespace NavigationSystemCode
         }
         else
         {
-            plane_nav_mesh_drawer.reset_unwalkable_mesh_drawer();
-            plane_nav_mesh_drawer.reset_obstacles_mesh_drawer();
+            plane_nav_mesh_drawer.reset_unwalkable_mesh_drawer(godot_world);
+            plane_nav_mesh_drawer.reset_obstacles_mesh_drawer(godot_world);
         }
     }
 
-    void NavigationTestsSystem::create_all_agents(NavigationSystem &navigation_system)
+    void NavigationTestsSystem::create_all_agents(NavigationSystem &navigation_system, MultimeshesSystem &multimeshes_system)
     {
         number_of_agents = 0;
 
-        for (int i = 0; i < navigation_tests_scene.manual_agent_spawners.size(); i++)
+        int manual_agent_spawners_count = navigation_tests_scene.manual_agent_spawners.size();
+        for (int i = 0; i < manual_agent_spawners_count; i++)
         {
             int agent_type = navigation_tests_scene.manual_agent_spawners[i].agent_type;
             Float3 scale = Float3(1.0f, 1.0f, 1.0f);
@@ -695,37 +714,45 @@ namespace NavigationSystemCode
                 navigation_tests_scene.manual_agent_spawners[i].color,
                 agent_type,
                 navigation_system.agentTypes[agent_type].speed,
-                navigation_system);
+                navigation_system,
+                multimeshes_system);
         }
 
-        for (int i = 0; i < navigation_tests_scene.manual_agent_rectangular_spawners.size(); i++)
+        int manual_agent_rectangular_spawners_count = navigation_tests_scene.manual_agent_rectangular_spawners.size();
+        for (int i = 0; i < manual_agent_rectangular_spawners_count; i++)
         {
             random.set_seed(navigation_tests_scene.manual_agent_rectangular_spawners[i].seed);
             create_rectangular_spawner_agents(
                 navigation_tests_scene.manual_agent_rectangular_spawners[i],
                 navigation_system,
+                multimeshes_system,
                 navigation_tests_scene.manual_agent_rectangular_spawners[i].number_to_spawn,
                 i,
                 false);
         }
 
-        for (int i = 0; i < navigation_tests_scene.manual_agent_circular_spawners.size(); i++)
+        int manual_agent_circular_spawners_count = navigation_tests_scene.manual_agent_circular_spawners.size();
+        for (int i = 0; i < manual_agent_circular_spawners_count; i++)
         {
             random.set_seed(navigation_tests_scene.manual_agent_circular_spawners[i].seed);
             create_circular_spawner_agents(
                 navigation_tests_scene.manual_agent_circular_spawners[i],
-                navigation_system);
+                navigation_system,
+                multimeshes_system);
         }
 
         int agent_type_index = 0;
-        for (int i = 0; i < navigation_tests_scene.random_dynamic_agent_spawners.size(); i++)
+        int random_dynamic_agent_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners.size();
+        for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
         {
-            for (int j = 0; j < navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size(); j++)
+            int inner_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
+            for (int j = 0; j < inner_spawners_count; j++)
             {
                 random.set_seed(navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].seed);
                 create_rectangular_spawner_agents(
                     navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j],
                     navigation_system,
+                    multimeshes_system,
                     navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn,
                     agent_type_index,
                     true);
@@ -737,6 +764,7 @@ namespace NavigationSystemCode
     void NavigationTestsSystem::create_rectangular_spawner_agents(
         ManualAgentRectangularSpawner &manual_agent_rectangular_spawner,
         NavigationSystem &navigation_system,
+        MultimeshesSystem &multimeshes_system,
         int number_to_spawn,
         int agent_type,
         bool add_random_dynamic_agent)
@@ -761,7 +789,8 @@ namespace NavigationSystemCode
                 manual_agent_rectangular_spawner.color,
                 manual_agent_rectangular_spawner.agent_type,
                 5.0f,
-                navigation_system);
+                navigation_system,
+                multimeshes_system);
 
             navigation_system.SetDestination(agent_instance_index, manual_agent_rectangular_spawner.destination);
 
@@ -772,12 +801,13 @@ namespace NavigationSystemCode
             }
         }
 
-        agents_multimesh.set_buffer();
+        multimeshes_system.set_buffer(agents_multimesh_index);
     }
 
     void NavigationTestsSystem::create_circular_spawner_agents(
         ManualAgentCircularSpawner &manual_agent_circular_spawner,
-        NavigationSystem &navigation_system)
+        NavigationSystem &navigation_system,
+        MultimeshesSystem &multimeshes_system)
     {
         Float3 scale = Float3(1.0f, 1.0f, 1.0f);
 
@@ -794,7 +824,8 @@ namespace NavigationSystemCode
                 manual_agent_circular_spawner.color,
                 manual_agent_circular_spawner.agent_type,
                 5.0f,
-                navigation_system);
+                navigation_system,
+                multimeshes_system);
 
             if (manual_agent_circular_spawner.set_destination_opposite_in_circle)
             {
@@ -803,7 +834,7 @@ namespace NavigationSystemCode
             }
         }
 
-        agents_multimesh.set_buffer();
+        multimeshes_system.set_buffer(agents_multimesh_index);
     }
 
     void NavigationTestsSystem::create_agent(
@@ -812,18 +843,19 @@ namespace NavigationSystemCode
         Rgba &color,
         int agent_type,
         float speed,
-        NavigationSystem &navigation_system)
+        NavigationSystem &navigation_system,
+        MultimeshesSystem &multimeshes_system)
     {
-        int index_on_multimesh = agents_multimesh.get_used_instance_count();
+        int index_on_multimesh = multimeshes_system.multimeshes[agents_multimesh_index].get_used_instance_count();
         int multi_mesh_count = index_on_multimesh + 1;
-        agents_multimesh.set_instance_count(multi_mesh_count);
-        agents_multimesh.add_instance_to_buffer();
+        multimeshes_system.set_instance_count(agents_multimesh_index, multi_mesh_count);
+        multimeshes_system.multimeshes[agents_multimesh_index].add_instance_to_buffer();
 
         Float3 position = Float3(position_xz.x, 1.0f, position_xz.y);
         Float3x3 basis = Float3x3::from_scale(scale);
 
-        agents_multimesh.update_instance_position_basis(index_on_multimesh, position, basis);
-        agents_multimesh.update_instance_color(index_on_multimesh, color);
+        multimeshes_system.multimeshes[agents_multimesh_index].update_instance_position_basis(index_on_multimesh, position, basis);
+        multimeshes_system.multimeshes[agents_multimesh_index].update_instance_color(index_on_multimesh, color);
 
         navigation_system.AddAgent(position_xz, agent_type, -1, speed);
 
@@ -833,28 +865,35 @@ namespace NavigationSystemCode
     void NavigationTestsSystem::set_scene_to_load(
         int scene_index,
         NavigationSystem &navigation_system,
-        GodotWorld &godot_world)
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system)
     {
-        reset(navigation_system, false);
+        reset(navigation_system, godot_world, multimeshes_system, false);
 
         current_scene_index = scene_index;
-        create_all(navigation_system, godot_world);
+        create_all(navigation_system, godot_world, multimeshes_system);
     }
 
     void NavigationTestsSystem::reset(
         NavigationSystem &navigation_system,
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
         bool reset_plane_nav_mesh_drawer)
     {
         if (current_scene_index != -1)
         {
             navigation_system.reset();
-            agents_multimesh.reset();
-            obstacles_multimesh.reset();
-            plane_mesh_instance.destroy();
+            multimeshes_system.reset(agents_multimesh_index);
+            multimeshes_system.reset(obstacles_multimesh_index);
+            if (plane_mesh_instance_index != -1)
+            {
+                godot_world.destroy_mesh_instance(plane_mesh_instance_index);
+                plane_mesh_instance_index = -1;
+            }
 
             if (reset_plane_nav_mesh_drawer)
             {
-                plane_nav_mesh_drawer.reset();
+                plane_nav_mesh_drawer.reset(godot_world);
             }
 
             navigation_tests_scene.reset();

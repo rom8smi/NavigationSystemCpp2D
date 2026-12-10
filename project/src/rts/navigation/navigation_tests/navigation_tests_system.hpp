@@ -7,9 +7,8 @@
 #include "navigation_tests_scene.hpp"
 #include "rts/navigation/drawers/plane_nav_mesh_drawer.hpp"
 #include "rts/scene/scene.hpp"
-#include "rts/godot_wrapper/godot_capsule_mesh_wrapper.hpp"
-#include "rts/godot_wrapper/godot_box_mesh_wrapper.hpp"
-#include "rts/godot_wrapper/godot_multimesh.hpp"
+#include "rts/godot_wrapper/godot_world.hpp"
+#include "rts/rendering/multimeshes_system.hpp"
 
 using namespace std;
 
@@ -18,32 +17,33 @@ namespace NavigationSystemCode
     struct NavigationTestsSystem
     {
         bool run_navigation_tests;
-        GodotCapsuleMeshWrapper capsule_mesh;
-        GodotBoxMeshWrapper box_mesh;
-        GodotMultimesh agents_multimesh;
-        GodotMultimesh obstacles_multimesh;
+        int capsule_mesh_index;
+        int box_mesh_index;
+        int agents_multimesh_index;
+        int obstacles_multimesh_index;
         Random random;
         PlaneNavMeshDrawer plane_nav_mesh_drawer;
         Rgba obstacle_color;
         NavigationTestsScene navigation_tests_scene;
-        GodotMeshInstance3DWrapper plane_mesh_instance;
+        int plane_mesh_instance_index;
 
         int current_scene_index;
         int number_of_agents;
 
-        void ready(GodotNode3DWrapper &node3D);
-        void create_standard_multimesh(
-            GodotMultimesh &multimesh,
-            GodotNode3DWrapper &node3D,
-            godot::Mesh *mesh,
-            const string &multimesh_name);
+        void ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system);
+        int create_standard_multimesh(
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
+            int mesh_index);
         void process(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
             float delta);
         void update_random_dynamic_obstacles(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
             float delta);
         bool try_create_random_obstacle(
             Float2 &min,
@@ -53,26 +53,35 @@ namespace NavigationSystemCode
             bool randomize_rotation,
             bool consider_indersection,
             NavigationSystem &navigation_system,
-            GodotWorld &godot_world);
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system);
         void update_random_dynamic_agents(
             NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system,
             float delta);
         void apply_scene(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
             const Scene &scene);
         void create_all(
             NavigationSystem &navigation_system,
-            GodotWorld &godot_world);
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system);
         void create_plane_mesh(GodotWorld &godot_world);
-        void create_obstacle_meshes();
-        void add_visible_obstacle(Float2 &position_xz, float rotation, Float3 &scale);
+        void create_obstacle_meshes(MultimeshesSystem &multimeshes_system);
+        void add_visible_obstacle(
+            MultimeshesSystem &multimeshes_system,
+            Float2 &position_xz,
+            float rotation,
+            Float3 &scale);
         void create_navmesh_obstacles(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world);
         void create_random_obstacles(
             NavigationSystem &navigation_system,
-            GodotWorld &godot_world);
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system);
         bool try_add_obstacle(
             Float2 &center,
             Float3 &size,
@@ -87,29 +96,35 @@ namespace NavigationSystemCode
             NavigationSystem &navigation_system);
         void refresh_navmesh(NavigationSystem &navigation_system, GodotWorld &godot_world);
         void create_all_nav_mesh_drawers(NavigationSystem &navigation_system, GodotWorld &godot_world);
-        void create_all_agents(NavigationSystem &navigation_system);
+        void create_all_agents(NavigationSystem &navigation_system, MultimeshesSystem &multimeshes_system);
         void create_rectangular_spawner_agents(
             ManualAgentRectangularSpawner &manual_agent_rectangular_spawner,
             NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system,
             int number_to_spawn,
             int agent_type,
             bool add_random_dynamic_agent);
         void create_circular_spawner_agents(
             ManualAgentCircularSpawner &manual_agent_circular_spawner,
-            NavigationSystem &navigation_system);
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system);
         void create_agent(
             Float2 &position_xz,
             Float3 &scale,
             Rgba &color,
             int agent_type,
             float speed,
-            NavigationSystem &navigation_system);
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system);
         void set_scene_to_load(
             int scene_index,
             NavigationSystem &navigation_system,
-            GodotWorld &godot_world);
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system);
         void reset(
             NavigationSystem &navigation_system,
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
             bool reset_plane_nav_mesh_drawer);
     };
 }

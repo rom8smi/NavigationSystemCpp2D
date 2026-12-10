@@ -23,6 +23,12 @@ namespace NavigationSystemCode
         end = p_end;
     }
 
+    void UIButton::set_bounds(const Float2 &p_begin, const Float2 &p_end)
+    {
+        begin = p_begin;
+        end = p_end;
+    }
+
     void UIButton::set_visible(bool visible)
     {
         if (visible && !is_visible)

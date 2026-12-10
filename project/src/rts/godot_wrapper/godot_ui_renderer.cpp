@@ -152,7 +152,7 @@ namespace NavigationSystemCode
             text_paragraphs[layout_paragraph_index]->add_string(text.c_str(), resolved_font, font_size);
         }
 
-        if (width <= 0.0f || height <= 0.0f || !resolved_font.is_valid() || drawn_text.size() == 0)
+        if (width <= 0.0f || height <= 0.0f || font_size <= 0 || !resolved_font.is_valid() || drawn_text.size() == 0)
         {
             return;
         }

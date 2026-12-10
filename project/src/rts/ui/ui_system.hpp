@@ -25,6 +25,7 @@ namespace NavigationSystemCode
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
             NavigationTestsSystem &navigation_tests_system,
+            MultimeshesSystem &multimeshes_system,
             const MouseMotion &mouse_motion,
             float delta);
         void apply_scene(

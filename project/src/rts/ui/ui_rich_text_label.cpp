@@ -1,4 +1,5 @@
 #include "ui_rich_text_label.hpp"
+#include "rts/math/math_utils.hpp"
 
 namespace NavigationSystemCode
 {
@@ -27,6 +28,20 @@ namespace NavigationSystemCode
 
     void UIRichTextLabel::set_end(GodotUIRenderer &ui_renderer, const Float2 &p_end)
     {
+        end = p_end;
+        rebuild_and_redraw(ui_renderer);
+    }
+
+    void UIRichTextLabel::set_bounds(GodotUIRenderer &ui_renderer, const Float2 &p_begin, const Float2 &p_end)
+    {
+        if (MathUtils::abs(begin.x - p_begin.x) <= 0.01f &&
+            MathUtils::abs(begin.y - p_begin.y) <= 0.01f &&
+            MathUtils::abs(end.x - p_end.x) <= 0.01f &&
+            MathUtils::abs(end.y - p_end.y) <= 0.01f)
+        {
+            return;
+        }
+        begin = p_begin;
         end = p_end;
         rebuild_and_redraw(ui_renderer);
     }

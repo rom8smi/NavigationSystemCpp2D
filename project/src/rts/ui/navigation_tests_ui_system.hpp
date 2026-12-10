@@ -36,6 +36,7 @@ namespace NavigationSystemCode
             GodotScreenSystem &godot_screen_system,
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
             const MouseMotion &mouse_motion);
         void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);
         void set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system);

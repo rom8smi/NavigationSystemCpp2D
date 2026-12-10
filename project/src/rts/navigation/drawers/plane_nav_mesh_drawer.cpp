@@ -1,7 +1,6 @@
 #include "plane_nav_mesh_drawer.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/math/heap_sort.hpp"
-#include "rts/godot_wrapper/godot_utils.hpp"
 
 namespace NavigationSystemCode
 {
@@ -24,7 +23,7 @@ namespace NavigationSystemCode
             return;
         }
 
-        reset_walkable_mesh_drawer();
+        reset_walkable_mesh_drawer(godot_world);
 
         vector<Mesh> line_meshes;
 
@@ -53,11 +52,8 @@ namespace NavigationSystemCode
             line_meshes[i].clear();
         }
 
-        string name = "WalkableMesh";
-
-        GodotMeshInstance3DWrapper mesh_instance_wrapper;
-        godot_world.create_mesh_instance(final_mesh, mesh_instance_wrapper, name, walkable_mesh_color);
-        walkable_mesh.push_back(mesh_instance_wrapper);
+        int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, walkable_mesh_color);
+        walkable_mesh.push_back(mesh_instance_index);
         final_mesh.clear();
     }
 
@@ -68,7 +64,7 @@ namespace NavigationSystemCode
             return;
         }
 
-        reset_unwalkable_mesh_drawer();
+        reset_unwalkable_mesh_drawer(godot_world);
 
         vector<Mesh> line_meshes;
 
@@ -97,11 +93,8 @@ namespace NavigationSystemCode
             line_meshes[i].clear();
         }
 
-        string name = "UnwalkableMesh";
-
-        GodotMeshInstance3DWrapper mesh_instance_wrapper;
-        godot_world.create_mesh_instance(final_mesh, mesh_instance_wrapper, name, unwalkable_mesh_color);
-        unwalkable_mesh.push_back(mesh_instance_wrapper);
+        int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, unwalkable_mesh_color);
+        unwalkable_mesh.push_back(mesh_instance_index);
         final_mesh.clear();
     }
 
@@ -112,7 +105,7 @@ namespace NavigationSystemCode
             return;
         }
 
-        reset_obstacles_mesh_drawer();
+        reset_obstacles_mesh_drawer(godot_world);
 
         vector<Mesh> line_meshes;
 
@@ -143,11 +136,8 @@ namespace NavigationSystemCode
             line_meshes[i].clear();
         }
 
-        string name = "ObstaclesMesh";
-
-        GodotMeshInstance3DWrapper mesh_instance_wrapper;
-        godot_world.create_mesh_instance(final_mesh, mesh_instance_wrapper, name, obstacles_mesh_color);
-        obstacles_mesh.push_back(mesh_instance_wrapper);
+        int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, obstacles_mesh_color);
+        obstacles_mesh.push_back(mesh_instance_index);
         final_mesh.clear();
     }
 
@@ -175,7 +165,7 @@ namespace NavigationSystemCode
         return final_mesh;
     }
 
-    Mesh NavigationSystemCode::PlaneNavMeshDrawer::create_drawer_line(float terrain_size, int resolution, vector<Float2> &points)
+    Mesh PlaneNavMeshDrawer::create_drawer_line(float terrain_size, int resolution, vector<Float2> &points)
     {
         float cell_size = terrain_size / resolution;
         int terrain_resolution = resolution;
@@ -300,36 +290,39 @@ namespace NavigationSystemCode
             .triangles = mesh_triangles};
     }
 
-    void PlaneNavMeshDrawer::reset()
+    void PlaneNavMeshDrawer::reset(GodotWorld &godot_world)
     {
-        reset_walkable_mesh_drawer();
-        reset_unwalkable_mesh_drawer();
-        reset_obstacles_mesh_drawer();
+        reset_walkable_mesh_drawer(godot_world);
+        reset_unwalkable_mesh_drawer(godot_world);
+        reset_obstacles_mesh_drawer(godot_world);
     }
 
-    void PlaneNavMeshDrawer::reset_walkable_mesh_drawer()
+    void PlaneNavMeshDrawer::reset_walkable_mesh_drawer(GodotWorld &godot_world)
     {
-        for (int i = 0; i < walkable_mesh.size(); i++)
+        int walkable_count = walkable_mesh.size();
+        for (int i = 0; i < walkable_count; i++)
         {
-            walkable_mesh[i].destroy();
+            godot_world.destroy_mesh_instance(walkable_mesh[i]);
         }
         walkable_mesh.clear();
     }
 
-    void PlaneNavMeshDrawer::reset_unwalkable_mesh_drawer()
+    void PlaneNavMeshDrawer::reset_unwalkable_mesh_drawer(GodotWorld &godot_world)
     {
-        for (int i = 0; i < unwalkable_mesh.size(); i++)
+        int unwalkable_count = unwalkable_mesh.size();
+        for (int i = 0; i < unwalkable_count; i++)
         {
-            unwalkable_mesh[i].destroy();
+            godot_world.destroy_mesh_instance(unwalkable_mesh[i]);
         }
         unwalkable_mesh.clear();
     }
 
-    void PlaneNavMeshDrawer::reset_obstacles_mesh_drawer()
+    void PlaneNavMeshDrawer::reset_obstacles_mesh_drawer(GodotWorld &godot_world)
     {
-        for (int i = 0; i < obstacles_mesh.size(); i++)
+        int obstacles_count = obstacles_mesh.size();
+        for (int i = 0; i < obstacles_count; i++)
         {
-            obstacles_mesh[i].destroy();
+            godot_world.destroy_mesh_instance(obstacles_mesh[i]);
         }
         obstacles_mesh.clear();
     }

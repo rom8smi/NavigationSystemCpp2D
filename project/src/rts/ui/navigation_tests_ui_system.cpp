@@ -99,6 +99,7 @@ namespace NavigationSystemCode
         GodotScreenSystem &godot_screen_system,
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
         const MouseMotion &mouse_motion)
     {
         if (MathUtils::abs(last_window_width - godot_screen_system.window_width) > 0.01f ||
@@ -122,7 +123,7 @@ namespace NavigationSystemCode
             }
             else
             {
-                navigation_tests_system.set_scene_to_load(scene_index, navigation_system, godot_world);
+                navigation_tests_system.set_scene_to_load(scene_index, navigation_system, godot_world, multimeshes_system);
             }
         }
     }

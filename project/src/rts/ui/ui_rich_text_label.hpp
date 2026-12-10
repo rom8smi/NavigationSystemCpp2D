@@ -29,6 +29,7 @@ namespace NavigationSystemCode
         void create(GodotUIRenderer &ui_renderer);
         void set_begin(GodotUIRenderer &ui_renderer, const Float2 &p_begin);
         void set_end(GodotUIRenderer &ui_renderer, const Float2 &p_end);
+        void set_bounds(GodotUIRenderer &ui_renderer, const Float2 &p_begin, const Float2 &p_end);
         void set_text(GodotUIRenderer &ui_renderer, const string &p_text);
         int get_content_height(GodotUIRenderer &ui_renderer);
         void set_visible_characters(GodotUIRenderer &ui_renderer, int character_count);

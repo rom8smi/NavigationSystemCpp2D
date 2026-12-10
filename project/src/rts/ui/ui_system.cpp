@@ -22,6 +22,7 @@ namespace NavigationSystemCode
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
         NavigationTestsSystem &navigation_tests_system,
+        MultimeshesSystem &multimeshes_system,
         const MouseMotion &mouse_motion,
         float delta)
     {
@@ -33,6 +34,7 @@ namespace NavigationSystemCode
             godot_screen_system,
             navigation_system,
             godot_world,
+            multimeshes_system,
             mouse_motion);
     }
 
