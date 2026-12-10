@@ -1,7 +1,7 @@
 #include "ui_button.hpp"
 #include "ui_button_press_mode.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void UIButton::create()
     {

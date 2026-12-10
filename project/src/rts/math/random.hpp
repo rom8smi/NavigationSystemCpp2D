@@ -1,7 +1,7 @@
 #ifndef RANDOM_HPP
 #define RANDOM_HPP
 
-namespace NavigationSystemCode
+namespace rts
 {
 	// Linear congruential generator based on https://stackoverflow.com/questions/10198758/how-to-get-current-seed-from-c-rand
 	struct Random

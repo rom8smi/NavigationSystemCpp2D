@@ -4,7 +4,7 @@
 #include "rts/navigation/agents_mover.hpp"
 #include "rts/file/file.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct DebugAgentsMover
     {

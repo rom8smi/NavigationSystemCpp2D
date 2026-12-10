@@ -3,7 +3,7 @@
 
 #include "float2.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct LineSegmentsIntersectionResult
     {

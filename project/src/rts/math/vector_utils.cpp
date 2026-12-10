@@ -2,7 +2,7 @@
 #include "math_utils.hpp"
 #include <cmath>
 
-namespace NavigationSystemCode
+namespace rts
 {
     // Based on https://github.com/setchi/Unity-LineSegmentsIntersection
     LineSegmentsIntersectionResult VectorUtils::LineSegmentsIntersection(Float2 &a1, Float2 &a2, Float2 &b1, Float2 &b2)

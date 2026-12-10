@@ -17,7 +17,7 @@
 using namespace std;
 using namespace godot;
 
-namespace NavigationSystemCode
+namespace rts
 {
 	struct GodotUtils
 	{

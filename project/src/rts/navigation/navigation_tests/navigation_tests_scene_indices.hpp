@@ -1,7 +1,7 @@
 #ifndef NAVIGATION_TESTS_SCENE_INDICES_HPP
 #define NAVIGATION_TESTS_SCENE_INDICES_HPP
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct NavigationTestsSceneIndices
     {

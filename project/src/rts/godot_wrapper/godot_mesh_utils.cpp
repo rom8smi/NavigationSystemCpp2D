@@ -5,7 +5,7 @@
 #include "godot_utils.hpp"
 #include "rts/math/math_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     Ref<godot::Mesh> GodotMeshUtils::create_box_mesh(const Float3 &size)
     {
@@ -114,7 +114,7 @@ namespace NavigationSystemCode
         return surface_tool->commit();
     }
 
-    NavigationSystemCode::Mesh GodotMeshUtils::godot_mesh_to_combined_rts_mesh(Ref<godot::Mesh> &godot_mesh)
+    rts::Mesh GodotMeshUtils::godot_mesh_to_combined_rts_mesh(Ref<godot::Mesh> &godot_mesh)
     {
         vector<Float3> vertices;
         vector<int> triangles;
@@ -140,12 +140,12 @@ namespace NavigationSystemCode
             }
         }
 
-        return NavigationSystemCode::Mesh{
+        return rts::Mesh{
             .vertices = vertices,
             .triangles = triangles};
     }
 
-    Ref<godot::Mesh> GodotMeshUtils::rts_mesh_to_godot_mesh(NavigationSystemCode::Mesh &rts_mesh)
+    Ref<godot::Mesh> GodotMeshUtils::rts_mesh_to_godot_mesh(rts::Mesh &rts_mesh)
     {
         ArrayMesh *array_mesh = memnew(ArrayMesh);
         Array arrays;
@@ -164,7 +164,7 @@ namespace NavigationSystemCode
         return surface_tool->commit();
     }
 
-    void GodotMeshUtils::copy_rts_mesh(NavigationSystemCode::Mesh &original_mesh, NavigationSystemCode::Mesh &new_mesh)
+    void GodotMeshUtils::copy_rts_mesh(rts::Mesh &original_mesh, rts::Mesh &new_mesh)
     {
         new_mesh.vertices.resize(original_mesh.vertices.size());
         for (int i = 0; i < original_mesh.vertices.size(); i++)
@@ -185,7 +185,7 @@ namespace NavigationSystemCode
         }
     }
 
-    void GodotMeshUtils::offset_rts_mesh(NavigationSystemCode::Mesh &rts_mesh, const Float3 &offset)
+    void GodotMeshUtils::offset_rts_mesh(rts::Mesh &rts_mesh, const Float3 &offset)
     {
         for (int i = 0; i < rts_mesh.vertices.size(); i++)
         {
@@ -193,7 +193,7 @@ namespace NavigationSystemCode
         }
     }
 
-    void GodotMeshUtils::rotate_y_rts_mesh(NavigationSystemCode::Mesh &rts_mesh, const float &y_rotation)
+    void GodotMeshUtils::rotate_y_rts_mesh(rts::Mesh &rts_mesh, const float &y_rotation)
     {
         Float3 up = Float3(0.0f, 1.0f, 0.0f);
 
@@ -203,7 +203,7 @@ namespace NavigationSystemCode
         }
     }
 
-    void GodotMeshUtils::calculate_triangle_centroids(NavigationSystemCode::Mesh &rts_mesh, vector<Float3> &triangle_centroids)
+    void GodotMeshUtils::calculate_triangle_centroids(rts::Mesh &rts_mesh, vector<Float3> &triangle_centroids)
     {
         int triangles_count = rts_mesh.triangles.size() / 3;
         triangle_centroids.resize(triangles_count);
@@ -217,7 +217,7 @@ namespace NavigationSystemCode
         }
     }
 
-    void GodotMeshUtils::calculate_triangle_radii(NavigationSystemCode::Mesh &rts_mesh, vector<Float3> &triangle_centroids, vector<float> &triangle_radii)
+    void GodotMeshUtils::calculate_triangle_radii(rts::Mesh &rts_mesh, vector<Float3> &triangle_centroids, vector<float> &triangle_radii)
     {
         int triangles_count = rts_mesh.triangles.size() / 3;
         triangle_radii.resize(triangles_count);
@@ -238,7 +238,7 @@ namespace NavigationSystemCode
         }
     }
 
-    float GodotMeshUtils::calculate_mesh_radii(NavigationSystemCode::Mesh &rts_mesh)
+    float GodotMeshUtils::calculate_mesh_radii(rts::Mesh &rts_mesh)
     {
         float radius = 0.0f;
 
@@ -250,7 +250,7 @@ namespace NavigationSystemCode
         return radius;
     }
 
-    void GodotMeshUtils::combined_mesh_indices_test(NavigationSystemCode::Mesh &rts_mesh, const string &key)
+    void GodotMeshUtils::combined_mesh_indices_test(rts::Mesh &rts_mesh, const string &key)
     {
         int i1 = 0;
         int i2 = 0;

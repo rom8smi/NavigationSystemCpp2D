@@ -13,7 +13,7 @@
 #include "main_component.hpp"
 
 using namespace godot;
-using namespace NavigationSystemCode;
+using namespace rts;
 
 void initialize_example_module(ModuleInitializationLevel p_level)
 {

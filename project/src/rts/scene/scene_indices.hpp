@@ -1,7 +1,7 @@
 #ifndef SCENE_INDICES_HPP
 #define SCENE_INDICES_HPP
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct SceneIndices
     {

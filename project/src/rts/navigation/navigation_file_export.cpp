@@ -4,7 +4,7 @@
 #include <iomanip>
 #include <limits>
 
-namespace NavigationSystemCode
+namespace rts
 {
     void NavigationFileExport::save(const vector<Obstacle> &obstacles, Aabb &bounds, Aabb &target_bounds, const string &filename)
     {

@@ -1,6 +1,6 @@
 #include "multimeshes_system.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void MultimeshesSystem::ready()
     {

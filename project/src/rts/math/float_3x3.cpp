@@ -3,7 +3,7 @@
 
 using namespace std;
 
-namespace NavigationSystemCode
+namespace rts
 {
     Float3x3::Float3x3()
     {

@@ -1,7 +1,7 @@
 #ifndef PATHFINDING_NODE_HPP
 #define PATHFINDING_NODE_HPP
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct PathfindingNode
     {

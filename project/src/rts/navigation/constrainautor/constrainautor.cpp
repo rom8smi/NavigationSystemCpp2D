@@ -6,7 +6,7 @@
 
 // Ported and based on https://github.com/kninnug/Constrainautor
 
-namespace NavigationSystemCode
+namespace rts
 {
     void Constrainautor::Create(Delaunator &del, vector<ConstraintEdge> &edges, const string &reason)
     {

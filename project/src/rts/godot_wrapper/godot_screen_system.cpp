@@ -6,7 +6,7 @@
 
 using namespace godot;
 
-namespace NavigationSystemCode
+namespace rts
 {
     void GodotScreenSystem::ready(GodotWorld &godot_world)
     {

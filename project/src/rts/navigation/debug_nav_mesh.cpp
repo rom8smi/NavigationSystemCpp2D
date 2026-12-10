@@ -3,7 +3,7 @@
 #include <chrono>
 #include "rts/navigation/navigation_tests/constrainautor_tests.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void DebugNavMesh::ready()
     {

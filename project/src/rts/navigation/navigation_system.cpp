@@ -5,7 +5,7 @@
 #include "rts/math/obstacle_utils.hpp"
 #include "rts/godot_wrapper/godot_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void NavigationSystem::ready(GodotWorld &godot_world)
     {

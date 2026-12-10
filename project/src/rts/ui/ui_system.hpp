@@ -8,7 +8,7 @@
 
 using namespace godot;
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct UISystem
     {

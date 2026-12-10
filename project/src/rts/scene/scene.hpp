@@ -4,7 +4,7 @@
 #include "rts/math/float3.hpp"
 #include <vector>
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct Scene
     {

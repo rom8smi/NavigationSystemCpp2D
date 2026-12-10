@@ -3,7 +3,7 @@
 #include "math_utils.hpp"
 #include "heap_sort.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     KdTree2D::KdTree2D()
     {

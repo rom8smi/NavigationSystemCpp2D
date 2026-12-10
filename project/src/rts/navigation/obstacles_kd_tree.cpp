@@ -3,7 +3,7 @@
 #include "rts/math/vector_utils.hpp"
 #include "rts/math/obstacle_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void ObstaclesKdTree::build(vector<Obstacle> &obstacles)
     {

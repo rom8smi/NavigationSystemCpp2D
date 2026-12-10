@@ -1,6 +1,6 @@
 #include "path_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     float PathUtils::CalculateTotalPathLength(vector<Float2> &waypoints)
     {

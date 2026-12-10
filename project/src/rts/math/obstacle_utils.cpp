@@ -2,7 +2,7 @@
 #include "math_utils.hpp"
 #include "vector_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     Obstacle ObstacleUtils::Create(
         vector<Float2> &p_obstacleCorners,

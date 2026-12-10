@@ -1,6 +1,6 @@
 #include "color_rect_ui_directional_group.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void ColorRectUIDirectionalGroup::create(GodotUIRenderer &ui_renderer, int p_ui_elements_count)
     {

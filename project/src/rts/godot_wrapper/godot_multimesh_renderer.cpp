@@ -4,7 +4,7 @@
 #include <godot_cpp/variant/aabb.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
-namespace NavigationSystemCode
+namespace rts
 {
     int GodotMultimeshRenderer::create_multimesh(const RID &scenario_rid, const RID &mesh_rid)
     {

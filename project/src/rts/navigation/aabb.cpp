@@ -1,6 +1,6 @@
 #include "aabb.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     bool Aabb::IsInside(Float2 &point)
     {

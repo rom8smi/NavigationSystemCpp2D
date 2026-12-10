@@ -4,7 +4,7 @@
 #include <vector>
 #include "ui_rich_text_label.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct TextUIDirectionalGroup
     {

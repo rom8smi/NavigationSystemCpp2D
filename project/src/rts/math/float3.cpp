@@ -4,7 +4,7 @@
 
 using namespace std;
 
-namespace NavigationSystemCode
+namespace rts
 {
 	Float3::Float3()
 	{

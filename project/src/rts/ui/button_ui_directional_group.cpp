@@ -1,7 +1,7 @@
 #include "button_ui_directional_group.hpp"
 #include "ui_button_press_mode.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void ButtonUIDirectionalGroup::create(int p_ui_elements_count)
     {

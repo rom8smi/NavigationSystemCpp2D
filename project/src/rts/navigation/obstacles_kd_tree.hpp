@@ -6,7 +6,7 @@
 #include "rts/math/float2.hpp"
 #include "obstacle.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
 	struct ObstaclesKdTree
 	{

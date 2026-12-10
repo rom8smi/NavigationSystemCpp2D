@@ -5,7 +5,7 @@
 
 using namespace std;
 
-namespace NavigationSystemCode
+namespace rts
 {
     void UISystem::create(
         GodotNodeWrapper &p_main_component,

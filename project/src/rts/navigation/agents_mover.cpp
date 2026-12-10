@@ -2,9 +2,9 @@
 #include "path_utils.hpp"
 #include "rts/math/math_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
-    NavigationSystemCode::AgentsMover::AgentsMover()
+    rts::AgentsMover::AgentsMover()
     {
         epsilon = 0.001f;
         findPathsIndex = 0;

@@ -3,7 +3,7 @@
 
 #include "scene.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct NavigationTestsSceneLoader
     {

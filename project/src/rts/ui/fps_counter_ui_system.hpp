@@ -4,7 +4,7 @@
 #include "ui_rich_text_label.hpp"
 #include "rts/math/float2.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct FPSCounterUISystem
     {

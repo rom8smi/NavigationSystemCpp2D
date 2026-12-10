@@ -1,7 +1,7 @@
 #ifndef CONSTRAINT_EDGE_HPP
 #define CONSTRAINT_EDGE_HPP
 
-namespace NavigationSystemCode
+namespace rts
 {
 	struct ConstraintEdge
 	{

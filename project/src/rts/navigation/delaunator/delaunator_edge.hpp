@@ -1,7 +1,7 @@
 #ifndef DELAUNATOR_EDGE_HPP
 #define DELAUNATOR_EDGE_HPP
 
-namespace NavigationSystemCode
+namespace rts
 {
 	struct DelaunatorEdge
 	{

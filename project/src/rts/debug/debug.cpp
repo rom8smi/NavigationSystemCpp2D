@@ -1,7 +1,7 @@
 #include "debug.hpp"
 #include "rts/file/file.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void Debug::clear()
     {

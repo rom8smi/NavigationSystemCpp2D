@@ -1,6 +1,6 @@
 #include "collections_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     bool CollectionsUtils::contains(vector<int> &data, int value)
     {

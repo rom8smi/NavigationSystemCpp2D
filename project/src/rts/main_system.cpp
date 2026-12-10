@@ -2,7 +2,7 @@
 #include "rts/math/math_utils.hpp"
 #include "rts/debug/debug.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     MainSystem::MainSystem() {}
 

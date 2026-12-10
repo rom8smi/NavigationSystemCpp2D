@@ -3,7 +3,7 @@
 
 #include <limits>
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct AngleUtils
     {

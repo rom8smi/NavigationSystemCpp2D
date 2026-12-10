@@ -1,6 +1,6 @@
 #include "fps_counter_ui_system.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void FPSCounterUISystem::create(GodotUIRenderer &ui_renderer)
     {

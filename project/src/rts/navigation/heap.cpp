@@ -1,6 +1,6 @@
 #include "heap.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     Heap::Heap()
     {

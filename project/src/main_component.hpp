@@ -8,7 +8,7 @@
 #include "rts/main_system.hpp"
 
 using namespace godot;
-using namespace NavigationSystemCode;
+using namespace rts;
 
 class MainComponent : public Node
 {

@@ -4,7 +4,7 @@
 #include <vector>
 #include "ui_color_rect.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct ColorRectUIDirectionalGroup
     {

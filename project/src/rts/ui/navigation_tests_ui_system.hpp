@@ -9,7 +9,7 @@
 #include "text_ui_directional_group.hpp"
 #include "button_ui_directional_group.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct NavigationTestsUISystem
     {

@@ -3,7 +3,7 @@
 
 #include "rts/godot_wrapper/godot_world.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct GodotScreenSystem
     {

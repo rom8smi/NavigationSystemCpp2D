@@ -1,6 +1,6 @@
 #include "heap_sort.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     // Based on C# version from https://www.geeksforgeeks.org/iterative-heap-sort/
     void HeapSort::Sort(vector<int> &indices, vector<float> &data)

@@ -8,7 +8,7 @@
 #include "rts/math/duplicate_utils.hpp"
 #include "rts/math/collections_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     NavMesh::NavMesh()
     {

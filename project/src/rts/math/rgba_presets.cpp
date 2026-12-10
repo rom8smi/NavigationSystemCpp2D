@@ -1,6 +1,6 @@
 #include "rgba_presets.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     Rgba RgbaPresets::ui_light_brown()
     {

@@ -1,6 +1,6 @@
 #include "mouse_motion.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     MouseMotion::MouseMotion()
     {

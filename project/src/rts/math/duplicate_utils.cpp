@@ -1,6 +1,6 @@
 #include "duplicate_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     int DuplicateUtils::FindDuplicatesCount(vector<Float2> &points, float epsilon)
     {

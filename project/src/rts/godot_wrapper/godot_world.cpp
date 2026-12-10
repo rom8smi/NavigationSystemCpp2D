@@ -13,7 +13,7 @@
 #include "godot_utils.hpp"
 #include "rts/math/angle_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     GodotWorld::GodotWorld()
     {

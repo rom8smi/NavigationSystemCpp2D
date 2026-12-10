@@ -2,7 +2,7 @@
 #include "rts/math/angle_utils.hpp"
 #include "scene_indices.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void SceneSystem::load_navigation_tests_scene()
     {

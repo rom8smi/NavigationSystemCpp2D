@@ -1,6 +1,6 @@
 #include "mesh.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void Mesh::clear()
     {

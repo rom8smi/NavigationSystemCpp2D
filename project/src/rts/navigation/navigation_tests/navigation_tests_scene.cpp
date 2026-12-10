@@ -3,7 +3,7 @@
 #include "rts/navigation/navigation_file_export.hpp"
 #include "rts/debug/debug.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void NavigationTestsScene::create_scene_properties(int current_scene_index)
     {

@@ -4,7 +4,7 @@
 #include "nav_mesh.hpp"
 #include "rts/file/file.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct DebugNavMesh
     {

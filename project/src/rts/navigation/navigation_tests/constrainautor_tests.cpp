@@ -1,7 +1,7 @@
 #include "constrainautor_tests.hpp"
 #include "rts/debug/debug.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void ConstrainautorTests::edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges)
     {

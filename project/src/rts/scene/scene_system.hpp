@@ -4,7 +4,7 @@
 #include "scene.hpp"
 #include "navigation_tests_scene_loader.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct SceneSystem
     {

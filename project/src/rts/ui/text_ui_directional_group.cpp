@@ -1,6 +1,6 @@
 #include "text_ui_directional_group.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void TextUIDirectionalGroup::create(GodotUIRenderer &ui_renderer, int p_ui_elements_count)
     {

@@ -8,7 +8,7 @@
 
 using namespace std;
 
-namespace NavigationSystemCode
+namespace rts
 {
     // Ported and based on https://github.com/kninnug/Constrainautor
     struct Constrainautor

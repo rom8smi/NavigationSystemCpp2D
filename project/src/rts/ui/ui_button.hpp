@@ -4,7 +4,7 @@
 #include "rts/math/float2.hpp"
 #include "rts/input/mouse_motion.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct UIButton
     {

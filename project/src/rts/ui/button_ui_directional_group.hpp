@@ -4,7 +4,7 @@
 #include <vector>
 #include "ui_button.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct ButtonUIDirectionalGroup
     {

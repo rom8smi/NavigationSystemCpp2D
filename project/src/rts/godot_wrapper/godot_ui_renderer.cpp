@@ -6,7 +6,7 @@
 #include <godot_cpp/classes/theme_db.hpp>
 #include <godot_cpp/variant/rect2.hpp>
 
-namespace NavigationSystemCode
+namespace rts
 {
     void GodotUIRenderer::create(Node *p_main_component)
     {

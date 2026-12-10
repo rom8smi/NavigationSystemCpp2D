@@ -2,7 +2,7 @@
 #include "rts/godot_wrapper/godot_utils.hpp"
 #include <chrono>
 
-namespace NavigationSystemCode
+namespace rts
 {
     void DebugAgentsMover::ready()
     {

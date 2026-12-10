@@ -1,7 +1,7 @@
 #include "navigation_tests_scene_loader.hpp"
 #include "rts/math/angle_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void NavigationTestsSceneLoader::setup(Scene &scene)
     {

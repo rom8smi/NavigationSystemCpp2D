@@ -1,7 +1,7 @@
 #include "bool_set.hpp"
 #include "rts/debug/debug.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void BoolSet::Create(int len)
     {

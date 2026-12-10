@@ -1,7 +1,7 @@
 #include "ui_rich_text_label.hpp"
 #include "rts/math/math_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void UIRichTextLabel::create(GodotUIRenderer &ui_renderer)
     {

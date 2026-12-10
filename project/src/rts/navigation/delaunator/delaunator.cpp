@@ -5,7 +5,7 @@
 
 // Ported and based on https://github.com/nol1fe/delaunator-sharp
 
-namespace NavigationSystemCode
+namespace rts
 {
     Delaunator::Delaunator()
     {

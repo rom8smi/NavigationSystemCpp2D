@@ -2,7 +2,7 @@
 #include "rts/math/math_utils.hpp"
 #include "rts/math/vector_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void TriangulationGridSearch::Create(
         Aabb &p_triangulationBounds,

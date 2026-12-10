@@ -8,7 +8,7 @@
 #include "rts/ui/ui_system.hpp"
 #include "rts/input/mouse_motion.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
 	struct MainSystem
 	{

@@ -1,7 +1,7 @@
 #ifndef UI_BUTTON_PRESS_MODE_HPP
 #define UI_BUTTON_PRESS_MODE_HPP
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct UIButtonPressMode
     {

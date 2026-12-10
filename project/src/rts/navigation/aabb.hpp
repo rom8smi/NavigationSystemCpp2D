@@ -3,7 +3,7 @@
 
 #include "rts/math/float2.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct Aabb
     {

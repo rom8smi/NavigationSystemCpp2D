@@ -4,7 +4,7 @@
 #include "rts/math/vector_utils.hpp"
 #include "rts/godot_wrapper/godot_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void Pathfinding::CreateNodes(NavMesh &navMesh)
     {

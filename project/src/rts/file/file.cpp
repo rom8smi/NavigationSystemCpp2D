@@ -1,6 +1,6 @@
 #include "file.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void File::open(const string &file_name)
     {

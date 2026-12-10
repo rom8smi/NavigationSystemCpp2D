@@ -1,7 +1,7 @@
 #include "math_utils.hpp"
 #include <cmath>
 
-namespace NavigationSystemCode
+namespace rts
 {
 	float MathUtils::interpolate(float x, float x0, float x1, float y0, float y1)
 	{

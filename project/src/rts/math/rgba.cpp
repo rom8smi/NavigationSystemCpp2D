@@ -1,6 +1,6 @@
 #include "rgba.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     Rgba::Rgba()
     {

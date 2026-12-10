@@ -1,7 +1,7 @@
 #include "ui_color_rect.hpp"
 #include "rts/math/math_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void UIColorRect::create(GodotUIRenderer &ui_renderer)
     {

@@ -1,6 +1,6 @@
 #include "multimesh.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     Multimesh::Multimesh()
     {

@@ -6,7 +6,7 @@
 #include "rts/navigation/navigation_tests/navigation_tests_scene_indices.hpp"
 #include "rts/math/math_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void NavigationTestsUISystem::create(
         GodotUIRenderer &ui_renderer,

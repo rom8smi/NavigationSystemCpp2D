@@ -8,7 +8,7 @@
 
 using namespace std;
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct UIColorRect
     {

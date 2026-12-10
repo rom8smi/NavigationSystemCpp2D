@@ -20,7 +20,7 @@
 using namespace godot;
 using namespace std;
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct GodotWorld
     {

@@ -3,7 +3,7 @@
 
 #include "rgba.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     struct RgbaPresets
     {

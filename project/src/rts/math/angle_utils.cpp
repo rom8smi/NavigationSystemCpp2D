@@ -2,7 +2,7 @@
 #include "math_utils.hpp"
 #include "rts/godot_wrapper/godot_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     float AngleUtils::degrees_to_radians(float degrees)
     {

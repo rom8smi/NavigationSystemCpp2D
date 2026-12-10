@@ -2,7 +2,7 @@
 #include "rts/math/vector_utils.hpp"
 #include "rts/math/heap_sort.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     PlaneNavMeshDrawer::PlaneNavMeshDrawer()
     {

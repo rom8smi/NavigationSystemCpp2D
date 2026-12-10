@@ -3,7 +3,7 @@
 
 // Linear congruential generator based on https://stackoverflow.com/questions/10198758/how-to-get-current-seed-from-c-rand
 
-namespace NavigationSystemCode
+namespace rts
 {
 	Random::Random()
 	{

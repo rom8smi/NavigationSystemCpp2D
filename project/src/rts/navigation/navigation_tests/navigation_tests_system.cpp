@@ -4,7 +4,7 @@
 #include "rts/navigation/obstacles_kd_tree.hpp"
 #include "rts/math/angle_utils.hpp"
 
-namespace NavigationSystemCode
+namespace rts
 {
     void NavigationTestsSystem::ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
     {
