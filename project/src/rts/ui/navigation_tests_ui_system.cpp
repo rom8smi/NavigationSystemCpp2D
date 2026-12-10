@@ -3,7 +3,7 @@
 #include "rts/godot_wrapper/godot_utils.hpp"
 #include "rts/math/rgba_presets.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
-#include "rts/navigation/navigation_tests/navigation_tests_scene_indices.hpp"
+#include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 #include "rts/math/math_utils.hpp"
 
 namespace rts
@@ -81,7 +81,8 @@ namespace rts
         Rgba button_color = Rgba(0.8f, 0.8f, 0.8f, 1.0f);
         button_colors.set_color(ui_renderer, button_color);
 
-        for (int i = 0; i < button_names.size(); i++)
+        int button_names_count = button_names.size();
+        for (int i = 0; i < button_names_count; i++)
         {
             string name = "[center]" + button_names[i] + "[/center]";
             button_texts.set_text(ui_renderer, name, i);
