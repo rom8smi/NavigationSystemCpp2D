@@ -1,7 +1,7 @@
 #ifndef NAVIGATION_TESTS_UI_SYSTEM_HPP
 #define NAVIGATION_TESTS_UI_SYSTEM_HPP
 
-#include "rts/navigation/navigation_tests/navigation_tests_system.hpp"
+#include "rts/navigation_demo/navigation_tests/navigation_tests_system.hpp"
 #include "rts/godot_wrapper/godot_screen_system.hpp"
 #include "rts/math/float2.hpp"
 #include "rts/math/rgba.hpp"

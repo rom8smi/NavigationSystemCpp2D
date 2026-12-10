@@ -3,7 +3,7 @@
 #include "rts/godot_wrapper/godot_utils.hpp"
 #include "rts/math/rgba_presets.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
-#include "rts/navigation/navigation_tests/navigation_tests_scene_indices.hpp"
+#include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 #include "rts/math/math_utils.hpp"
 
 namespace rts

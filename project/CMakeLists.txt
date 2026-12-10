@@ -93,11 +93,17 @@ else()
 endif()
 
 # Get Sources
-file(GLOB_RECURSE SOURCES src/*.c**)
+file(GLOB_RECURSE SOURCES src/*.c** ../core/src/*.c**)
 file(GLOB_RECURSE HEADERS include/*.h**)
 
 # Define our godot-cpp library
 add_library(${PROJECT_NAME} SHARED ${SOURCES} ${HEADERS})
+
+target_include_directories(${PROJECT_NAME}
+	PRIVATE
+		src
+		../core/src
+)
 
 target_include_directories(${PROJECT_NAME} SYSTEM
 	PRIVATE
