@@ -11,7 +11,8 @@ namespace rts
     {
         float pathLength = 0.0f;
 
-        for (int i = startIndex; i < waypoints.size() - 1; i++)
+        int waypoints_count = waypoints.size();
+        for (int i = startIndex; i < waypoints_count - 1; i++)
         {
             pathLength += (waypoints[i + 1] - waypoints[i]).length();
         }

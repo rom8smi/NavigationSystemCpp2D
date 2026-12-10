@@ -44,7 +44,8 @@ namespace rts
 
     void AgentsMover::CalculatePathVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh)
     {
-        for (int i = 0; i < agents.size(); i++)
+        int agents_count = agents.size();
+        for (int i = 0; i < agents_count; i++)
         {
             agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
         }
@@ -57,18 +58,20 @@ namespace rts
         vector<int> &agentNeighbourCounts,
         float largestAgentRadius)
     {
-        for (int i = 0; i < agentNeighbourCounts.size(); i++)
+        int agent_neighbour_counts_size = agentNeighbourCounts.size();
+        for (int i = 0; i < agent_neighbour_counts_size; i++)
         {
             agentNeighbourCounts[i] = 0;
         }
 
         float maxNeighbourDistanceSquare = 4.0f * largestAgentRadius * largestAgentRadius;
 
-        for (int i = 0; i < agents.size(); i++)
+        int agents_count = agents.size();
+        for (int i = 0; i < agents_count; i++)
         {
             Float2 agentPosition = agentPositions[i];
 
-            for (int j = i + 1; j < agents.size(); j++)
+            for (int j = i + 1; j < agents_count; j++)
             {
                 Float2 relative = agentPosition - agentPositions[j];
                 float distanceSquare = relative.length_squared();
@@ -99,7 +102,7 @@ namespace rts
             }
         }
 
-        for (int i = 0; i < agentNeighbourCounts.size(); i++)
+        for (int i = 0; i < agent_neighbour_counts_size; i++)
         {
             if (agentNeighbours[i].size() > agentNeighbourCounts[i] + 2)
             {
@@ -112,7 +115,8 @@ namespace rts
         vector<vector<int>> &agentNeighbours,
         vector<int> &agentNeighbourCounts)
     {
-        for (int i = 0; i < agentNeighbourCounts.size(); i++)
+        int agent_neighbour_counts_size = agentNeighbourCounts.size();
+        for (int i = 0; i < agent_neighbour_counts_size; i++)
         {
             agentNeighbourCounts[i] = 0;
         }
@@ -147,7 +151,7 @@ namespace rts
             }
         }
 
-        for (int i = 0; i < agentNeighbourCounts.size(); i++)
+        for (int i = 0; i < agent_neighbour_counts_size; i++)
         {
             if (agentNeighbours[i].size() > agentNeighbourCounts[i] + 2)
             {
@@ -165,7 +169,8 @@ namespace rts
         NavMesh &navMesh,
         float deltaTime)
     {
-        for (int i = 0; i < agents.size(); i++)
+        int agents_count = agents.size();
+        for (int i = 0; i < agents_count; i++)
         {
             Float2 agentPosition = agentPositions[i];
             Float2 avoidanceVelocity = Float2(0.0f, 0.0f);
@@ -271,7 +276,8 @@ namespace rts
     {
         int repathsCount = 0;
 
-        for (int i = 0; i < agents.size(); i++)
+        int agents_count = agents.size();
+        for (int i = 0; i < agents_count; i++)
         {
             findPathsIndex++;
             if (findPathsIndex >= agents.size())

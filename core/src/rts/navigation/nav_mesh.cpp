@@ -1,7 +1,6 @@
 #include "nav_mesh.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/vector_utils.hpp"
-#include <cmath>
 #include "rts/math/heap_sort.hpp"
 #include "rts/debug/debug.hpp"
 #include "rts/math/duplicate_utils.hpp"
@@ -24,7 +23,8 @@ namespace rts
 
         allTriangleBounds = vector<Aabb>();
 
-        for (int i = 0; i < allTriangles.size(); i++)
+        int all_triangles_count = allTriangles.size();
+        for (int i = 0; i < all_triangles_count; i++)
         {
             Aabb aabb = Aabb{
                 .minX = MathUtils::FLOAT_MAX_VALUE,
@@ -34,7 +34,8 @@ namespace rts
             };
             vector<int> trianglePoints = allTriangles[i].points;
 
-            for (int j = 0; j < trianglePoints.size(); j++)
+            int triangle_points_count = trianglePoints.size();
+            for (int j = 0; j < triangle_points_count; j++)
             {
                 Float2 point = allPoints[trianglePoints[j]];
                 aabb.minX = MathUtils::min(aabb.minX, point.x);
@@ -64,10 +65,13 @@ namespace rts
         vector<Float2> worldBoundCorners = GetDefaultWorldBounds();
         vector<Float2> subdividedWorldBoundCorners;
 
-        for (int i = 0; i < worldBoundCorners.size(); i++)
+        int world_bound_corners_count = worldBoundCorners.size();
+        int obstacles_count = obstacles.size();
+
+        for (int i = 0; i < world_bound_corners_count; i++)
         {
             int iNext = i + 1;
-            if (iNext == worldBoundCorners.size())
+            if (iNext == world_bound_corners_count)
             {
                 iNext = 0;
             }
@@ -76,10 +80,11 @@ namespace rts
             Float2 p2 = worldBoundCorners[iNext];
             float minDistanceSqr = MathUtils::FLOAT_MAX_VALUE;
 
-            for (int j = 0; j < obstacles.size(); j++)
+            for (int j = 0; j < obstacles_count; j++)
             {
                 vector<Float2> obstacleCorners = obstacles[j].obstacleCorners;
-                for (int k = 0; k < obstacleCorners.size(); k++)
+                int obstacle_corners_count = obstacleCorners.size();
+                for (int k = 0; k < obstacle_corners_count; k++)
                 {
                     if (worldBounds.IsInside(obstacleCorners[k]))
                     {
@@ -94,7 +99,7 @@ namespace rts
                 }
             }
 
-            int nSubdivides = (int)(0.5f * (p2 - p1).length() / sqrt(minDistanceSqr));
+            int nSubdivides = (int)(0.5f * (p2 - p1).length() / MathUtils::sqrt(minDistanceSqr));
             if (nSubdivides > 5)
             {
                 nSubdivides = 5;
@@ -111,7 +116,7 @@ namespace rts
                 Float2 subdividedCorner = p1 * f1 + p2 * f2;
                 bool isInsideObstacle = false;
 
-                for (int k = 0; k < obstacles.size(); k++)
+                for (int k = 0; k < obstacles_count; k++)
                 {
                     Float2 subdividedCornerWithOffset = subdividedCorner + normal;
 
@@ -128,7 +133,8 @@ namespace rts
             }
         }
 
-        for (int i = 0; i < subdividedWorldBoundCorners.size(); i++)
+        int subdivided_world_bound_corners_count = subdividedWorldBoundCorners.size();
+        for (int i = 0; i < subdivided_world_bound_corners_count; i++)
         {
             worldBoundCorners.push_back(subdividedWorldBoundCorners[i]);
         }
@@ -145,7 +151,7 @@ namespace rts
         obstacleWalkablityIndices.clear();
         isObstacleCornerIntersectingWithWorldBounds.clear();
 
-        for (int i = 0; i < worldBoundCorners.size(); i++)
+        for (int i = 0; i < totalNumberOfWorldBoundCorners; i++)
         {
             allPoints.push_back(worldBoundCorners[i]);
             obstacleWalkablityIndices.push_back(-1);
@@ -178,7 +184,8 @@ namespace rts
         unwalkableTrianglesObstacleIndices.clear();
         allToUnwalkableTriangleIndices.clear();
 
-        for (int i = 0; i < allTriangles.size(); i++)
+        int all_triangles_count = allTriangles.size();
+        for (int i = 0; i < all_triangles_count; i++)
         {
             DelaunatorTriangle triangle = allTriangles[i];
             vector<int> trianglePoints = triangle.points;
@@ -203,14 +210,16 @@ namespace rts
     {
         edgesWalkability.resize(delaunator.trianglesLen);
 
-        for (int i = 0; i < edgesWalkability.size(); i++)
+        int edges_walkability_count = edgesWalkability.size();
+        for (int i = 0; i < edges_walkability_count; i++)
         {
             edgesWalkability[i] = true;
         }
 
-        trianglesWalkability.resize(allTriangles.size());
+        int all_triangles_count = allTriangles.size();
+        trianglesWalkability.resize(all_triangles_count);
 
-        for (int i = 0; i < allTriangles.size(); i++)
+        for (int i = 0; i < all_triangles_count; i++)
         {
             trianglesWalkability[i] = -1;
         }
@@ -218,7 +227,8 @@ namespace rts
         float epsilon = 0.001f;
         vector<int> neighbours;
 
-        for (int i = 0; i < obstacles.size(); i++)
+        int obstacles_count = obstacles.size();
+        for (int i = 0; i < obstacles_count; i++)
         {
             Float2 center = obstacles[i].center;
             float largestCornerDistance = obstacles[i].largest_corner_distance;
@@ -226,7 +236,8 @@ namespace rts
             neighbours.clear();
             allTriangleCentroidsKdTree.find_nearests_ball(center, largestCornerDistance + 2.0f * epsilon, neighbours);
 
-            for (int j = 0; j < neighbours.size(); j++)
+            int neighbours_count = neighbours.size();
+            for (int j = 0; j < neighbours_count; j++)
             {
                 int triangleIndex = neighbours[j];
                 if (trianglesWalkability[triangleIndex] == -1 && VectorUtils::IsPointInPolygon(allTriangleCentroids[triangleIndex], obstacles[i].obstacleCorners))
@@ -236,7 +247,7 @@ namespace rts
             }
         }
 
-        for (int i = 0; i < obstacles.size(); i++)
+        for (int i = 0; i < obstacles_count; i++)
         {
             if (obstacles[i].isWalkable)
             {
@@ -246,7 +257,8 @@ namespace rts
                 neighbours.clear();
                 allTriangleCentroidsKdTree.find_nearests_ball(center, largestCornerDistance + 2.0f * epsilon, neighbours);
 
-                for (int j = 0; j < neighbours.size(); j++)
+                int neighbours_count = neighbours.size();
+                for (int j = 0; j < neighbours_count; j++)
                 {
                     int triangleIndex = neighbours[j];
                     if (trianglesWalkability[triangleIndex] != -1 && VectorUtils::IsPointInPolygon(allTriangleCentroids[triangleIndex], obstacles[i].obstacleCorners))
@@ -257,7 +269,7 @@ namespace rts
             }
         }
 
-        for (int i = 0; i < allTriangles.size(); i++)
+        for (int i = 0; i < all_triangles_count; i++)
         {
             for (int j = 0; j < 3; j++)
             {
@@ -276,7 +288,8 @@ namespace rts
             }
         }
 
-        for (int i = 0; i < allEdges.size(); i++)
+        int all_edges_count = allEdges.size();
+        for (int i = 0; i < all_edges_count; i++)
         {
             int p = allEdges[i].p;
             int q = allEdges[i].q;
@@ -305,7 +318,8 @@ namespace rts
     {
         smallestHullEdgeSize = worldBounds.maxX - worldBounds.minX;
 
-        for (int i = 0; i < obstacleHullEdges.size(); i++)
+        int obstacle_hull_edges_count = obstacleHullEdges.size();
+        for (int i = 0; i < obstacle_hull_edges_count; i++)
         {
             int edgeIndex = obstacleHullEdges[i];
             int p = allEdges[edgeIndex].p;
@@ -319,9 +333,10 @@ namespace rts
 
     void NavMesh::CalculateTriangleCentroids()
     {
-        allTriangleCentroids.resize(allTriangles.size());
+        int all_triangles_count = allTriangles.size();
+        allTriangleCentroids.resize(all_triangles_count);
 
-        for (int i = 0; i < allTriangleCentroids.size(); i++)
+        for (int i = 0; i < all_triangles_count; i++)
         {
             vector<int> trianglePoints = allTriangles[i].points;
 
@@ -373,12 +388,14 @@ namespace rts
     {
         edgesAroundPointsMap.clear();
 
-        for (int i = 0; i < allPoints.size(); i++)
+        int all_points_count = allPoints.size();
+        for (int i = 0; i < all_points_count; i++)
         {
             edgesAroundPointsMap.push_back(vector<int>());
         }
 
-        for (int i = 0; i < allEdges.size(); i++)
+        int all_edges_count = allEdges.size();
+        for (int i = 0; i < all_edges_count; i++)
         {
             int p = allEdges[i].p;
             int q = allEdges[i].q;
@@ -396,7 +413,8 @@ namespace rts
             hullEdgeTriangulationEdgeToObstacleIndices.push_back(-1);
         }
 
-        for (int i = 0; i < obstacleHullEdges.size(); i++)
+        int obstacle_hull_edges_count = obstacleHullEdges.size();
+        for (int i = 0; i < obstacle_hull_edges_count; i++)
         {
             int edgeIndex = obstacleHullEdges[i];
             hullEdgeTriangulationEdgeToObstacleIndices[allEdges[edgeIndex].index] = obstacleHullEdgeObstacleIndices[i];
@@ -405,8 +423,9 @@ namespace rts
 
     void NavMesh::CreateVisitedTriangles()
     {
-        visitedTriangles.resize(allTriangles.size());
-        for (int i = 0; i < visitedTriangles.size(); i++)
+        int all_triangles_count = allTriangles.size();
+        visitedTriangles.resize(all_triangles_count);
+        for (int i = 0; i < all_triangles_count; i++)
         {
             visitedTriangles[i] = false;
         }
@@ -425,7 +444,8 @@ namespace rts
 
     void NavMesh::AddObstacles(vector<Obstacle> &obstacles)
     {
-        for (int i = 0; i < obstacles.size(); i++)
+        int obstacles_count = obstacles.size();
+        for (int i = 0; i < obstacles_count; i++)
         {
             AddObstacle(obstacles, i);
         }
@@ -530,7 +550,8 @@ namespace rts
         segmentCentersKdTree.make_from_points(segmentCenters);
         vector<int> neighbours;
 
-        for (int i = 0; i < segmentCenters.size(); i++)
+        int segment_centers_count = segmentCenters.size();
+        for (int i = 0; i < segment_centers_count; i++)
         {
             Float2 startPointI = segmentStarts[i];
             Float2 endPointI = segmentEnds[i];
@@ -602,7 +623,7 @@ namespace rts
         vector<int> sortedIndices;
         vector<float> sqrDistancesFromInitialPoint;
 
-        for (int i = 0; i < obstacles.size(); i++)
+        for (int i = 0; i < obstaclesCount; i++)
         {
             int newPointsCountStart = newPoints.size();
             int obstacleICornersSize = obstacles[i].obstacleCorners.size();
@@ -680,7 +701,7 @@ namespace rts
         int segmentsBeginCount = segmentsBegin.size();
         constraintEdges.resize(segmentsBeginCount);
 
-        for (int i = 0; i < segmentsBegin.size(); i++)
+        for (int i = 0; i < segmentsBeginCount; i++)
         {
             constraintEdges[i] = ConstraintEdge{
                 .p = segmentsBegin[i],
@@ -866,7 +887,8 @@ namespace rts
             if (anyEdgesAdded)
             {
                 int iNew = 0;
-                for (int i = 0; i < constraintEdges.size(); i++)
+                int updated_constraint_edges_count = constraintEdges.size();
+                for (int i = 0; i < updated_constraint_edges_count; i++)
                 {
                     if (!affectedSegments[i])
                     {
@@ -889,11 +911,12 @@ namespace rts
 
     void NavMesh::DuplicateLineSegmentsTest(vector<ConstraintEdge> &constraintEdges)
     {
-        for (int i = 0; i < constraintEdges.size(); i++)
+        int constraint_edges_count = constraintEdges.size();
+        for (int i = 0; i < constraint_edges_count; i++)
         {
             int p = constraintEdges[i].p;
             int q = constraintEdges[i].q;
-            for (int j = 0; j < constraintEdges.size(); j++)
+            for (int j = 0; j < constraint_edges_count; j++)
             {
                 if (i != j)
                 {
@@ -926,7 +949,8 @@ namespace rts
         obstacle.pointsIndexStart = allPoints.size();
         obstacle.pointsCount = 0;
 
-        for (int i = 0; i < obstacleCorners.size(); i++)
+        int obstacle_corners_count = obstacleCorners.size();
+        for (int i = 0; i < obstacle_corners_count; i++)
         {
             allPoints.push_back(obstacleCorners[i]);
             obstacleWalkablityIndices.push_back(obstacleIndex);
@@ -934,7 +958,7 @@ namespace rts
             obstacle.pointsCount++;
 
             int nextCornerIndex = i + 1;
-            if (nextCornerIndex >= obstacleCorners.size())
+            if (nextCornerIndex >= obstacle_corners_count)
             {
                 nextCornerIndex = 0;
             }
@@ -961,16 +985,18 @@ namespace rts
 
     void NavMesh::ResolveObstacleHullEdges(vector<Obstacle> &obstacles)
     {
+        int obstacles_count = obstacles.size();
         obstacleHullEdges.clear();
-        obstacleHullEdgesByObstacles.resize(obstacles.size());
+        obstacleHullEdgesByObstacles.resize(obstacles_count);
         obstacleHullEdgeObstacleIndices.clear();
 
-        for (int i = 0; i < obstacles.size(); i++)
+        for (int i = 0; i < obstacles_count; i++)
         {
             obstacleHullEdgesByObstacles[i].clear();
         }
 
-        for (int i = 0; i < allEdges.size(); i++)
+        int all_edges_count = allEdges.size();
+        for (int i = 0; i < all_edges_count; i++)
         {
             int e = allEdges[i].index;
             int opposite = delaunator.halfedges[e];
@@ -1054,11 +1080,12 @@ namespace rts
                 if (obstacleIndex != -1)
                 {
                     vector<int> obstacleIndicesToConsider;
-                    int obstacleIndicesToConsiderCount = obstacleIntersections[obstacleIndex].size() + 1;
+                    int obstacle_intersections_count = obstacleIntersections[obstacleIndex].size();
+                    int obstacleIndicesToConsiderCount = obstacle_intersections_count + 1;
                     obstacleIndicesToConsider.resize(obstacleIndicesToConsiderCount);
                     obstacleIndicesToConsider[0] = obstacleIndex;
 
-                    for (int i = 0; i < obstacleIntersections[obstacleIndex].size(); i++)
+                    for (int i = 0; i < obstacle_intersections_count; i++)
                     {
                         obstacleIndicesToConsider[i + 1] = obstacleIntersections[obstacleIndex][i];
                     }
@@ -1066,8 +1093,9 @@ namespace rts
                     for (int i = 0; i < obstacleIndicesToConsiderCount; i++)
                     {
                         int nextObstacleIndex = obstacleIndicesToConsider[i];
+                        int obstacle_hull_edges_count = obstacleHullEdgesByObstacles[nextObstacleIndex].size();
 
-                        for (int j = 0; j < obstacleHullEdgesByObstacles[nextObstacleIndex].size(); j++)
+                        for (int j = 0; j < obstacle_hull_edges_count; j++)
                         {
                             int edgeIndex = obstacleHullEdgesByObstacles[nextObstacleIndex][j];
 
@@ -1135,7 +1163,8 @@ namespace rts
         float smallestFinalDistanceSqr = (target - lowestHCostNodePosition).length_squared();
         Float2 finalPosition = lowestHCostNodePosition;
 
-        for (int i = 0; i < edgesAroundPoint.size(); i++)
+        int edges_around_point_count = edgesAroundPointsMap[lowestHCostNode].size();
+        for (int i = 0; i < edges_around_point_count; i++)
         {
             int edgeIndex = edgesAroundPoint[i];
             int halfEdgeIndex = allEdges[edgeIndex].index;
@@ -1181,7 +1210,8 @@ namespace rts
 
             if (trianglesWalkability[triangle] != -1)
             {
-                for (int i = 0; i < currentlyVisitedTriangles.size(); i++)
+                int currently_visited_triangles_count = currentlyVisitedTriangles.size();
+                for (int i = 0; i < currently_visited_triangles_count; i++)
                 {
                     visitedTriangles[currentlyVisitedTriangles[i]] = false;
                 }
@@ -1225,7 +1255,8 @@ namespace rts
             }
         }
 
-        for (int i = 0; i < currentlyVisitedTriangles.size(); i++)
+        int currently_visited_triangles_count = currentlyVisitedTriangles.size();
+        for (int i = 0; i < currently_visited_triangles_count; i++)
         {
             visitedTriangles[currentlyVisitedTriangles[i]] = false;
         }

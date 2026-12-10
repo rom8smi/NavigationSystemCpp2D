@@ -30,7 +30,8 @@ namespace rts
         nav_mesh.allPoints.clear();
         nav_mesh.obstacleWalkablityIndices.clear();
         nav_mesh.isObstacleCornerIntersectingWithWorldBounds.clear();
-        for (int i = 0; i < world_bound_corners.size(); i++)
+        int world_bound_corners_count = world_bound_corners.size();
+        for (int i = 0; i < world_bound_corners_count; i++)
         {
             nav_mesh.allPoints.push_back(world_bound_corners[i]);
             nav_mesh.obstacleWalkablityIndices.push_back(-1);
@@ -67,7 +68,8 @@ namespace rts
         nav_mesh.allEdges = nav_mesh.delaunator.GetEdges();
         nav_mesh.allTriangleBounds = vector<Aabb>();
 
-        for (int i = 0; i < nav_mesh.allTriangles.size(); i++)
+        int all_triangles_count = nav_mesh.allTriangles.size();
+        for (int i = 0; i < all_triangles_count; i++)
         {
             Aabb aabb = Aabb{
                 .minX = MathUtils::FLOAT_MAX_VALUE,
@@ -77,7 +79,8 @@ namespace rts
             };
             vector<int> trianglePoints = nav_mesh.allTriangles[i].points;
 
-            for (int j = 0; j < trianglePoints.size(); j++)
+            int triangle_points_count = trianglePoints.size();
+            for (int j = 0; j < triangle_points_count; j++)
             {
                 Float2 point = nav_mesh.allPoints[trianglePoints[j]];
                 aabb.minX = MathUtils::min(aabb.minX, point.x);

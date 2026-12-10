@@ -39,7 +39,8 @@ namespace rts
         vector<int> center_neighbours;
         kd_tree.find_nearests_ball(center, distance_to_search, center_neighbours);
 
-        for (int i = 0; i < center_neighbours.size(); i++)
+        int center_neighbours_count = center_neighbours.size();
+        for (int i = 0; i < center_neighbours_count; i++)
         {
             int neighbourIndex = center_neighbours[i];
 
@@ -57,7 +58,8 @@ namespace rts
         Float2 center_a = obstacle.center;
         float r_a = obstacle.largest_corner_distance;
 
-        for (int i = 0; i < obstacles.size(); i++)
+        int obstacles_count = obstacles.size();
+        for (int i = 0; i < obstacles_count; i++)
         {
             Float2 center_b = obstacles[i].center;
             float r_b = obstacles[i].largest_corner_distance;

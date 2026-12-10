@@ -13,12 +13,11 @@ namespace rts
         obstacle.isWalkable = p_isWalkable;
         int minSplits = 0;
 
-        for (int i = 0; i < obstacle.obstacleCorners.size(); i++)
+        int obstacle_corners_size = obstacle.obstacleCorners.size();
+        for (int i = 0; i < obstacle_corners_size; i++)
         {
             obstacle.isCornerIntersectingWithWorldBounds.push_back(false);
         }
-
-        int obstacle_corners_size = obstacle.obstacleCorners.size();
 
         for (int i = 0; i < obstacle_corners_size; i++)
         {
@@ -57,7 +56,8 @@ namespace rts
         obstacle.isWalkable = p_isWalkable;
         int minSplits = 0;
 
-        for (int i = 0; i < obstacle.obstacleCorners.size(); i++)
+        int initial_obstacle_corners_size = obstacle.obstacleCorners.size();
+        for (int i = 0; i < initial_obstacle_corners_size; i++)
         {
             obstacle.isCornerIntersectingWithWorldBounds.push_back(false);
         }
@@ -174,7 +174,8 @@ namespace rts
         p_obstacleCorners.clear();
         p_isCornerIntersectingWithWorldBounds.clear();
 
-        for (int i = 0; i < potentialCorners.size(); i++)
+        int potential_corners_count = potentialCorners.size();
+        for (int i = 0; i < potential_corners_count; i++)
         {
             if (potentialCorners[i].x > minX || (potentialIntersectionPoints[i] && !potentialOldIntersectionPoints[i]))
             {
@@ -230,7 +231,8 @@ namespace rts
 
     bool ObstacleUtils::are_all_corners_inside_bounds(vector<Float2> &corners, Aabb &bounds)
     {
-        for (int i = 0; i < corners.size(); i++)
+        int corners_count = corners.size();
+        for (int i = 0; i < corners_count; i++)
         {
             if (!bounds.IsInside(corners[i]))
             {

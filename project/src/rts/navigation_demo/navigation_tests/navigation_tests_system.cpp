@@ -261,7 +261,8 @@ namespace rts
             int spawner_index = 0;
             for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
             {
-                for (int j = 0; j < navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size(); j++)
+                int rectangular_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
+                for (int j = 0; j < rectangular_spawners_count; j++)
                 {
                     int number_to_spawn = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn -
                                           agent_counts_by_spawner_type[spawner_index];

@@ -28,7 +28,8 @@ namespace rts
         vector<Mesh> line_meshes;
 
         vector<DelaunatorEdge> edges = navMesh.delaunator.GetEdges();
-        for (int i = 0; i < edges.size(); i++)
+        int edges_count = edges.size();
+        for (int i = 0; i < edges_count; i++)
         {
             int edgeIndex = edges[i].index;
 
@@ -47,7 +48,8 @@ namespace rts
 
         Mesh final_mesh = merge_line_meshes(line_meshes);
 
-        for (int i = 0; i < line_meshes.size(); i++)
+        int line_meshes_count = line_meshes.size();
+        for (int i = 0; i < line_meshes_count; i++)
         {
             line_meshes[i].clear();
         }
@@ -72,7 +74,8 @@ namespace rts
         vector<Mesh> line_meshes;
 
         vector<DelaunatorEdge> edges = navMesh.delaunator.GetEdges();
-        for (int i = 0; i < edges.size(); i++)
+        int edges_count = edges.size();
+        for (int i = 0; i < edges_count; i++)
         {
             int edgeIndex = edges[i].index;
 
@@ -91,7 +94,8 @@ namespace rts
 
         Mesh final_mesh = merge_line_meshes(line_meshes);
 
-        for (int i = 0; i < line_meshes.size(); i++)
+        int line_meshes_count = line_meshes.size();
+        for (int i = 0; i < line_meshes_count; i++)
         {
             line_meshes[i].clear();
         }
@@ -115,7 +119,8 @@ namespace rts
 
         vector<Mesh> line_meshes;
 
-        for (int i = 0; i < obstacles.size(); i++)
+        int obstacles_count = obstacles.size();
+        for (int i = 0; i < obstacles_count; i++)
         {
             int obstacle_corners_size = obstacles[i].obstacleCorners.size();
 
@@ -137,7 +142,8 @@ namespace rts
 
         Mesh final_mesh = merge_line_meshes(line_meshes);
 
-        for (int i = 0; i < line_meshes.size(); i++)
+        int line_meshes_count = line_meshes.size();
+        for (int i = 0; i < line_meshes_count; i++)
         {
             line_meshes[i].clear();
         }
@@ -153,19 +159,23 @@ namespace rts
     Mesh PlaneNavMeshDrawer::merge_line_meshes(vector<Mesh> &line_meshes)
     {
         Mesh final_mesh;
-        for (int i = 0; i < line_meshes.size(); i++)
+        int line_meshes_count = line_meshes.size();
+        for (int i = 0; i < line_meshes_count; i++)
         {
             int triangles_start = final_mesh.vertices.size();
 
-            for (int j = 0; j < line_meshes[i].vertices.size(); j++)
+            int vertices_count = line_meshes[i].vertices.size();
+            for (int j = 0; j < vertices_count; j++)
             {
                 final_mesh.vertices.push_back(line_meshes[i].vertices[j]);
             }
-            for (int j = 0; j < line_meshes[i].uvs.size(); j++)
+            int uvs_count = line_meshes[i].uvs.size();
+            for (int j = 0; j < uvs_count; j++)
             {
                 final_mesh.uvs.push_back(line_meshes[i].uvs[j]);
             }
-            for (int j = 0; j < line_meshes[i].triangles.size(); j++)
+            int triangles_count = line_meshes[i].triangles.size();
+            for (int j = 0; j < triangles_count; j++)
             {
                 final_mesh.triangles.push_back(line_meshes[i].triangles[j] + triangles_start);
             }
@@ -206,10 +216,11 @@ namespace rts
         vector<float> distances_from_start;
         vector<int> distances_from_start_sorting_indices;
 
-        distances_from_start.resize(points.size());
-        distances_from_start_sorting_indices.resize(points.size());
+        int points_count = points.size();
+        distances_from_start.resize(points_count);
+        distances_from_start_sorting_indices.resize(points_count);
 
-        for (int i = 0; i < points.size(); i++)
+        for (int i = 0; i < points_count; i++)
         {
             distances_from_start[i] = (points[i] - points[0]).length();
             distances_from_start_sorting_indices[i] = i;
@@ -218,20 +229,22 @@ namespace rts
         HeapSort::Sort(distances_from_start_sorting_indices, distances_from_start);
 
         vector<Float2> sorted_points;
-        sorted_points.resize(points.size());
+        sorted_points.resize(points_count);
 
-        for (int i = 0; i < points.size(); i++)
+        for (int i = 0; i < points_count; i++)
         {
             sorted_points[i] = points[distances_from_start_sorting_indices[i]];
         }
 
-        for (int i = 0; i < sorted_points.size() - 1; i++)
+        int sorted_points_count = sorted_points.size();
+        for (int i = 0; i < sorted_points_count - 1; i++)
         {
             float distance_sqr = (sorted_points[i] - sorted_points[i + 1]).length_squared();
 
             if (distance_sqr < 0.0001f)
             {
                 sorted_points.erase(sorted_points.begin() + i);
+                sorted_points_count--;
                 i--;
             }
         }
@@ -243,7 +256,7 @@ namespace rts
         float offset_above_terrain = 1.0f;
         float epsilon = 0.001f;
 
-        for (int i = 0; i < sorted_points.size() - 1; i++)
+        for (int i = 0; i < sorted_points_count - 1; i++)
         {
             Float2 p1 = sorted_points[i];
             Float2 p2 = sorted_points[i + 1];
@@ -274,7 +287,7 @@ namespace rts
             mesh_triangles.push_back(2 * i + 3);
             mesh_triangles.push_back(2 * i + 2);
 
-            if (i + 1 == sorted_points.size() - 1)
+            if (i + 1 == sorted_points_count - 1)
             {
                 left = p2 - perp;
                 right = p2 + perp;

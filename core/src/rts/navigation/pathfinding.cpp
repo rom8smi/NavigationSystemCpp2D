@@ -33,7 +33,8 @@ namespace rts
         nodeEdgeRefsInverted.clear();
         nodeEdgeRefs.clear();
 
-        for (int i = 0; i < navMesh.allPoints.size(); i++)
+        int all_points_count = navMesh.allPoints.size();
+        for (int i = 0; i < all_points_count; i++)
         {
             nodes.push_back(PathfindingNode{
                 .gCost = 0,
@@ -50,7 +51,8 @@ namespace rts
 
         vector<DelaunatorEdge> edges = navMesh.allEdges;
 
-        for (int i = 0; i < edges.size(); i++)
+        int edges_count = edges.size();
+        for (int i = 0; i < edges_count; i++)
         {
             int p = edges[i].p;
             int q = edges[i].q;
@@ -269,7 +271,8 @@ namespace rts
                 return path;
             }
 
-            for (int j = 0; j < closedSet.size(); j++)
+            int closed_set_count = closedSet.size();
+            for (int j = 0; j < closed_set_count; j++)
             {
                 int nodeIndex = closedSet[j];
                 additionalCosts[nodeIndex] += costIncrement;
@@ -290,7 +293,8 @@ namespace rts
         float largestLength = MathUtils::FLOAT_MAX_VALUE;
         Path shortestPath;
 
-        for (int i = 0; i < paths.size(); i++)
+        int paths_count = paths.size();
+        for (int i = 0; i < paths_count; i++)
         {
             float currentLenth = PathUtils::CalculateTotalPathLength(paths[i].waypoints);
             if (currentLenth < largestLength)
@@ -382,37 +386,35 @@ namespace rts
                 {
                     int neighbour = neighbours[i];
 
-                    if (nodes[neighbour].isInClosedSet)
+                    if (!nodes[neighbour].isInClosedSet)
                     {
-                        continue;
-                    }
-
-                    float newMovementCostToNeighbour = nodes[currentNode].gCost + GetDistance(currentNode, neighbour);
-                    if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
-                    {
-                        node = nodes[neighbour];
-                        node.gCost = newMovementCostToNeighbour;
-                        nodes[neighbour] = node;
-
-                        float hCost = GetDistance(neighbour, targetNode);
-                        if (hCost < lowestHCost)
+                        float newMovementCostToNeighbour = nodes[currentNode].gCost + GetDistance(currentNode, neighbour);
+                        if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
                         {
-                            lowestHCostNode = neighbour;
-                            lowestHCost = hCost;
-                        }
+                            node = nodes[neighbour];
+                            node.gCost = newMovementCostToNeighbour;
+                            nodes[neighbour] = node;
 
-                        node = nodes[neighbour];
-                        node.hCost = hCost;
-                        node.parent = currentNode;
-                        nodes[neighbour] = node;
+                            float hCost = GetDistance(neighbour, targetNode);
+                            if (hCost < lowestHCost)
+                            {
+                                lowestHCostNode = neighbour;
+                                lowestHCost = hCost;
+                            }
 
-                        if (nodes[neighbour].heapIndex == -1)
-                        {
-                            openSet.Add(neighbour, nodes);
-                        }
-                        else
-                        {
-                            openSet.UpdateItem(neighbour, nodes);
+                            node = nodes[neighbour];
+                            node.hCost = hCost;
+                            node.parent = currentNode;
+                            nodes[neighbour] = node;
+
+                            if (nodes[neighbour].heapIndex == -1)
+                            {
+                                openSet.Add(neighbour, nodes);
+                            }
+                            else
+                            {
+                                openSet.UpdateItem(neighbour, nodes);
+                            }
                         }
                     }
                 }
@@ -448,7 +450,8 @@ namespace rts
     void Pathfinding::ClearPathSearch()
     {
         PathfindingNode node;
-        for (int i = 0; i < closedSet.size(); i++)
+        int closed_set_count = closedSet.size();
+        for (int i = 0; i < closed_set_count; i++)
         {
             int nodeIndex = closedSet[i];
 
@@ -468,7 +471,8 @@ namespace rts
         {
             vector<int> currentNodeNeighbours = nodeNeighbours[i];
 
-            for (int j = 0; j < currentNodeNeighbours.size(); j++)
+            int current_node_neighbours_count = currentNodeNeighbours.size();
+            for (int j = 0; j < current_node_neighbours_count; j++)
             {
                 int p = currentNodeNeighbours[j];
                 int lastNeighbourNode = nodeNeighbours[p].size() - 1;
@@ -479,7 +483,8 @@ namespace rts
 
     void Pathfinding::ClearAdditionalCosts()
     {
-        for (int i = 0; i < addedAdditionalCosts.size(); i++)
+        int added_additional_costs_count = addedAdditionalCosts.size();
+        for (int i = 0; i < added_additional_costs_count; i++)
         {
             int nodeIndex = addedAdditionalCosts[i];
             additionalCosts[nodeIndex] = 0.0f;
@@ -534,7 +539,7 @@ namespace rts
         leftPortalsEdgeIndices[waypointIndicesCount - 1] = -1;
         rightPortalsEdgeIndices[waypointIndicesCount - 1] = -1;
 
-        for (int i = 0; i < waypointIndices.size() - 2; i++)
+        for (int i = 0; i < waypointIndicesCount - 2; i++)
         {
             int previousWaypointIndex = waypointIndices[i];
             int currentWaypointIndex = waypointIndices[i + 1];
@@ -574,7 +579,8 @@ namespace rts
             simplifiedWaypoints);
 
         waypoints.clear();
-        for (int i = 0; i < simplifiedWaypoints.size(); i++)
+        int simplified_waypoints_count = simplifiedWaypoints.size();
+        for (int i = 0; i < simplified_waypoints_count; i++)
         {
             waypoints.push_back(simplifiedWaypoints[i]);
         }
@@ -601,6 +607,7 @@ namespace rts
 
         for (int i = 1; i < totalPoints; i++)
         {
+            bool apex_updated = false;
             int currentLeftCornerIndex = leftPortalsEdgeIndices[i];
             int currentRightCornerIndex = rightPortalsEdgeIndices[i];
 
@@ -647,51 +654,53 @@ namespace rts
                     rightIndex = apexIndex;
 
                     i = apexIndex;
-                    continue;
+                    apex_updated = true;
                 }
             }
 
-            Float2 currentLeftPosition;
-            GetPortalPosition(i, currentLeftCornerIndex, waypoints, navMesh, currentLeftPosition);
-
-            Float2 activeLeftPositionCurrent;
-            GetPortalPosition(leftIndex, activeLeftCornerIndex, waypoints, navMesh, activeLeftPositionCurrent);
-
-            bool isLeftTightening = (leftIndex == apexIndex) ||
-                                    (Orient2D(apexPosition, activeLeftPositionCurrent, currentLeftPosition) >= 0.0f);
-
-            if (isLeftTightening)
+            if (!apex_updated)
             {
-                bool sameAsRight = (currentLeftCornerIndex != -1 && currentLeftCornerIndex == activeRightCornerIndex);
-                bool sameAsApex = (currentLeftCornerIndex != -1 && apexCornerIndex != -1 && currentLeftCornerIndex == apexCornerIndex);
+                Float2 currentLeftPosition;
+                GetPortalPosition(i, currentLeftCornerIndex, waypoints, navMesh, currentLeftPosition);
 
-                Float2 activeRightPositionCurrent;
-                GetPortalPosition(rightIndex, activeRightCornerIndex, waypoints, navMesh, activeRightPositionCurrent);
+                Float2 activeLeftPositionCurrent;
+                GetPortalPosition(leftIndex, activeLeftCornerIndex, waypoints, navMesh, activeLeftPositionCurrent);
 
-                if (leftIndex == apexIndex || sameAsRight || sameAsApex ||
-                    Orient2D(apexPosition, activeRightPositionCurrent, currentLeftPosition) <= 0.0f)
+                bool isLeftTightening = (leftIndex == apexIndex) ||
+                                        (Orient2D(apexPosition, activeLeftPositionCurrent, currentLeftPosition) >= 0.0f);
+
+                if (isLeftTightening)
                 {
-                    leftIndex = i;
-                }
-                else
-                {
-                    int rightCornerIndex = activeRightCornerIndex;
+                    bool sameAsRight = (currentLeftCornerIndex != -1 && currentLeftCornerIndex == activeRightCornerIndex);
+                    bool sameAsApex = (currentLeftCornerIndex != -1 && apexCornerIndex != -1 && currentLeftCornerIndex == apexCornerIndex);
 
-                    if (rightCornerIndex < 0 || rightCornerIndex != lastAddedCornerIndex)
+                    Float2 activeRightPositionCurrent;
+                    GetPortalPosition(rightIndex, activeRightCornerIndex, waypoints, navMesh, activeRightPositionCurrent);
+
+                    if (leftIndex == apexIndex || sameAsRight || sameAsApex ||
+                        Orient2D(apexPosition, activeRightPositionCurrent, currentLeftPosition) <= 0.0f)
                     {
-                        simplifiedWaypoints.push_back(activeRightPositionCurrent);
-                        lastAddedCornerIndex = rightCornerIndex;
+                        leftIndex = i;
                     }
+                    else
+                    {
+                        int rightCornerIndex = activeRightCornerIndex;
 
-                    apexPosition = activeRightPositionCurrent;
-                    apexIndex = rightIndex;
-                    apexCornerIndex = rightCornerIndex;
+                        if (rightCornerIndex < 0 || rightCornerIndex != lastAddedCornerIndex)
+                        {
+                            simplifiedWaypoints.push_back(activeRightPositionCurrent);
+                            lastAddedCornerIndex = rightCornerIndex;
+                        }
 
-                    leftIndex = apexIndex;
-                    rightIndex = apexIndex;
+                        apexPosition = activeRightPositionCurrent;
+                        apexIndex = rightIndex;
+                        apexCornerIndex = rightCornerIndex;
 
-                    i = apexIndex;
-                    continue;
+                        leftIndex = apexIndex;
+                        rightIndex = apexIndex;
+
+                        i = apexIndex;
+                    }
                 }
             }
         }
@@ -726,10 +735,11 @@ namespace rts
         vector<bool> mergeConsidered;
         vector<float> straightLineDistancesSqr;
 
-        mergeConsidered.resize(waypoints.size() - 2);
-        straightLineDistancesSqr.resize(waypoints.size() - 2);
+        int merge_considered_count = waypoints.size() - 2;
+        mergeConsidered.resize(merge_considered_count);
+        straightLineDistancesSqr.resize(merge_considered_count);
 
-        for (int i = 0; i < mergeConsidered.size(); i++)
+        for (int i = 0; i < merge_considered_count; i++)
         {
             mergeConsidered[i] = false;
             straightLineDistancesSqr[i] = (waypoints[i] - waypoints[i + 2]).length_squared();
@@ -743,7 +753,8 @@ namespace rts
             float largestDistanceSqr = 0.0f;
             int largestDistanceSqrIndex = -1;
 
-            for (int i = 0; i < straightLineDistancesSqr.size(); i++)
+            int straight_line_distances_sqr_count = straightLineDistancesSqr.size();
+            for (int i = 0; i < straight_line_distances_sqr_count; i++)
             {
                 if (!mergeConsidered[i])
                 {
@@ -879,7 +890,8 @@ namespace rts
 
         if (triangle != -1)
         {
-            for (int i = 0; i < navMesh.allTriangles[triangle].points.size(); i++)
+            int triangle_points_count = navMesh.allTriangles[triangle].points.size();
+            for (int i = 0; i < triangle_points_count; i++)
             {
                 int p = navMesh.allTriangles[triangle].points[i];
 
