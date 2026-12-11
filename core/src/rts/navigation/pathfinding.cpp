@@ -890,10 +890,10 @@ namespace rts
 
         if (triangle != -1)
         {
-            int triangle_points_count = navMesh.allTriangles[triangle].points.size();
-            for (int i = 0; i < triangle_points_count; i++)
+            int e0 = 3 * triangle;
+            for (int i = 0; i < 3; i++)
             {
-                int p = navMesh.allTriangles[triangle].points[i];
+                int p = navMesh.delaunator.triangles[e0 + i];
 
                 neighbours.push_back(p);
                 nodeNeighbours[p].push_back(nodeIndex);

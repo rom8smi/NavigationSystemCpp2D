@@ -64,8 +64,8 @@ namespace rts
             ConstrainautorTests::edges_constrained_test("edges_constrained_test", nav_mesh.delaunator, constraint_edges);
         }
 
-        nav_mesh.allTriangles = nav_mesh.delaunator.GetTriangles();
-        nav_mesh.allEdges = nav_mesh.delaunator.GetEdges();
+        nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
+        nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);
         nav_mesh.CalculateTriangleBounds();
         const auto t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
 

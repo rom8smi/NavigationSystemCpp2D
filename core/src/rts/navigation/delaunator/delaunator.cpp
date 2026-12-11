@@ -505,32 +505,48 @@ namespace rts
 
     vector<DelaunatorTriangle> Delaunator::GetTriangles()
     {
-        vector<DelaunatorTriangle> triangles;
-        for (int t = 0; t < trianglesLen / 3; t++)
+        vector<DelaunatorTriangle> result_triangles;
+        GetTriangles(result_triangles);
+        return result_triangles;
+    }
+
+    void Delaunator::GetTriangles(vector<DelaunatorTriangle> &out_triangles)
+    {
+        int triangles_count = trianglesLen / 3;
+        out_triangles.resize(triangles_count);
+        for (int t = 0; t < triangles_count; t++)
         {
-            triangles.push_back(DelaunatorTriangle{
+            int e0 = 3 * t;
+            out_triangles[t] = DelaunatorTriangle{
                 .index = t,
-                .points = PointsOfTriangle(t)});
+                .p0 = triangles[e0],
+                .p1 = triangles[e0 + 1],
+                .p2 = triangles[e0 + 2]};
         }
-        return triangles;
     }
 
     vector<DelaunatorEdge> Delaunator::GetEdges()
     {
-        vector<DelaunatorEdge> edges;
+        vector<DelaunatorEdge> result_edges;
+        GetEdges(result_edges);
+        return result_edges;
+    }
+
+    void Delaunator::GetEdges(vector<DelaunatorEdge> &out_edges)
+    {
+        out_edges.clear();
         for (int e = 0; e < trianglesLen; e++)
         {
             if (e > halfedges[e])
             {
                 int p = triangles[e];
                 int q = triangles[NextHalfedge(e)];
-                edges.push_back(DelaunatorEdge{
+                out_edges.push_back(DelaunatorEdge{
                     .index = e,
                     .p = p,
                     .q = q});
             }
         }
-        return edges;
     }
 
     /// <summary>

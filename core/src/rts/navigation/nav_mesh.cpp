@@ -5,12 +5,20 @@
 #include "rts/debug/debug.hpp"
 #include "rts/math/duplicate_utils.hpp"
 #include "rts/math/collections_utils.hpp"
+#include "rts/math/kd_tree_2d.hpp"
 
 namespace rts
 {
     NavMesh::NavMesh()
     {
         random.seed = 8;
+        centroid_grid_resolution = 0;
+        centroid_grid_minimum_x = 0.0f;
+        centroid_grid_maximum_x = 0.0f;
+        centroid_grid_minimum_y = 0.0f;
+        centroid_grid_maximum_y = 0.0f;
+        centroid_grid_inverse_cell_x = 1.0f;
+        centroid_grid_inverse_cell_y = 1.0f;
     }
 
     void NavMesh::Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason)
@@ -18,8 +26,8 @@ namespace rts
         worldBounds = bounds;
         SubdivideAndBuildConstrainedTriangulation(obstacles, reason);
 
-        allTriangles = delaunator.GetTriangles();
-        allEdges = delaunator.GetEdges();
+        delaunator.GetTriangles(allTriangles);
+        delaunator.GetEdges(allEdges);
 
         CalculateTriangleBounds();
 
@@ -58,14 +66,14 @@ namespace rts
 
             for (int j = 0; j < obstacles_count; j++)
             {
-                vector<Float2> obstacleCorners = obstacles[j].obstacleCorners;
-                int obstacle_corners_count = obstacleCorners.size();
+                int obstacle_corners_count = obstacles[j].obstacleCorners.size();
                 for (int k = 0; k < obstacle_corners_count; k++)
                 {
-                    if (worldBounds.IsInside(obstacleCorners[k]))
+                    Float2 obstacle_corner = obstacles[j].obstacleCorners[k];
+                    if (worldBounds.IsInside(obstacle_corner))
                     {
-                        Float2 projectedPoint = VectorUtils::FindNearestPointOnLineSegment(p1, p2, obstacleCorners[k]);
-                        float distanceSqr = (obstacleCorners[k] - projectedPoint).length_squared();
+                        Float2 projectedPoint = VectorUtils::FindNearestPointOnLineSegment(p1, p2, obstacle_corner);
+                        float distanceSqr = (obstacle_corner - projectedPoint).length_squared();
 
                         if (distanceSqr > 0.0f && distanceSqr < minDistanceSqr)
                         {
@@ -158,26 +166,108 @@ namespace rts
         unwalkableTriangles.clear();
         walkableTriangles.clear();
         unwalkableTrianglesObstacleIndices.clear();
-        allToUnwalkableTriangleIndices.clear();
 
         int all_triangles_count = allTriangles.size();
+        allToUnwalkableTriangleIndices.resize(all_triangles_count);
+
         for (int i = 0; i < all_triangles_count; i++)
         {
-            DelaunatorTriangle triangle = allTriangles[i];
-            vector<int> trianglePoints = triangle.points;
+            int obstacle_index = trianglesWalkability[i];
 
-            bool isWalkable = trianglesWalkability[i] == -1;
-
-            if (!isWalkable)
+            if (obstacle_index != -1)
             {
-                allToUnwalkableTriangleIndices.push_back(unwalkableTriangles.size());
+                allToUnwalkableTriangleIndices[i] = unwalkableTriangles.size();
                 unwalkableTriangles.push_back(i);
-                unwalkableTrianglesObstacleIndices.push_back(trianglesWalkability[i]);
+                unwalkableTrianglesObstacleIndices.push_back(obstacle_index);
             }
             else
             {
-                allToUnwalkableTriangleIndices.push_back(-1);
+                allToUnwalkableTriangleIndices[i] = -1;
                 walkableTriangles.push_back(i);
+            }
+        }
+    }
+
+    void NavMesh::MarkObstacleTrianglesInGrid(
+        vector<Float2> &obstacle_corners,
+        int mark_value,
+        bool check_unmarked_only)
+    {
+        int corners_count = obstacle_corners.size();
+        if (corners_count == 0 || centroid_grid_resolution <= 0)
+        {
+            return;
+        }
+
+        float obstacle_minimum_x = obstacle_corners[0].x;
+        float obstacle_maximum_x = obstacle_minimum_x;
+        float obstacle_minimum_y = obstacle_corners[0].y;
+        float obstacle_maximum_y = obstacle_minimum_y;
+
+        for (int c = 1; c < corners_count; c++)
+        {
+            Float2 corner = obstacle_corners[c];
+            obstacle_minimum_x = MathUtils::min(obstacle_minimum_x, corner.x);
+            obstacle_maximum_x = MathUtils::max(obstacle_maximum_x, corner.x);
+            obstacle_minimum_y = MathUtils::min(obstacle_minimum_y, corner.y);
+            obstacle_maximum_y = MathUtils::max(obstacle_maximum_y, corner.y);
+        }
+
+        float epsilon = 0.001f;
+        if (obstacle_maximum_x + epsilon < centroid_grid_minimum_x ||
+            obstacle_minimum_x - epsilon > centroid_grid_maximum_x ||
+            obstacle_maximum_y + epsilon < centroid_grid_minimum_y ||
+            obstacle_minimum_y - epsilon > centroid_grid_maximum_y)
+        {
+            return;
+        }
+
+        int maximum_cell_index = centroid_grid_resolution - 1;
+        int minimum_cell_x = MathUtils::clamp(
+            (int)MathUtils::floor((obstacle_minimum_x - epsilon - centroid_grid_minimum_x) * centroid_grid_inverse_cell_x),
+            0,
+            maximum_cell_index);
+        int maximum_cell_x = MathUtils::clamp(
+            (int)MathUtils::floor((obstacle_maximum_x + epsilon - centroid_grid_minimum_x) * centroid_grid_inverse_cell_x),
+            0,
+            maximum_cell_index);
+        int minimum_cell_y = MathUtils::clamp(
+            (int)MathUtils::floor((obstacle_minimum_y - epsilon - centroid_grid_minimum_y) * centroid_grid_inverse_cell_y),
+            0,
+            maximum_cell_index);
+        int maximum_cell_y = MathUtils::clamp(
+            (int)MathUtils::floor((obstacle_maximum_y + epsilon - centroid_grid_minimum_y) * centroid_grid_inverse_cell_y),
+            0,
+            maximum_cell_index);
+
+        for (int cx = minimum_cell_x; cx <= maximum_cell_x; cx++)
+        {
+            int row_offset = cx * centroid_grid_resolution;
+            for (int cy = minimum_cell_y; cy <= maximum_cell_y; cy++)
+            {
+                int cell_index = row_offset + cy;
+                int start = centroid_grid_cell_starts[cell_index];
+                int end = start + centroid_grid_cell_counts[cell_index];
+
+                for (int entry_index = start; entry_index < end; entry_index++)
+                {
+                    int triangle_index = centroid_grid_triangles[entry_index];
+                    bool should_test = check_unmarked_only
+                                           ? (trianglesWalkability[triangle_index] == -1)
+                                           : (trianglesWalkability[triangle_index] != -1);
+
+                    if (should_test &&
+                        VectorUtils::IsPointInPolygonWithAabb(
+                            allTriangleCentroids[triangle_index],
+                            obstacle_corners,
+                            obstacle_minimum_x,
+                            obstacle_maximum_x,
+                            obstacle_minimum_y,
+                            obstacle_maximum_y))
+                    {
+                        trianglesWalkability[triangle_index] = mark_value;
+                    }
+                }
             }
         }
     }
@@ -200,98 +290,17 @@ namespace rts
             trianglesWalkability[i] = -1;
         }
 
-        float epsilon = 0.001f;
-        vector<int> neighbours;
-
         int obstacles_count = obstacles.size();
         for (int i = 0; i < obstacles_count; i++)
         {
-            int corners_count = obstacles[i].obstacleCorners.size();
-            if (corners_count > 0)
-            {
-                float obs_min_x = obstacles[i].obstacleCorners[0].x;
-                float obs_max_x = obs_min_x;
-                float obs_min_y = obstacles[i].obstacleCorners[0].y;
-                float obs_max_y = obs_min_y;
-
-                for (int c = 1; c < corners_count; c++)
-                {
-                    Float2 corner = obstacles[i].obstacleCorners[c];
-                    obs_min_x = MathUtils::min(obs_min_x, corner.x);
-                    obs_max_x = MathUtils::max(obs_max_x, corner.x);
-                    obs_min_y = MathUtils::min(obs_min_y, corner.y);
-                    obs_max_y = MathUtils::max(obs_max_y, corner.y);
-                }
-
-                Float2 center = obstacles[i].center;
-                float largestCornerDistance = obstacles[i].largest_corner_distance;
-
-                neighbours.clear();
-                allTriangleCentroidsKdTree.find_nearests_ball(center, largestCornerDistance + 2.0f * epsilon, neighbours);
-
-                int neighbours_count = neighbours.size();
-                for (int j = 0; j < neighbours_count; j++)
-                {
-                    int triangleIndex = neighbours[j];
-                    if (trianglesWalkability[triangleIndex] == -1 &&
-                        VectorUtils::IsPointInPolygonWithAabb(
-                            allTriangleCentroids[triangleIndex],
-                            obstacles[i].obstacleCorners,
-                            obs_min_x,
-                            obs_max_x,
-                            obs_min_y,
-                            obs_max_y))
-                    {
-                        trianglesWalkability[triangleIndex] = i;
-                    }
-                }
-            }
+            MarkObstacleTrianglesInGrid(obstacles[i].obstacleCorners, i, true);
         }
 
         for (int i = 0; i < obstacles_count; i++)
         {
             if (obstacles[i].isWalkable)
             {
-                int corners_count = obstacles[i].obstacleCorners.size();
-                if (corners_count > 0)
-                {
-                    float obs_min_x = obstacles[i].obstacleCorners[0].x;
-                    float obs_max_x = obs_min_x;
-                    float obs_min_y = obstacles[i].obstacleCorners[0].y;
-                    float obs_max_y = obs_min_y;
-
-                    for (int c = 1; c < corners_count; c++)
-                    {
-                        Float2 corner = obstacles[i].obstacleCorners[c];
-                        obs_min_x = MathUtils::min(obs_min_x, corner.x);
-                        obs_max_x = MathUtils::max(obs_max_x, corner.x);
-                        obs_min_y = MathUtils::min(obs_min_y, corner.y);
-                        obs_max_y = MathUtils::max(obs_max_y, corner.y);
-                    }
-
-                    Float2 center = obstacles[i].center;
-                    float largestCornerDistance = obstacles[i].largest_corner_distance;
-
-                    neighbours.clear();
-                    allTriangleCentroidsKdTree.find_nearests_ball(center, largestCornerDistance + 2.0f * epsilon, neighbours);
-
-                    int neighbours_count = neighbours.size();
-                    for (int j = 0; j < neighbours_count; j++)
-                    {
-                        int triangleIndex = neighbours[j];
-                        if (trianglesWalkability[triangleIndex] != -1 &&
-                            VectorUtils::IsPointInPolygonWithAabb(
-                                allTriangleCentroids[triangleIndex],
-                                obstacles[i].obstacleCorners,
-                                obs_min_x,
-                                obs_max_x,
-                                obs_min_y,
-                                obs_max_y))
-                        {
-                            trianglesWalkability[triangleIndex] = -1;
-                        }
-                    }
-                }
+                MarkObstacleTrianglesInGrid(obstacles[i].obstacleCorners, -1, false);
             }
         }
 
@@ -393,6 +402,18 @@ namespace rts
         int all_triangles_count = allTriangles.size();
         allTriangleCentroids.resize(all_triangles_count);
 
+        if (all_triangles_count == 0)
+        {
+            centroid_grid_resolution = 0;
+            return;
+        }
+
+        float one_third = 1.0f / 3.0f;
+        float minimum_x = MathUtils::FLOAT_MAX_VALUE;
+        float maximum_x = -MathUtils::FLOAT_MAX_VALUE;
+        float minimum_y = MathUtils::FLOAT_MAX_VALUE;
+        float maximum_y = -MathUtils::FLOAT_MAX_VALUE;
+
         for (int i = 0; i < all_triangles_count; i++)
         {
             int e0 = 3 * i;
@@ -400,10 +421,81 @@ namespace rts
             Float2 p2 = allPoints[delaunator.triangles[e0 + 1]];
             Float2 p3 = allPoints[delaunator.triangles[e0 + 2]];
 
-            allTriangleCentroids[i] = (p1 + p2 + p3) / 3.0f;
+            Float2 centroid = (p1 + p2 + p3) * one_third;
+            allTriangleCentroids[i] = centroid;
+
+            minimum_x = MathUtils::min(minimum_x, centroid.x);
+            maximum_x = MathUtils::max(maximum_x, centroid.x);
+            minimum_y = MathUtils::min(minimum_y, centroid.y);
+            maximum_y = MathUtils::max(maximum_y, centroid.y);
         }
 
-        allTriangleCentroidsKdTree.make_from_points(allTriangleCentroids);
+        centroid_grid_minimum_x = minimum_x;
+        centroid_grid_maximum_x = maximum_x;
+        centroid_grid_minimum_y = minimum_y;
+        centroid_grid_maximum_y = maximum_y;
+
+        centroid_grid_resolution = MathUtils::clamp((int)MathUtils::sqrt((float)all_triangles_count), 16, 128);
+
+        float span_x = maximum_x - minimum_x;
+        if (span_x < 0.001f)
+        {
+            span_x = 1.0f;
+        }
+        float span_y = maximum_y - minimum_y;
+        if (span_y < 0.001f)
+        {
+            span_y = 1.0f;
+        }
+
+        centroid_grid_inverse_cell_x = (float)centroid_grid_resolution / span_x;
+        centroid_grid_inverse_cell_y = (float)centroid_grid_resolution / span_y;
+
+        int total_cells = centroid_grid_resolution * centroid_grid_resolution;
+        centroid_grid_cell_counts.resize(total_cells);
+        centroid_grid_cell_starts.resize(total_cells);
+        centroid_grid_write_offsets.resize(total_cells);
+
+        for (int i = 0; i < total_cells; i++)
+        {
+            centroid_grid_cell_counts[i] = 0;
+        }
+
+        centroid_grid_triangle_cells.resize(all_triangles_count);
+        centroid_grid_triangles.resize(all_triangles_count);
+
+        int maximum_cell_index = centroid_grid_resolution - 1;
+        for (int i = 0; i < all_triangles_count; i++)
+        {
+            Float2 centroid = allTriangleCentroids[i];
+            int cx = MathUtils::clamp(
+                (int)MathUtils::floor((centroid.x - minimum_x) * centroid_grid_inverse_cell_x),
+                0,
+                maximum_cell_index);
+            int cy = MathUtils::clamp(
+                (int)MathUtils::floor((centroid.y - minimum_y) * centroid_grid_inverse_cell_y),
+                0,
+                maximum_cell_index);
+            int cell_index = cx * centroid_grid_resolution + cy;
+            centroid_grid_triangle_cells[i] = cell_index;
+            centroid_grid_cell_counts[cell_index]++;
+        }
+
+        int running_start = 0;
+        for (int i = 0; i < total_cells; i++)
+        {
+            centroid_grid_cell_starts[i] = running_start;
+            centroid_grid_write_offsets[i] = running_start;
+            running_start += centroid_grid_cell_counts[i];
+        }
+
+        for (int i = 0; i < all_triangles_count; i++)
+        {
+            int cell_index = centroid_grid_triangle_cells[i];
+            int write_index = centroid_grid_write_offsets[cell_index];
+            centroid_grid_write_offsets[cell_index] = write_index + 1;
+            centroid_grid_triangles[write_index] = i;
+        }
     }
 
     void NavMesh::CreateTriangulationSearch()
@@ -581,70 +673,60 @@ namespace rts
         vector<vector<int>> &newObstacleIntersections,
         vector<bool> &newIsObstacleCornerIntersectingWithWorldBounds)
     {
-        vector<Float2> segmentStarts;
-        vector<Float2> segmentEnds;
-        vector<Float2> segmentCenters;
-        vector<float> segmentRadii;
-        vector<int> segmentObstacleIndices;
-        vector<int> segmentCornerStartInObstacleIndices;
-
-        vector<vector<vector<Float2>>> intersectionPointsByCorners;
-        vector<vector<vector<int>>> intersectionObstacleIndicesByCorners;
-        vector<vector<vector<int>>> intersectionCornerIndicesByCorners;
-        vector<vector<vector<int>>> newPointsIndicesByCorners;
-        vector<vector<vector<int>>> intersectionCornerIndicesByCornersNeighbours;
-
-        float maxRadius = 0.0f;
         float intersection_search_epsilon = 0.001f;
         float intersection_parallel_epsilon = 0.00001f;
         float intersection_endpoint_epsilon = 0.00001f;
         float intersection_collinearity_epsilon = 0.00001f;
+        float broadphase_padding = 6.0f * intersection_search_epsilon;
 
         int obstaclesCount = obstacles.size();
-
         newObstacleIntersections.resize(obstaclesCount);
-
-        intersectionPointsByCorners.resize(obstaclesCount);
-        intersectionObstacleIndicesByCorners.resize(obstaclesCount);
-        intersectionCornerIndicesByCorners.resize(obstaclesCount);
-        newPointsIndicesByCorners.resize(obstaclesCount);
-        intersectionCornerIndicesByCornersNeighbours.resize(obstaclesCount);
+        obstacle_corner_offsets.resize(obstaclesCount);
 
         int totalCornersCount = 0;
         for (int i = 0; i < obstaclesCount; i++)
         {
+            newObstacleIntersections[i].clear();
+            obstacle_corner_offsets[i] = totalCornersCount;
             totalCornersCount += obstacles[i].obstacleCorners.size();
         }
 
-        segmentStarts.resize(totalCornersCount);
-        segmentEnds.resize(totalCornersCount);
-        segmentCenters.resize(totalCornersCount);
-        segmentRadii.resize(totalCornersCount);
-        segmentObstacleIndices.resize(totalCornersCount);
-        segmentCornerStartInObstacleIndices.resize(totalCornersCount);
+        segment_starts.resize(totalCornersCount);
+        segment_ends.resize(totalCornersCount);
+        segment_minimum_x.resize(totalCornersCount);
+        segment_maximum_x.resize(totalCornersCount);
+        segment_minimum_y.resize(totalCornersCount);
+        segment_maximum_y.resize(totalCornersCount);
+        segment_obstacle_indices.resize(totalCornersCount);
+        segment_cell_minimum_x.resize(totalCornersCount);
+        segment_cell_maximum_x.resize(totalCornersCount);
+        segment_cell_minimum_y.resize(totalCornersCount);
+        segment_cell_maximum_y.resize(totalCornersCount);
+
+        corner_intersection_heads.resize(totalCornersCount);
+        corner_intersection_counts.resize(totalCornersCount);
+        for (int i = 0; i < totalCornersCount; i++)
+        {
+            corner_intersection_heads[i] = -1;
+            corner_intersection_counts[i] = 0;
+        }
+
+        intersection_points_pool.clear();
+        intersection_partner_records.clear();
+        intersection_new_point_indices.clear();
+        intersection_next_records.clear();
+
+        float all_minimum_x = MathUtils::FLOAT_MAX_VALUE;
+        float all_maximum_x = -MathUtils::FLOAT_MAX_VALUE;
+        float all_minimum_y = MathUtils::FLOAT_MAX_VALUE;
+        float all_maximum_y = -MathUtils::FLOAT_MAX_VALUE;
 
         int totalCornerIndex = 0;
-
         for (int i = 0; i < obstaclesCount; i++)
         {
-            newObstacleIntersections[i].clear();
-
             int obstacleCornersCount = obstacles[i].obstacleCorners.size();
-
-            intersectionPointsByCorners[i].resize(obstacleCornersCount);
-            intersectionObstacleIndicesByCorners[i].resize(obstacleCornersCount);
-            intersectionCornerIndicesByCorners[i].resize(obstacleCornersCount);
-            newPointsIndicesByCorners[i].resize(obstacleCornersCount);
-            intersectionCornerIndicesByCornersNeighbours[i].resize(obstacleCornersCount);
-
             for (int j = 0; j < obstacleCornersCount; j++)
             {
-                intersectionPointsByCorners[i][j].clear();
-                intersectionObstacleIndicesByCorners[i][j].clear();
-                intersectionCornerIndicesByCorners[i][j].clear();
-                newPointsIndicesByCorners[i][j].clear();
-                intersectionCornerIndicesByCornersNeighbours[i][j].clear();
-
                 int nextCornerIndex = j + 1;
                 if (nextCornerIndex >= obstacleCornersCount)
                 {
@@ -653,104 +735,228 @@ namespace rts
 
                 Float2 segmentStart = obstacles[i].obstacleCorners[j];
                 Float2 segmentEnd = obstacles[i].obstacleCorners[nextCornerIndex];
-                Float2 segmentCenter = (segmentStart + segmentEnd) * 0.5f;
-                float segmentRadius = (segmentCenter - segmentStart).length();
-                maxRadius = MathUtils::max(maxRadius, segmentRadius);
 
-                segmentStarts[totalCornerIndex] = segmentStart;
-                segmentEnds[totalCornerIndex] = segmentEnd;
-                segmentCenters[totalCornerIndex] = segmentCenter;
-                segmentRadii[totalCornerIndex] = segmentRadius;
-                segmentObstacleIndices[totalCornerIndex] = i;
-                segmentCornerStartInObstacleIndices[totalCornerIndex] = j;
+                float min_x = MathUtils::min(segmentStart.x, segmentEnd.x);
+                float max_x = MathUtils::max(segmentStart.x, segmentEnd.x);
+                float min_y = MathUtils::min(segmentStart.y, segmentEnd.y);
+                float max_y = MathUtils::max(segmentStart.y, segmentEnd.y);
+
+                all_minimum_x = MathUtils::min(all_minimum_x, min_x);
+                all_maximum_x = MathUtils::max(all_maximum_x, max_x);
+                all_minimum_y = MathUtils::min(all_minimum_y, min_y);
+                all_maximum_y = MathUtils::max(all_maximum_y, max_y);
+
+                segment_starts[totalCornerIndex] = segmentStart;
+                segment_ends[totalCornerIndex] = segmentEnd;
+                segment_minimum_x[totalCornerIndex] = min_x;
+                segment_maximum_x[totalCornerIndex] = max_x;
+                segment_minimum_y[totalCornerIndex] = min_y;
+                segment_maximum_y[totalCornerIndex] = max_y;
+                segment_obstacle_indices[totalCornerIndex] = i;
 
                 totalCornerIndex++;
             }
         }
 
-        KdTree2D segmentCentersKdTree;
-        segmentCentersKdTree.make_from_points(segmentCenters);
-        vector<int> neighbours;
-
-        int segment_centers_count = segmentCenters.size();
-        for (int i = 0; i < segment_centers_count; i++)
+        if (totalCornersCount > 0)
         {
-            Float2 startPointI = segmentStarts[i];
-            Float2 endPointI = segmentEnds[i];
-
-            float searchDistance = maxRadius + segmentRadii[i] + 6.0f * intersection_search_epsilon;
-
-            Float2 queryPoint = segmentCenters[i];
-            neighbours.clear();
-            segmentCentersKdTree.find_nearests_ball(queryPoint, searchDistance, neighbours);
-            int neighboursCount = neighbours.size();
-
-            int iSegmentObstacleIndex = segmentObstacleIndices[i];
-
-            if (neighboursCount > 0)
+            int grid_resolution = MathUtils::clamp((int)MathUtils::sqrt((float)totalCornersCount), 16, 128);
+            float span_x = all_maximum_x - all_minimum_x;
+            if (span_x < 0.001f)
             {
-                HeapSort::Sort(neighbours);
+                span_x = 1.0f;
+            }
+            float span_y = all_maximum_y - all_minimum_y;
+            if (span_y < 0.001f)
+            {
+                span_y = 1.0f;
+            }
 
-                for (int j = 0; j < neighboursCount; j++)
+            float inverse_cell_x = (float)grid_resolution / span_x;
+            float inverse_cell_y = (float)grid_resolution / span_y;
+            int total_cells = grid_resolution * grid_resolution;
+
+            segment_grid_cell_counts.resize(total_cells);
+            segment_grid_cell_starts.resize(total_cells);
+            segment_grid_write_offsets.resize(total_cells);
+
+            for (int i = 0; i < total_cells; i++)
+            {
+                segment_grid_cell_counts[i] = 0;
+            }
+
+            segment_grid_temporary_cells.clear();
+            segment_grid_temporary_segments.clear();
+
+            int maximum_cell_index = grid_resolution - 1;
+            for (int i = 0; i < totalCornersCount; i++)
+            {
+                int cell_min_x = MathUtils::clamp(
+                    (int)MathUtils::floor((segment_minimum_x[i] - broadphase_padding - all_minimum_x) * inverse_cell_x),
+                    0,
+                    maximum_cell_index);
+                int cell_max_x = MathUtils::clamp(
+                    (int)MathUtils::floor((segment_maximum_x[i] + broadphase_padding - all_minimum_x) * inverse_cell_x),
+                    0,
+                    maximum_cell_index);
+                int cell_min_y = MathUtils::clamp(
+                    (int)MathUtils::floor((segment_minimum_y[i] - broadphase_padding - all_minimum_y) * inverse_cell_y),
+                    0,
+                    maximum_cell_index);
+                int cell_max_y = MathUtils::clamp(
+                    (int)MathUtils::floor((segment_maximum_y[i] + broadphase_padding - all_minimum_y) * inverse_cell_y),
+                    0,
+                    maximum_cell_index);
+
+                segment_cell_minimum_x[i] = cell_min_x;
+                segment_cell_maximum_x[i] = cell_max_x;
+                segment_cell_minimum_y[i] = cell_min_y;
+                segment_cell_maximum_y[i] = cell_max_y;
+
+                for (int cx = cell_min_x; cx <= cell_max_x; cx++)
                 {
-                    int neighbour = neighbours[j];
-                    int neighbourSegmentObstacleIndex = segmentObstacleIndices[neighbour];
-
-                    if (neighbour > i && iSegmentObstacleIndex != neighbourSegmentObstacleIndex)
+                    int row_offset = cx * grid_resolution;
+                    for (int cy = cell_min_y; cy <= cell_max_y; cy++)
                     {
-                        Float2 startPointNeighbour = segmentStarts[neighbour];
-                        Float2 endPointNeighbour = segmentEnds[neighbour];
+                        int cell_index = row_offset + cy;
+                        segment_grid_temporary_cells.push_back(cell_index);
+                        segment_grid_temporary_segments.push_back(i);
+                        segment_grid_cell_counts[cell_index]++;
+                    }
+                }
+            }
 
-                        LineSegmentsIntersectionResult result = VectorUtils::LineSegmentsIntersection(
-                            startPointI,
-                            endPointI,
-                            startPointNeighbour,
-                            endPointNeighbour,
-                            intersection_parallel_epsilon,
-                            intersection_endpoint_epsilon);
-                        if (result.intersects &&
-                            !VectorUtils::PointOnLine2D(startPointNeighbour, startPointI, endPointI, intersection_collinearity_epsilon) &&
-                            !VectorUtils::PointOnLine2D(endPointNeighbour, startPointI, endPointI, intersection_collinearity_epsilon) &&
-                            !VectorUtils::PointOnLine2D(startPointI, startPointNeighbour, endPointNeighbour, intersection_collinearity_epsilon) &&
-                            !VectorUtils::PointOnLine2D(endPointI, startPointNeighbour, endPointNeighbour, intersection_collinearity_epsilon))
+            int total_entries = segment_grid_temporary_cells.size();
+            segment_grid_entries.resize(total_entries);
+
+            int running_start = 0;
+            for (int i = 0; i < total_cells; i++)
+            {
+                segment_grid_cell_starts[i] = running_start;
+                segment_grid_write_offsets[i] = running_start;
+                running_start += segment_grid_cell_counts[i];
+            }
+
+            for (int i = 0; i < total_entries; i++)
+            {
+                int cell_index = segment_grid_temporary_cells[i];
+                int write_index = segment_grid_write_offsets[cell_index];
+                segment_grid_write_offsets[cell_index] = write_index + 1;
+                segment_grid_entries[write_index] = segment_grid_temporary_segments[i];
+            }
+
+            segment_visited_stamps.resize(totalCornersCount);
+            for (int i = 0; i < totalCornersCount; i++)
+            {
+                segment_visited_stamps[i] = 0;
+            }
+
+            for (int i = 0; i < totalCornersCount; i++)
+            {
+                int current_stamp = i + 1;
+                segment_candidates.clear();
+
+                int iSegmentObstacleIndex = segment_obstacle_indices[i];
+                float i_padded_minimum_x = segment_minimum_x[i] - broadphase_padding;
+                float i_padded_maximum_x = segment_maximum_x[i] + broadphase_padding;
+                float i_padded_minimum_y = segment_minimum_y[i] - broadphase_padding;
+                float i_padded_maximum_y = segment_maximum_y[i] + broadphase_padding;
+
+                int cell_min_x = segment_cell_minimum_x[i];
+                int cell_max_x = segment_cell_maximum_x[i];
+                int cell_min_y = segment_cell_minimum_y[i];
+                int cell_max_y = segment_cell_maximum_y[i];
+
+                for (int cx = cell_min_x; cx <= cell_max_x; cx++)
+                {
+                    int row_offset = cx * grid_resolution;
+                    for (int cy = cell_min_y; cy <= cell_max_y; cy++)
+                    {
+                        int cell_index = row_offset + cy;
+                        int start = segment_grid_cell_starts[cell_index];
+                        int end = start + segment_grid_cell_counts[cell_index];
+
+                        for (int entry_index = start; entry_index < end; entry_index++)
                         {
-                            int iSegmentCornerStartIndex = segmentCornerStartInObstacleIndices[i];
-                            int neighbourSegmentCornerStartIndex = segmentCornerStartInObstacleIndices[neighbour];
+                            int neighbour = segment_grid_entries[entry_index];
+                            if (neighbour > i && segment_visited_stamps[neighbour] != current_stamp)
+                            {
+                                segment_visited_stamps[neighbour] = current_stamp;
 
-                            intersectionPointsByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].push_back(result.intersection);
-                            intersectionObstacleIndicesByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].push_back(-1);
-                            intersectionCornerIndicesByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].push_back(-1);
-                            newPointsIndicesByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].push_back(-1);
-                            intersectionCornerIndicesByCornersNeighbours[iSegmentObstacleIndex][iSegmentCornerStartIndex].push_back(-1);
-
-                            intersectionPointsByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].push_back(result.intersection);
-                            intersectionObstacleIndicesByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].push_back(iSegmentObstacleIndex);
-                            intersectionCornerIndicesByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].push_back(iSegmentCornerStartIndex);
-                            newPointsIndicesByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].push_back(-1);
-
-                            intersectionCornerIndicesByCornersNeighbours[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].push_back(
-                                intersectionPointsByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].size() - 1);
-
-                            newObstacleIntersections[iSegmentObstacleIndex].push_back(neighbourSegmentObstacleIndex);
-                            newObstacleIntersections[neighbourSegmentObstacleIndex].push_back(iSegmentObstacleIndex);
+                                if (segment_obstacle_indices[neighbour] != iSegmentObstacleIndex &&
+                                    segment_minimum_x[neighbour] <= i_padded_maximum_x &&
+                                    segment_maximum_x[neighbour] >= i_padded_minimum_x &&
+                                    segment_minimum_y[neighbour] <= i_padded_maximum_y &&
+                                    segment_maximum_y[neighbour] >= i_padded_minimum_y)
+                                {
+                                    segment_candidates.push_back(neighbour);
+                                }
+                            }
                         }
+                    }
+                }
+
+                int candidates_count = segment_candidates.size();
+                if (candidates_count > 1)
+                {
+                    HeapSort::Sort(segment_candidates);
+                }
+
+                Float2 startPointI = segment_starts[i];
+                Float2 endPointI = segment_ends[i];
+
+                for (int j = 0; j < candidates_count; j++)
+                {
+                    int neighbour = segment_candidates[j];
+                    int neighbourSegmentObstacleIndex = segment_obstacle_indices[neighbour];
+
+                    Float2 startPointNeighbour = segment_starts[neighbour];
+                    Float2 endPointNeighbour = segment_ends[neighbour];
+
+                    LineSegmentsIntersectionResult result = VectorUtils::LineSegmentsIntersection(
+                        startPointI,
+                        endPointI,
+                        startPointNeighbour,
+                        endPointNeighbour,
+                        intersection_parallel_epsilon,
+                        intersection_endpoint_epsilon);
+                    if (result.intersects &&
+                        !VectorUtils::PointOnLine2D(startPointNeighbour, startPointI, endPointI, intersection_collinearity_epsilon) &&
+                        !VectorUtils::PointOnLine2D(endPointNeighbour, startPointI, endPointI, intersection_collinearity_epsilon) &&
+                        !VectorUtils::PointOnLine2D(startPointI, startPointNeighbour, endPointNeighbour, intersection_collinearity_epsilon) &&
+                        !VectorUtils::PointOnLine2D(endPointI, startPointNeighbour, endPointNeighbour, intersection_collinearity_epsilon))
+                    {
+                        int owner_record = intersection_points_pool.size();
+                        intersection_points_pool.push_back(result.intersection);
+                        intersection_partner_records.push_back(-1);
+                        intersection_new_point_indices.push_back(-1);
+                        intersection_next_records.push_back(corner_intersection_heads[i]);
+                        corner_intersection_heads[i] = owner_record;
+                        corner_intersection_counts[i]++;
+
+                        int partner_record = intersection_points_pool.size();
+                        intersection_points_pool.push_back(result.intersection);
+                        intersection_partner_records.push_back(owner_record);
+                        intersection_new_point_indices.push_back(-1);
+                        intersection_next_records.push_back(corner_intersection_heads[neighbour]);
+                        corner_intersection_heads[neighbour] = partner_record;
+                        corner_intersection_counts[neighbour]++;
+
+                        newObstacleIntersections[iSegmentObstacleIndex].push_back(neighbourSegmentObstacleIndex);
+                        newObstacleIntersections[neighbourSegmentObstacleIndex].push_back(iSegmentObstacleIndex);
                     }
                 }
             }
         }
 
-        vector<int> segmentsBegin;
-        vector<int> segmentsEnd;
-
-        vector<int> sortedIndices;
-        vector<float> sqrDistancesFromInitialPoint;
+        constraint_segments_begin.clear();
+        constraint_segments_end.clear();
 
         for (int i = 0; i < obstaclesCount; i++)
         {
             int newPointsCountStart = newPoints.size();
             int obstacleICornersSize = obstacles[i].obstacleCorners.size();
-
-            int currentSegmentsEndCount = 0;
+            int obstacleCornerOffset = obstacle_corner_offsets[i];
 
             for (int j = 0; j < obstacleICornersSize; j++)
             {
@@ -765,69 +971,81 @@ namespace rts
                 newIsObstacleCornerIntersectingWithWorldBounds.push_back(obstacles[i].isCornerIntersectingWithWorldBounds[j]);
 
                 int currentNewPointsCount = newPoints.size();
-                segmentsBegin.push_back(currentNewPointsCount - 1);
-                segmentsEnd.push_back(currentNewPointsCount);
+                constraint_segments_begin.push_back(currentNewPointsCount - 1);
+                constraint_segments_end.push_back(currentNewPointsCount);
 
-                int intersectionPointsByCornersIJCount = intersectionPointsByCorners[i][j].size();
+                int segment_index = obstacleCornerOffset + j;
+                int intersectionPointsByCornersIJCount = corner_intersection_counts[segment_index];
                 if (intersectionPointsByCornersIJCount > 0)
                 {
-                    sortedIndices.resize(intersectionPointsByCornersIJCount);
-                    sqrDistancesFromInitialPoint.resize(intersectionPointsByCornersIJCount);
-
-                    for (int k = 0; k < intersectionPointsByCornersIJCount; k++)
+                    corner_intersection_records.resize(intersectionPointsByCornersIJCount);
+                    int record = corner_intersection_heads[segment_index];
+                    for (int position = intersectionPointsByCornersIJCount - 1; position >= 0; position--)
                     {
-                        sortedIndices[k] = k;
-                        sqrDistancesFromInitialPoint[k] = (obstacles[i].obstacleCorners[j] - intersectionPointsByCorners[i][j][k]).length_squared();
+                        corner_intersection_records[position] = record;
+                        record = intersection_next_records[record];
                     }
 
-                    HeapSort::Sort(sortedIndices, sqrDistancesFromInitialPoint);
+                    sorted_intersection_indices.resize(intersectionPointsByCornersIJCount);
+                    square_distances_from_initial_point.resize(intersectionPointsByCornersIJCount);
+
+                    Float2 corner_start = obstacles[i].obstacleCorners[j];
+                    for (int k = 0; k < intersectionPointsByCornersIJCount; k++)
+                    {
+                        sorted_intersection_indices[k] = k;
+                        int record_index = corner_intersection_records[k];
+                        square_distances_from_initial_point[k] = (corner_start - intersection_points_pool[record_index]).length_squared();
+                    }
+
+                    HeapSort::Sort(sorted_intersection_indices, square_distances_from_initial_point);
 
                     for (int k = 0; k < intersectionPointsByCornersIJCount; k++)
                     {
-                        int kSorted = sortedIndices[k];
+                        int kSorted = sorted_intersection_indices[k];
+                        int record_index = corner_intersection_records[kSorted];
+                        int partner_record = intersection_partner_records[record_index];
 
-                        if (intersectionObstacleIndicesByCorners[i][j][kSorted] == -1)
+                        if (partner_record == -1)
                         {
-                            newPoints.push_back(intersectionPointsByCorners[i][j][kSorted]);
+                            newPoints.push_back(intersection_points_pool[record_index]);
                             newObstacleWalkablityIndices.push_back(i);
                             newIsObstacleCornerIntersectingWithWorldBounds.push_back(obstacles[i].isCornerIntersectingWithWorldBounds[j] && obstacles[i].isCornerIntersectingWithWorldBounds[jNext]);
 
                             currentNewPointsCount = newPoints.size();
-                            segmentsBegin.push_back(currentNewPointsCount - 1);
-                            segmentsEnd.push_back(currentNewPointsCount);
-                            newPointsIndicesByCorners[i][j][kSorted] = currentNewPointsCount - 1;
+                            constraint_segments_begin.push_back(currentNewPointsCount - 1);
+                            constraint_segments_end.push_back(currentNewPointsCount);
+                            intersection_new_point_indices[record_index] = currentNewPointsCount - 1;
                         }
                         else
                         {
-                            int iNewPoint = intersectionObstacleIndicesByCorners[i][j][kSorted];
-                            int jNewPoint = intersectionCornerIndicesByCorners[i][j][kSorted];
-                            int kNewPoint = intersectionCornerIndicesByCornersNeighbours[i][j][kSorted];
+                            int newPointsBeginIndex = intersection_new_point_indices[partner_record];
 
-                            int newPointsBeginIndex = newPointsIndicesByCorners[iNewPoint][jNewPoint][kNewPoint];
-
-                            currentSegmentsEndCount = segmentsEnd.size();
-                            segmentsEnd[currentSegmentsEndCount - 1] = newPointsBeginIndex;
-                            segmentsBegin.push_back(newPointsBeginIndex);
+                            int currentSegmentsEndCount = constraint_segments_end.size();
+                            constraint_segments_end[currentSegmentsEndCount - 1] = newPointsBeginIndex;
+                            constraint_segments_begin.push_back(newPointsBeginIndex);
 
                             currentNewPointsCount = newPoints.size();
-                            segmentsEnd.push_back(currentNewPointsCount);
+                            constraint_segments_end.push_back(currentNewPointsCount);
                         }
                     }
                 }
             }
 
-            currentSegmentsEndCount = segmentsEnd.size();
-            segmentsEnd[currentSegmentsEndCount - 1] = newPointsCountStart;
+            if (obstacleICornersSize > 0)
+            {
+                int currentSegmentsEndCount = constraint_segments_end.size();
+                constraint_segments_end[currentSegmentsEndCount - 1] = newPointsCountStart;
+            }
         }
 
-        int segmentsBeginCount = segmentsBegin.size();
+        int segmentsBeginCount = constraint_segments_begin.size();
         constraintEdges.resize(segmentsBeginCount);
 
         for (int i = 0; i < segmentsBeginCount; i++)
         {
             constraintEdges[i] = ConstraintEdge{
-                .p = segmentsBegin[i],
-                .q = segmentsEnd[i]};
+                .p = constraint_segments_begin[i],
+                .q = constraint_segments_end[i]};
         }
 
         // Currently causes more problems than solving

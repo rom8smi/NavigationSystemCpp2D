@@ -63,7 +63,9 @@ namespace rts
         static void Circumcenter(double ax, double ay, double bx, double by, double cx, double cy, double &x, double &y);
         static double Dist(double ax, double ay, double bx, double by);
         vector<DelaunatorTriangle> GetTriangles();
+        void GetTriangles(vector<DelaunatorTriangle> &out_triangles);
         vector<DelaunatorEdge> GetEdges();
+        void GetEdges(vector<DelaunatorEdge> &out_edges);
         vector<int> PointsOfTriangle(int t);
         vector<int> TrianglesAdjacentToTriangle(int t);
         static int NextHalfedge(int e);
