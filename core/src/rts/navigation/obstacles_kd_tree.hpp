@@ -12,6 +12,7 @@ namespace rts
 	{
 		KdTree2D kd_tree;
         vector<Float2> centers;
+        vector<int> center_neighbours;
         float largest_corners_distance;
 
         void build(vector<Obstacle> &obstacles);
