@@ -21,31 +21,7 @@ namespace rts
         allTriangles = delaunator.GetTriangles();
         allEdges = delaunator.GetEdges();
 
-        allTriangleBounds = vector<Aabb>();
-
-        int all_triangles_count = allTriangles.size();
-        for (int i = 0; i < all_triangles_count; i++)
-        {
-            Aabb aabb = Aabb{
-                .minX = MathUtils::FLOAT_MAX_VALUE,
-                .maxX = MathUtils::FLOAT_MIN_VALUE,
-                .minY = MathUtils::FLOAT_MAX_VALUE,
-                .maxY = MathUtils::FLOAT_MIN_VALUE,
-            };
-            vector<int> trianglePoints = allTriangles[i].points;
-
-            int triangle_points_count = trianglePoints.size();
-            for (int j = 0; j < triangle_points_count; j++)
-            {
-                Float2 point = allPoints[trianglePoints[j]];
-                aabb.minX = MathUtils::min(aabb.minX, point.x);
-                aabb.maxX = MathUtils::max(aabb.maxX, point.x);
-                aabb.minY = MathUtils::min(aabb.minY, point.y);
-                aabb.maxY = MathUtils::max(aabb.maxY, point.y);
-            }
-
-            allTriangleBounds.push_back(aabb);
-        }
+        CalculateTriangleBounds();
 
         CalculateTriangleCentroids();
         CalculateEdgesAroundPointsMap();
@@ -230,27 +206,23 @@ namespace rts
         int obstacles_count = obstacles.size();
         for (int i = 0; i < obstacles_count; i++)
         {
-            Float2 center = obstacles[i].center;
-            float largestCornerDistance = obstacles[i].largest_corner_distance;
-
-            neighbours.clear();
-            allTriangleCentroidsKdTree.find_nearests_ball(center, largestCornerDistance + 2.0f * epsilon, neighbours);
-
-            int neighbours_count = neighbours.size();
-            for (int j = 0; j < neighbours_count; j++)
+            int corners_count = obstacles[i].obstacleCorners.size();
+            if (corners_count > 0)
             {
-                int triangleIndex = neighbours[j];
-                if (trianglesWalkability[triangleIndex] == -1 && VectorUtils::IsPointInPolygon(allTriangleCentroids[triangleIndex], obstacles[i].obstacleCorners))
+                float obs_min_x = obstacles[i].obstacleCorners[0].x;
+                float obs_max_x = obs_min_x;
+                float obs_min_y = obstacles[i].obstacleCorners[0].y;
+                float obs_max_y = obs_min_y;
+
+                for (int c = 1; c < corners_count; c++)
                 {
-                    trianglesWalkability[triangleIndex] = i;
+                    Float2 corner = obstacles[i].obstacleCorners[c];
+                    obs_min_x = MathUtils::min(obs_min_x, corner.x);
+                    obs_max_x = MathUtils::max(obs_max_x, corner.x);
+                    obs_min_y = MathUtils::min(obs_min_y, corner.y);
+                    obs_max_y = MathUtils::max(obs_max_y, corner.y);
                 }
-            }
-        }
 
-        for (int i = 0; i < obstacles_count; i++)
-        {
-            if (obstacles[i].isWalkable)
-            {
                 Float2 center = obstacles[i].center;
                 float largestCornerDistance = obstacles[i].largest_corner_distance;
 
@@ -261,9 +233,63 @@ namespace rts
                 for (int j = 0; j < neighbours_count; j++)
                 {
                     int triangleIndex = neighbours[j];
-                    if (trianglesWalkability[triangleIndex] != -1 && VectorUtils::IsPointInPolygon(allTriangleCentroids[triangleIndex], obstacles[i].obstacleCorners))
+                    if (trianglesWalkability[triangleIndex] == -1 &&
+                        VectorUtils::IsPointInPolygonWithAabb(
+                            allTriangleCentroids[triangleIndex],
+                            obstacles[i].obstacleCorners,
+                            obs_min_x,
+                            obs_max_x,
+                            obs_min_y,
+                            obs_max_y))
                     {
-                        trianglesWalkability[triangleIndex] = -1;
+                        trianglesWalkability[triangleIndex] = i;
+                    }
+                }
+            }
+        }
+
+        for (int i = 0; i < obstacles_count; i++)
+        {
+            if (obstacles[i].isWalkable)
+            {
+                int corners_count = obstacles[i].obstacleCorners.size();
+                if (corners_count > 0)
+                {
+                    float obs_min_x = obstacles[i].obstacleCorners[0].x;
+                    float obs_max_x = obs_min_x;
+                    float obs_min_y = obstacles[i].obstacleCorners[0].y;
+                    float obs_max_y = obs_min_y;
+
+                    for (int c = 1; c < corners_count; c++)
+                    {
+                        Float2 corner = obstacles[i].obstacleCorners[c];
+                        obs_min_x = MathUtils::min(obs_min_x, corner.x);
+                        obs_max_x = MathUtils::max(obs_max_x, corner.x);
+                        obs_min_y = MathUtils::min(obs_min_y, corner.y);
+                        obs_max_y = MathUtils::max(obs_max_y, corner.y);
+                    }
+
+                    Float2 center = obstacles[i].center;
+                    float largestCornerDistance = obstacles[i].largest_corner_distance;
+
+                    neighbours.clear();
+                    allTriangleCentroidsKdTree.find_nearests_ball(center, largestCornerDistance + 2.0f * epsilon, neighbours);
+
+                    int neighbours_count = neighbours.size();
+                    for (int j = 0; j < neighbours_count; j++)
+                    {
+                        int triangleIndex = neighbours[j];
+                        if (trianglesWalkability[triangleIndex] != -1 &&
+                            VectorUtils::IsPointInPolygonWithAabb(
+                                allTriangleCentroids[triangleIndex],
+                                obstacles[i].obstacleCorners,
+                                obs_min_x,
+                                obs_max_x,
+                                obs_min_y,
+                                obs_max_y))
+                        {
+                            trianglesWalkability[triangleIndex] = -1;
+                        }
                     }
                 }
             }
@@ -331,6 +357,37 @@ namespace rts
         }
     }
 
+    void NavMesh::CalculateTriangleBounds()
+    {
+        int all_triangles_count = allTriangles.size();
+        allTriangleBounds.resize(all_triangles_count);
+
+        for (int i = 0; i < all_triangles_count; i++)
+        {
+            int e0 = 3 * i;
+            Float2 p0 = allPoints[delaunator.triangles[e0]];
+            Float2 p1 = allPoints[delaunator.triangles[e0 + 1]];
+            Float2 p2 = allPoints[delaunator.triangles[e0 + 2]];
+
+            float min_x = MathUtils::min(p0.x, p1.x);
+            min_x = MathUtils::min(min_x, p2.x);
+            float max_x = MathUtils::max(p0.x, p1.x);
+            max_x = MathUtils::max(max_x, p2.x);
+
+            float min_y = MathUtils::min(p0.y, p1.y);
+            min_y = MathUtils::min(min_y, p2.y);
+            float max_y = MathUtils::max(p0.y, p1.y);
+            max_y = MathUtils::max(max_y, p2.y);
+
+            allTriangleBounds[i] = Aabb{
+                .minX = min_x,
+                .maxX = max_x,
+                .minY = min_y,
+                .maxY = max_y,
+            };
+        }
+    }
+
     void NavMesh::CalculateTriangleCentroids()
     {
         int all_triangles_count = allTriangles.size();
@@ -338,11 +395,10 @@ namespace rts
 
         for (int i = 0; i < all_triangles_count; i++)
         {
-            vector<int> trianglePoints = allTriangles[i].points;
-
-            Float2 p1 = allPoints[trianglePoints[0]];
-            Float2 p2 = allPoints[trianglePoints[1]];
-            Float2 p3 = allPoints[trianglePoints[2]];
+            int e0 = 3 * i;
+            Float2 p1 = allPoints[delaunator.triangles[e0]];
+            Float2 p2 = allPoints[delaunator.triangles[e0 + 1]];
+            Float2 p3 = allPoints[delaunator.triangles[e0 + 2]];
 
             allTriangleCentroids[i] = (p1 + p2 + p3) / 3.0f;
         }
@@ -352,25 +408,7 @@ namespace rts
 
     void NavMesh::CreateTriangulationSearch()
     {
-        vector<bool> allTrianglesMask;
-        vector<bool> walkableTrianglesMask;
-        vector<bool> unwalkableTrianglesMask;
-
         int trianglesCount = allTriangles.size();
-
-        allTrianglesMask.resize(trianglesCount);
-        walkableTrianglesMask.resize(trianglesCount);
-        unwalkableTrianglesMask.resize(trianglesCount);
-
-        for (int i = 0; i < trianglesCount; i++)
-        {
-            allTrianglesMask[i] = true;
-
-            bool isCurrentTriangleWalkable = trianglesWalkability[i] == -1;
-            walkableTrianglesMask[i] = isCurrentTriangleWalkable;
-            unwalkableTrianglesMask[i] = !isCurrentTriangleWalkable;
-        }
-
         int resolution = 40;
 
         Aabb triangulationGridBounds = Aabb{
@@ -379,19 +417,103 @@ namespace rts
             .minY = worldBounds.minY - 1.0f,
             .maxY = worldBounds.maxY + 1.0f};
 
-        allTriangulationGridSearch.Create(triangulationGridBounds, resolution, delaunator, allPoints, trianglesCount, allTrianglesMask);
-        walkableTriangulationGridSearch.Create(triangulationGridBounds, resolution, delaunator, allPoints, trianglesCount, walkableTrianglesMask);
-        unwalkableTriangulationGridSearch.Create(triangulationGridBounds, resolution, delaunator, allPoints, trianglesCount, unwalkableTrianglesMask);
+        allTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
+        walkableTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
+        unwalkableTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
+
+        float node_diameter_x = allTriangulationGridSearch.nodeDiameterX;
+        float node_diameter_y = allTriangulationGridSearch.nodeDiameterY;
+        float bounds_min_x = triangulationGridBounds.minX;
+        float bounds_min_y = triangulationGridBounds.minY;
+
+        for (int i = 0; i < trianglesCount; i++)
+        {
+            int e0 = 3 * i;
+            Float2 p1 = allPoints[delaunator.triangles[e0]];
+            Float2 p2 = allPoints[delaunator.triangles[e0 + 1]];
+            Float2 p3 = allPoints[delaunator.triangles[e0 + 2]];
+
+            int ip1x = allTriangulationGridSearch.GetGridIndexX(p1);
+            int ip2x = allTriangulationGridSearch.GetGridIndexX(p2);
+            int ip3x = allTriangulationGridSearch.GetGridIndexX(p3);
+
+            int ip1y = allTriangulationGridSearch.GetGridIndexY(p1);
+            int ip2y = allTriangulationGridSearch.GetGridIndexY(p2);
+            int ip3y = allTriangulationGridSearch.GetGridIndexY(p3);
+
+            int minX = MathUtils::min(ip1x, ip2x);
+            minX = MathUtils::min(minX, ip3x);
+            int maxX = MathUtils::max(ip1x, ip2x);
+            maxX = MathUtils::max(maxX, ip3x);
+
+            int minY = MathUtils::min(ip1y, ip2y);
+            minY = MathUtils::min(minY, ip3y);
+            int maxY = MathUtils::max(ip1y, ip2y);
+            maxY = MathUtils::max(maxY, ip3y);
+
+            minX = MathUtils::clamp(minX, 0, resolution - 1);
+            maxX = MathUtils::clamp(maxX, 0, resolution - 1);
+            minY = MathUtils::clamp(minY, 0, resolution - 1);
+            maxY = MathUtils::clamp(maxY, 0, resolution - 1);
+
+            bool is_walkable = trianglesWalkability[i] == -1;
+
+            if (minX == maxX && minY == maxY)
+            {
+                int ik = minX * resolution + minY;
+                allTriangulationGridSearch.AddTriangleCell(ik, i);
+                if (is_walkable)
+                {
+                    walkableTriangulationGridSearch.AddTriangleCell(ik, i);
+                }
+                else
+                {
+                    unwalkableTriangulationGridSearch.AddTriangleCell(ik, i);
+                }
+            }
+            else
+            {
+                for (int ix = minX; ix <= maxX; ix++)
+                {
+                    float cx0 = node_diameter_x * ix + bounds_min_x;
+                    float cx1 = cx0 + node_diameter_x;
+
+                    for (int iy = minY; iy <= maxY; iy++)
+                    {
+                        float cy0 = node_diameter_y * iy + bounds_min_y;
+                        float cy1 = cy0 + node_diameter_y;
+
+                        if (TriangulationGridSearch::DoesTriangleOverlapCell(p1, p2, p3, cx0, cx1, cy0, cy1))
+                        {
+                            int ik = ix * resolution + iy;
+                            allTriangulationGridSearch.AddTriangleCell(ik, i);
+                            if (is_walkable)
+                            {
+                                walkableTriangulationGridSearch.AddTriangleCell(ik, i);
+                            }
+                            else
+                            {
+                                unwalkableTriangulationGridSearch.AddTriangleCell(ik, i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        allTriangulationGridSearch.FinishCreate();
+        walkableTriangulationGridSearch.FinishCreate();
+        unwalkableTriangulationGridSearch.FinishCreate();
     }
 
     void NavMesh::CalculateEdgesAroundPointsMap()
     {
-        edgesAroundPointsMap.clear();
-
         int all_points_count = allPoints.size();
+        edgesAroundPointsMap.resize(all_points_count);
+
         for (int i = 0; i < all_points_count; i++)
         {
-            edgesAroundPointsMap.push_back(vector<int>());
+            edgesAroundPointsMap[i].clear();
         }
 
         int all_edges_count = allEdges.size();

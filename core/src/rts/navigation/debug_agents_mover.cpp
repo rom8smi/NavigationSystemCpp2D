@@ -97,8 +97,7 @@ namespace rts
         }
         else
         {
-            system.triangulation.Create(agentPositions);
-            system.FindNeighboursWithTriangulation(agentNeighbours, agentNeighbourCounts);
+            system.FindNeighboursWithSpatialGrid(agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
         }
 
         float t3 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();

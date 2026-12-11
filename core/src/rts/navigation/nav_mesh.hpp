@@ -60,6 +60,7 @@ namespace rts
         void FindWalkableTriangles(vector<Obstacle> &obstacles);
         void FindWalkableEdges(vector<Obstacle> &obstacles);
         void CalculateSizeOfSmallestHullEdge();
+        void CalculateTriangleBounds();
         void CalculateTriangleCentroids();
         void CreateTriangulationSearch();
         void CalculateEdgesAroundPointsMap();

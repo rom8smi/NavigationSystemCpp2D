@@ -66,31 +66,7 @@ namespace rts
 
         nav_mesh.allTriangles = nav_mesh.delaunator.GetTriangles();
         nav_mesh.allEdges = nav_mesh.delaunator.GetEdges();
-        nav_mesh.allTriangleBounds = vector<Aabb>();
-
-        int all_triangles_count = nav_mesh.allTriangles.size();
-        for (int i = 0; i < all_triangles_count; i++)
-        {
-            Aabb aabb = Aabb{
-                .minX = MathUtils::FLOAT_MAX_VALUE,
-                .maxX = MathUtils::FLOAT_MIN_VALUE,
-                .minY = MathUtils::FLOAT_MAX_VALUE,
-                .maxY = MathUtils::FLOAT_MIN_VALUE,
-            };
-            vector<int> trianglePoints = nav_mesh.allTriangles[i].points;
-
-            int triangle_points_count = trianglePoints.size();
-            for (int j = 0; j < triangle_points_count; j++)
-            {
-                Float2 point = nav_mesh.allPoints[trianglePoints[j]];
-                aabb.minX = MathUtils::min(aabb.minX, point.x);
-                aabb.maxX = MathUtils::max(aabb.maxX, point.x);
-                aabb.minY = MathUtils::min(aabb.minY, point.y);
-                aabb.maxY = MathUtils::max(aabb.maxY, point.y);
-            }
-
-            nav_mesh.allTriangleBounds.push_back(aabb);
-        }
+        nav_mesh.CalculateTriangleBounds();
         const auto t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
 
         nav_mesh.CalculateTriangleCentroids();

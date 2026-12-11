@@ -20,6 +20,22 @@ namespace rts
         vector<int> trianglesCount;
         vector<int> trianglesByCells;
 
+        vector<int> temp_cell_indices;
+        vector<int> temp_triangle_indices;
+        vector<int> temp_write_offsets;
+
+        void BeginCreate(Aabb &p_triangulationBounds, int p_resolution);
+        void AddTriangleCell(int cell_index, int triangle_index);
+        void FinishCreate();
+        static bool DoesTriangleOverlapCell(
+            Float2 &p1,
+            Float2 &p2,
+            Float2 &p3,
+            float cell_min_x,
+            float cell_max_x,
+            float cell_min_y,
+            float cell_max_y);
+
         void Create(
             Aabb &p_triangulationBounds,
             int p_resolution,

@@ -4,6 +4,111 @@
 
 namespace rts
 {
+    void TriangulationGridSearch::BeginCreate(Aabb &p_triangulationBounds, int p_resolution)
+    {
+        resolution = p_resolution;
+        triangulationBounds = p_triangulationBounds;
+
+        nodeDiameterX = (triangulationBounds.maxX - triangulationBounds.minX) / resolution;
+        nodeDiameterY = (triangulationBounds.maxY - triangulationBounds.minY) / resolution;
+
+        int resolutionSqr = resolution * resolution;
+        trianglesCount.resize(resolutionSqr);
+        for (int i = 0; i < resolutionSqr; i++)
+        {
+            trianglesCount[i] = 0;
+        }
+
+        temp_cell_indices.clear();
+        temp_triangle_indices.clear();
+    }
+
+    void TriangulationGridSearch::AddTriangleCell(int cell_index, int triangle_index)
+    {
+        trianglesCount[cell_index]++;
+        temp_cell_indices.push_back(cell_index);
+        temp_triangle_indices.push_back(triangle_index);
+    }
+
+    void TriangulationGridSearch::FinishCreate()
+    {
+        int resolutionSqr = resolution * resolution;
+        trianglesStart.resize(resolutionSqr);
+        temp_write_offsets.resize(resolutionSqr);
+
+        int total_entries = 0;
+        for (int i = 0; i < resolutionSqr; i++)
+        {
+            trianglesStart[i] = total_entries;
+            temp_write_offsets[i] = total_entries;
+            total_entries += trianglesCount[i];
+        }
+
+        trianglesByCells.resize(total_entries);
+
+        int entries_count = temp_cell_indices.size();
+        for (int k = 0; k < entries_count; k++)
+        {
+            int cell = temp_cell_indices[k];
+            trianglesByCells[temp_write_offsets[cell]] = temp_triangle_indices[k];
+            temp_write_offsets[cell]++;
+        }
+    }
+
+    bool TriangulationGridSearch::DoesTriangleOverlapCell(
+        Float2 &p1,
+        Float2 &p2,
+        Float2 &p3,
+        float cell_min_x,
+        float cell_max_x,
+        float cell_min_y,
+        float cell_max_y)
+    {
+        float area2 = (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
+        if (area2 == 0.0f)
+        {
+            return true;
+        }
+
+        Float2 a = p1;
+        Float2 b = p2;
+        Float2 c = p3;
+        if (area2 < 0.0f)
+        {
+            b = p3;
+            c = p2;
+        }
+
+        float nx1 = -(b.y - a.y);
+        float ny1 = b.x - a.x;
+        float px1 = nx1 >= 0.0f ? cell_max_x : cell_min_x;
+        float py1 = ny1 >= 0.0f ? cell_max_y : cell_min_y;
+        if (nx1 * (px1 - a.x) + ny1 * (py1 - a.y) < 0.0f)
+        {
+            return false;
+        }
+
+        float nx2 = -(c.y - b.y);
+        float ny2 = c.x - b.x;
+        float px2 = nx2 >= 0.0f ? cell_max_x : cell_min_x;
+        float py2 = ny2 >= 0.0f ? cell_max_y : cell_min_y;
+        if (nx2 * (px2 - b.x) + ny2 * (py2 - b.y) < 0.0f)
+        {
+            return false;
+        }
+
+        float nx3 = -(a.y - c.y);
+        float ny3 = a.x - c.x;
+        float px3 = nx3 >= 0.0f ? cell_max_x : cell_min_x;
+        float py3 = ny3 >= 0.0f ? cell_max_y : cell_min_y;
+        if (nx3 * (px3 - c.x) + ny3 * (py3 - c.y) < 0.0f)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     void TriangulationGridSearch::Create(
         Aabb &p_triangulationBounds,
         int p_resolution,
@@ -12,18 +117,7 @@ namespace rts
         int p_trianglesCount,
         vector<bool> &p_trianglesMask)
     {
-        resolution = p_resolution;
-        triangulationBounds = p_triangulationBounds;
-
-        int resolutionSqr = resolution * resolution;
-
-        vector<vector<int>> trianglesGrid;
-        trianglesGrid.resize(resolutionSqr);
-
-        nodeDiameterX = (triangulationBounds.maxX - triangulationBounds.minX) / resolution;
-        nodeDiameterY = (triangulationBounds.maxY - triangulationBounds.minY) / resolution;
-
-        int cellsCount = 0;
+        BeginCreate(p_triangulationBounds, p_resolution);
 
         for (int i = 0; i < p_trianglesCount; i++)
         {
@@ -46,24 +140,6 @@ namespace rts
                 int ip2y = GetGridIndexY(p2);
                 int ip3y = GetGridIndexY(p3);
 
-                int ip1 = ip1x * resolution + ip1y;
-                int ip2 = ip2x * resolution + ip2y;
-                int ip3 = ip3x * resolution + ip3y;
-
-                cellsCount++;
-                trianglesGrid[ip1].push_back(i);
-
-                if (ip2 != ip1)
-                {
-                    cellsCount++;
-                    trianglesGrid[ip2].push_back(i);
-                }
-                if (ip3 != ip1 && ip3 != ip2)
-                {
-                    cellsCount++;
-                    trianglesGrid[ip3].push_back(i);
-                }
-
                 int minX = MathUtils::min(ip1x, ip2x);
                 minX = MathUtils::min(minX, ip3x);
                 int maxX = MathUtils::max(ip1x, ip2x);
@@ -74,43 +150,30 @@ namespace rts
                 int maxY = MathUtils::max(ip1y, ip2y);
                 maxY = MathUtils::max(maxY, ip3y);
 
-                for (int ix = minX; ix <= maxX; ix++)
+                minX = MathUtils::clamp(minX, 0, resolution - 1);
+                maxX = MathUtils::clamp(maxX, 0, resolution - 1);
+                minY = MathUtils::clamp(minY, 0, resolution - 1);
+                maxY = MathUtils::clamp(maxY, 0, resolution - 1);
+
+                if (minX == maxX && minY == maxY)
                 {
-                    for (int iy = minY; iy <= maxY; iy++)
+                    AddTriangleCell(minX * resolution + minY, i);
+                }
+                else
+                {
+                    for (int ix = minX; ix <= maxX; ix++)
                     {
-                        int ik = ix * resolution + iy;
+                        float cx0 = nodeDiameterX * ix + triangulationBounds.minX;
+                        float cx1 = cx0 + nodeDiameterX;
 
-                        if (ik != ip1 && ik != ip2 && ik != ip3)
+                        for (int iy = minY; iy <= maxY; iy++)
                         {
-                            Float2 cellPos00 = Float2(nodeDiameterX * ix + triangulationBounds.minX, nodeDiameterY * iy + triangulationBounds.minY);
-                            Float2 cellPos01 = Float2(nodeDiameterX * ix + triangulationBounds.minX, nodeDiameterY * (iy + 1) + triangulationBounds.minY);
-                            Float2 cellPos11 = Float2(nodeDiameterX * (ix + 1) + triangulationBounds.minX, nodeDiameterY * (iy + 1) + triangulationBounds.minY);
-                            Float2 cellPos10 = Float2(nodeDiameterX * (ix + 1) + triangulationBounds.minX, nodeDiameterY * iy + triangulationBounds.minY);
+                            float cy0 = nodeDiameterY * iy + triangulationBounds.minY;
+                            float cy1 = cy0 + nodeDiameterY;
 
-                            if (
-                                VectorUtils::AreLineSegmentsIntersecting(p1, p2, cellPos00, cellPos01) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p2, p3, cellPos00, cellPos01) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p3, p1, cellPos00, cellPos01) ||
-
-                                VectorUtils::AreLineSegmentsIntersecting(p1, p2, cellPos01, cellPos11) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p2, p3, cellPos01, cellPos11) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p3, p1, cellPos01, cellPos11) ||
-
-                                VectorUtils::AreLineSegmentsIntersecting(p1, p2, cellPos11, cellPos10) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p2, p3, cellPos11, cellPos10) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p3, p1, cellPos11, cellPos10) ||
-
-                                VectorUtils::AreLineSegmentsIntersecting(p1, p2, cellPos10, cellPos00) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p2, p3, cellPos10, cellPos00) ||
-                                VectorUtils::AreLineSegmentsIntersecting(p3, p1, cellPos10, cellPos00))
+                            if (DoesTriangleOverlapCell(p1, p2, p3, cx0, cx1, cy0, cy1))
                             {
-                                cellsCount++;
-                                trianglesGrid[ik].push_back(i);
-                            }
-                            else if (VectorUtils::PointInTriangle(cellPos00, p1, p2, p3))
-                            {
-                                cellsCount++;
-                                trianglesGrid[ik].push_back(i);
+                                AddTriangleCell(ix * resolution + iy, i);
                             }
                         }
                     }
@@ -118,26 +181,7 @@ namespace rts
             }
         }
 
-        trianglesStart.resize(resolutionSqr);
-        trianglesCount.resize(resolutionSqr);
-        trianglesByCells.resize(cellsCount);
-
-        cellsCount = 0;
-
-        for (int i = 0; i < resolutionSqr; i++)
-        {
-            int start = cellsCount;
-            int count = trianglesGrid[i].size();
-
-            trianglesStart[i] = start;
-            trianglesCount[i] = count;
-
-            for (int j = 0; j < count; j++)
-            {
-                trianglesByCells[cellsCount] = trianglesGrid[i][j];
-                cellsCount++;
-            }
-        }
+        FinishCreate();
     }
 
     int TriangulationGridSearch::FindTriangleForPoint(

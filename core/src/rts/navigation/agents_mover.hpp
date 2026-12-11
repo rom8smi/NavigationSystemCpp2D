@@ -24,6 +24,12 @@ namespace rts
         int maxLocalAvoidanceNeighbours;
         Delaunator triangulation;
 
+        vector<int> grid_cell_heads;
+        vector<int> grid_touched_buckets;
+        vector<int> grid_agent_next;
+        vector<int> grid_agent_cell_x;
+        vector<int> grid_agent_cell_y;
+
         AgentsMover();
         void MoveAgents(
             vector<Agent> &agents,
@@ -48,6 +54,12 @@ namespace rts
         void FindNeighboursWithTriangulation(
             vector<vector<int>> &agentNeighbours,
             vector<int> &agentNeighbourCounts);
+        static int HashGridCell(int cell_x, int cell_y, int bucket_mask);
+        void FindNeighboursWithSpatialGrid(
+            vector<Float2> &agentPositions,
+            vector<vector<int>> &agentNeighbours,
+            vector<int> &agentNeighbourCounts,
+            float largestAgentRadius);
         void CalculateVelocitiesFromNeighbours(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
