@@ -20,8 +20,6 @@ namespace rts
         AgentsMover &system,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts,
         vector<AgentType> &agentTypes,
         float largestAgentRadius,
         NavMesh &navMesh,
@@ -40,8 +38,6 @@ namespace rts
                 system,
                 agents,
                 agentPositions,
-                agentNeighbours,
-                agentNeighbourCounts,
                 agentTypes,
                 largestAgentRadius,
                 navMesh,
@@ -59,8 +55,6 @@ namespace rts
                 system,
                 agents,
                 agentPositions,
-                agentNeighbours,
-                agentNeighbourCounts,
                 agentTypes,
                 largestAgentRadius,
                 navMesh,
@@ -73,8 +67,6 @@ namespace rts
         AgentsMover &system,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts,
         vector<AgentType> &agentTypes,
         float largestAgentRadius,
         NavMesh &navMesh,
@@ -91,24 +83,25 @@ namespace rts
 
         float t2 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
 
+        float t_find_neighbours = 0.0f;
+        float t3 = t2;
         if (agentPositions.size() < 3)
         {
-            system.FindNeighboursDirect(agents, agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
+            system.CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, delta);
         }
         else
         {
-            system.FindNeighboursWithSpatialGrid(agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
+            system.BuildSpatialGrid(agentPositions, largestAgentRadius);
+            t3 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
+            t_find_neighbours = t3 - t2;
+
+            system.CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, delta);
         }
-
-        float t3 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-
-        system.CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, delta);
 
         float t4 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
 
         float t_repath = t1;
         float t_calculate_path_velocities = t2 - t1;
-        float t_find_neighbours = t3 - t2;
         float t_calculate_velocities_from_neighbours = t4 - t3;
 
         file.write(
@@ -125,8 +118,6 @@ namespace rts
         AgentsMover &system,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts,
         vector<AgentType> &agentTypes,
         float largestAgentRadius,
         NavMesh &navMesh,
@@ -136,8 +127,6 @@ namespace rts
         system.MoveAgents(
             agents,
             agentPositions,
-            agentNeighbours,
-            agentNeighbourCounts,
             agentTypes,
             largestAgentRadius,
             navMesh,

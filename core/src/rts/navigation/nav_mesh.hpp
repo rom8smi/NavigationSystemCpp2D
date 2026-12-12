@@ -74,6 +74,19 @@ namespace rts
         vector<int> sorted_intersection_indices;
         vector<float> square_distances_from_initial_point;
 
+        vector<int> polygon_row_edge_counts;
+        vector<int> polygon_row_edge_starts;
+        vector<int> polygon_row_edge_write_offsets;
+        vector<float> polygon_row_minimum_x;
+        vector<float> polygon_row_maximum_x;
+        vector<int> polygon_row_temporary_rows;
+        vector<int> polygon_row_temporary_edges;
+        vector<int> polygon_row_edges;
+        vector<float> polygon_edge_x0;
+        vector<float> polygon_edge_y0;
+        vector<float> polygon_edge_x1;
+        vector<float> polygon_edge_y1;
+
         vector<vector<int>> edgesAroundPointsMap;
 
         vector<int> unwalkableTriangles;

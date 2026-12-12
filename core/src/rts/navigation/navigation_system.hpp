@@ -23,11 +23,11 @@ namespace rts
         bool use_debug_agents_mover;
         bool use_debug_nav_mesh;
         bool nav_mesh_updated;
+        bool nav_mesh_rebuild_needed;
+        string nav_mesh_rebuild_reason;
 
         vector<Agent> agents;
         vector<Float2> agentPositions;
-        vector<vector<int>> agentNeighbours;
-        vector<int> agentNeighbourCounts;
         vector<AgentType> agentTypes;
 
         vector<Obstacle> obstacles;
@@ -40,6 +40,8 @@ namespace rts
 
         void ready(const vector<AgentType> &p_agent_types);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason);
+        void request_nav_mesh_rebuild(const string &p_reason);
+        void rebuild_nav_mesh_if_needed();
         void process(float delta);
         void AddAgent(Float2 &position, int agentTypeIndex, int unitIndex, float speed);
         bool HasPath(int agentIndex);

@@ -8,6 +8,8 @@ namespace rts
         use_debug_agents_mover = false;
         use_debug_nav_mesh = false;
         nav_mesh_updated = false;
+        nav_mesh_rebuild_needed = false;
+        nav_mesh_rebuild_reason = "";
 
         agentTypes = p_agent_types;
 
@@ -40,18 +42,36 @@ namespace rts
             navMesh.Create(p_obstacles, p_bounds, p_reason);
         }
         nav_mesh_updated = true;
+        nav_mesh_rebuild_needed = false;
+        nav_mesh_rebuild_reason = "";
+    }
+
+    void NavigationSystem::request_nav_mesh_rebuild(const string &p_reason)
+    {
+        nav_mesh_rebuild_needed = true;
+        nav_mesh_rebuild_reason = p_reason;
+    }
+
+    void NavigationSystem::rebuild_nav_mesh_if_needed()
+    {
+        if (nav_mesh_rebuild_needed)
+        {
+            string reason = nav_mesh_rebuild_reason;
+            create_nav_mesh(obstacles, paddedWorldBounds, reason);
+            pathfinding.CreateNodes(navMesh);
+        }
     }
 
     void NavigationSystem::process(float delta)
     {
+        rebuild_nav_mesh_if_needed();
+
         if (use_debug_agents_mover)
         {
             debug_agents_mover.process(
                 agentsMover,
                 agents,
                 agentPositions,
-                agentNeighbours,
-                agentNeighbourCounts,
                 agentTypes,
                 largestAgentRadius,
                 navMesh,
@@ -63,8 +83,6 @@ namespace rts
             agentsMover.MoveAgents(
                 agents,
                 agentPositions,
-                agentNeighbours,
-                agentNeighbourCounts,
                 agentTypes,
                 largestAgentRadius,
                 navMesh,
@@ -95,8 +113,6 @@ namespace rts
 
         agents.push_back(agent);
         agentPositions.push_back(position);
-        agentNeighbours.push_back(vector<int>());
-        agentNeighbourCounts.push_back(0);
     }
 
     bool NavigationSystem::HasPath(int agentIndex)
@@ -114,6 +130,8 @@ namespace rts
 
     void NavigationSystem::SetDestinationInstant(int agentIndex, Float2 &destination)
     {
+        rebuild_nav_mesh_if_needed();
+
         agents[agentIndex].currentWaypointIndex = 0;
         agents[agentIndex].destination = destination;
 
@@ -149,6 +167,8 @@ namespace rts
 
     bool NavigationSystem::is_obstacle_part_in_unwalkable_navmesh(Obstacle &obstacle)
     {
+        rebuild_nav_mesh_if_needed();
+
         int corners_count = obstacle.obstacleCorners.size();
 
         for (int i = 0; i < corners_count; i++)
@@ -179,10 +199,10 @@ namespace rts
     void NavigationSystem::reset()
     {
         nav_mesh_updated = false;
+        nav_mesh_rebuild_needed = false;
+        nav_mesh_rebuild_reason = "";
         agents.clear();
         agentPositions.clear();
-        agentNeighbours.clear();
-        agentNeighbourCounts.clear();
         obstacles.clear();
         unextended_obstacles.clear();
     }

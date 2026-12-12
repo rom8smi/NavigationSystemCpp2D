@@ -52,6 +52,48 @@ namespace rts
         int world_bound_corners_count = worldBoundCorners.size();
         int obstacles_count = obstacles.size();
 
+        vector<float> obstacle_minimum_x;
+        vector<float> obstacle_maximum_x;
+        vector<float> obstacle_minimum_y;
+        vector<float> obstacle_maximum_y;
+        obstacle_minimum_x.resize(obstacles_count);
+        obstacle_maximum_x.resize(obstacles_count);
+        obstacle_minimum_y.resize(obstacles_count);
+        obstacle_maximum_y.resize(obstacles_count);
+
+        for (int j = 0; j < obstacles_count; j++)
+        {
+            int obstacle_corners_count = obstacles[j].obstacleCorners.size();
+            if (obstacle_corners_count > 0)
+            {
+                float min_x = obstacles[j].obstacleCorners[0].x;
+                float max_x = min_x;
+                float min_y = obstacles[j].obstacleCorners[0].y;
+                float max_y = min_y;
+
+                for (int k = 1; k < obstacle_corners_count; k++)
+                {
+                    Float2 obstacle_corner = obstacles[j].obstacleCorners[k];
+                    min_x = MathUtils::min(min_x, obstacle_corner.x);
+                    max_x = MathUtils::max(max_x, obstacle_corner.x);
+                    min_y = MathUtils::min(min_y, obstacle_corner.y);
+                    max_y = MathUtils::max(max_y, obstacle_corner.y);
+                }
+
+                obstacle_minimum_x[j] = min_x;
+                obstacle_maximum_x[j] = max_x;
+                obstacle_minimum_y[j] = min_y;
+                obstacle_maximum_y[j] = max_y;
+            }
+            else
+            {
+                obstacle_minimum_x[j] = 0.0f;
+                obstacle_maximum_x[j] = -1.0f;
+                obstacle_minimum_y[j] = 0.0f;
+                obstacle_maximum_y[j] = -1.0f;
+            }
+        }
+
         for (int i = 0; i < world_bound_corners_count; i++)
         {
             int iNext = i + 1;
@@ -102,11 +144,24 @@ namespace rts
 
                 for (int k = 0; k < obstacles_count; k++)
                 {
-                    Float2 subdividedCornerWithOffset = subdividedCorner + normal;
-
-                    if (!isInsideObstacle && VectorUtils::IsPointInPolygon(subdividedCornerWithOffset, obstacles[k].obstacleCorners))
+                    if (!isInsideObstacle)
                     {
-                        isInsideObstacle = true;
+                        Float2 subdividedCornerWithOffset = subdividedCorner + normal;
+
+                        if (subdividedCornerWithOffset.x >= obstacle_minimum_x[k] &&
+                            subdividedCornerWithOffset.x <= obstacle_maximum_x[k] &&
+                            subdividedCornerWithOffset.y >= obstacle_minimum_y[k] &&
+                            subdividedCornerWithOffset.y <= obstacle_maximum_y[k] &&
+                            VectorUtils::IsPointInPolygonWithAabb(
+                                subdividedCornerWithOffset,
+                                obstacles[k].obstacleCorners,
+                                obstacle_minimum_x[k],
+                                obstacle_maximum_x[k],
+                                obstacle_minimum_y[k],
+                                obstacle_maximum_y[k]))
+                        {
+                            isInsideObstacle = true;
+                        }
                     }
                 }
 
@@ -240,32 +295,184 @@ namespace rts
             0,
             maximum_cell_index);
 
-        for (int cx = minimum_cell_x; cx <= maximum_cell_x; cx++)
+        if (corners_count < 16)
         {
-            int row_offset = cx * centroid_grid_resolution;
-            for (int cy = minimum_cell_y; cy <= maximum_cell_y; cy++)
+            for (int cx = minimum_cell_x; cx <= maximum_cell_x; cx++)
             {
-                int cell_index = row_offset + cy;
-                int start = centroid_grid_cell_starts[cell_index];
-                int end = start + centroid_grid_cell_counts[cell_index];
-
-                for (int entry_index = start; entry_index < end; entry_index++)
+                int row_offset = cx * centroid_grid_resolution;
+                for (int cy = minimum_cell_y; cy <= maximum_cell_y; cy++)
                 {
-                    int triangle_index = centroid_grid_triangles[entry_index];
-                    bool should_test = check_unmarked_only
-                                           ? (trianglesWalkability[triangle_index] == -1)
-                                           : (trianglesWalkability[triangle_index] != -1);
+                    int cell_index = row_offset + cy;
+                    int start = centroid_grid_cell_starts[cell_index];
+                    int end = start + centroid_grid_cell_counts[cell_index];
 
-                    if (should_test &&
-                        VectorUtils::IsPointInPolygonWithAabb(
-                            allTriangleCentroids[triangle_index],
-                            obstacle_corners,
-                            obstacle_minimum_x,
-                            obstacle_maximum_x,
-                            obstacle_minimum_y,
-                            obstacle_maximum_y))
+                    for (int entry_index = start; entry_index < end; entry_index++)
                     {
-                        trianglesWalkability[triangle_index] = mark_value;
+                        int triangle_index = centroid_grid_triangles[entry_index];
+                        bool should_test = check_unmarked_only
+                                               ? (trianglesWalkability[triangle_index] == -1)
+                                               : (trianglesWalkability[triangle_index] != -1);
+
+                        if (should_test &&
+                            VectorUtils::IsPointInPolygonWithAabb(
+                                allTriangleCentroids[triangle_index],
+                                obstacle_corners,
+                                obstacle_minimum_x,
+                                obstacle_maximum_x,
+                                obstacle_minimum_y,
+                                obstacle_maximum_y))
+                        {
+                            trianglesWalkability[triangle_index] = mark_value;
+                        }
+                    }
+                }
+            }
+            return;
+        }
+
+        int row_count = maximum_cell_y - minimum_cell_y + 1;
+        polygon_row_edge_counts.resize(row_count);
+        polygon_row_edge_starts.resize(row_count);
+        polygon_row_edge_write_offsets.resize(row_count);
+        polygon_row_minimum_x.resize(row_count);
+        polygon_row_maximum_x.resize(row_count);
+
+        for (int r = 0; r < row_count; r++)
+        {
+            polygon_row_edge_counts[r] = 0;
+            polygon_row_minimum_x[r] = MathUtils::FLOAT_MAX_VALUE;
+            polygon_row_maximum_x[r] = -MathUtils::FLOAT_MAX_VALUE;
+        }
+
+        polygon_edge_x0.resize(corners_count);
+        polygon_edge_y0.resize(corners_count);
+        polygon_edge_x1.resize(corners_count);
+        polygon_edge_y1.resize(corners_count);
+        polygon_row_temporary_rows.clear();
+        polygon_row_temporary_edges.clear();
+
+        int prev_corner_index = corners_count - 1;
+        for (int i = 0; i < corners_count; i++)
+        {
+            float x0 = obstacle_corners[i].x;
+            float y0 = obstacle_corners[i].y;
+            float x1 = obstacle_corners[prev_corner_index].x;
+            float y1 = obstacle_corners[prev_corner_index].y;
+            polygon_edge_x0[i] = x0;
+            polygon_edge_y0[i] = y0;
+            polygon_edge_x1[i] = x1;
+            polygon_edge_y1[i] = y1;
+            prev_corner_index = i;
+
+            if (y0 != y1)
+            {
+                float edge_minimum_y = MathUtils::min(y0, y1);
+                float edge_maximum_y = MathUtils::max(y0, y1);
+                float edge_minimum_x = MathUtils::min(x0, x1);
+                float edge_maximum_x = MathUtils::max(x0, x1);
+
+                int row_minimum = MathUtils::clamp(
+                                      (int)MathUtils::floor((edge_minimum_y - epsilon - centroid_grid_minimum_y) * centroid_grid_inverse_cell_y),
+                                      minimum_cell_y,
+                                      maximum_cell_y) -
+                                  minimum_cell_y;
+                int row_maximum = MathUtils::clamp(
+                                      (int)MathUtils::floor((edge_maximum_y + epsilon - centroid_grid_minimum_y) * centroid_grid_inverse_cell_y),
+                                      minimum_cell_y,
+                                      maximum_cell_y) -
+                                  minimum_cell_y;
+
+                for (int r = row_minimum; r <= row_maximum; r++)
+                {
+                    polygon_row_temporary_rows.push_back(r);
+                    polygon_row_temporary_edges.push_back(i);
+                    polygon_row_edge_counts[r]++;
+                    polygon_row_minimum_x[r] = MathUtils::min(polygon_row_minimum_x[r], edge_minimum_x);
+                    polygon_row_maximum_x[r] = MathUtils::max(polygon_row_maximum_x[r], edge_maximum_x);
+                }
+            }
+        }
+
+        int total_row_entries = polygon_row_temporary_rows.size();
+        polygon_row_edges.resize(total_row_entries);
+
+        int running_start = 0;
+        for (int r = 0; r < row_count; r++)
+        {
+            polygon_row_edge_starts[r] = running_start;
+            polygon_row_edge_write_offsets[r] = running_start;
+            running_start += polygon_row_edge_counts[r];
+        }
+
+        for (int k = 0; k < total_row_entries; k++)
+        {
+            int r = polygon_row_temporary_rows[k];
+            int write_index = polygon_row_edge_write_offsets[r];
+            polygon_row_edge_write_offsets[r] = write_index + 1;
+            polygon_row_edges[write_index] = polygon_row_temporary_edges[k];
+        }
+
+        for (int cy = minimum_cell_y; cy <= maximum_cell_y; cy++)
+        {
+            int r = cy - minimum_cell_y;
+            int row_edges_count = polygon_row_edge_counts[r];
+            if (row_edges_count > 0)
+            {
+                float row_minimum_x = polygon_row_minimum_x[r] - epsilon;
+                float row_maximum_x = polygon_row_maximum_x[r] + epsilon;
+                int row_minimum_cell_x = MathUtils::clamp(
+                    (int)MathUtils::floor((row_minimum_x - centroid_grid_minimum_x) * centroid_grid_inverse_cell_x),
+                    minimum_cell_x,
+                    maximum_cell_x);
+                int row_maximum_cell_x = MathUtils::clamp(
+                    (int)MathUtils::floor((row_maximum_x - centroid_grid_minimum_x) * centroid_grid_inverse_cell_x),
+                    minimum_cell_x,
+                    maximum_cell_x);
+
+                int row_edge_start = polygon_row_edge_starts[r];
+                int row_edge_end = row_edge_start + row_edges_count;
+
+                for (int cx = row_minimum_cell_x; cx <= row_maximum_cell_x; cx++)
+                {
+                    int cell_index = cx * centroid_grid_resolution + cy;
+                    int start = centroid_grid_cell_starts[cell_index];
+                    int end = start + centroid_grid_cell_counts[cell_index];
+
+                    for (int entry_index = start; entry_index < end; entry_index++)
+                    {
+                        int triangle_index = centroid_grid_triangles[entry_index];
+                        bool should_test = check_unmarked_only
+                                               ? (trianglesWalkability[triangle_index] == -1)
+                                               : (trianglesWalkability[triangle_index] != -1);
+
+                        if (should_test)
+                        {
+                            float px = allTriangleCentroids[triangle_index].x;
+                            float py = allTriangleCentroids[triangle_index].y;
+
+                            if (px >= row_minimum_x && px <= row_maximum_x &&
+                                py >= obstacle_minimum_y && py <= obstacle_maximum_y)
+                            {
+                                bool inside = false;
+                                for (int e = row_edge_start; e < row_edge_end; e++)
+                                {
+                                    int edge_index = polygon_row_edges[e];
+                                    float iy = polygon_edge_y0[edge_index];
+                                    float jy = polygon_edge_y1[edge_index];
+
+                                    if ((iy > py) != (jy > py) &&
+                                        px < (polygon_edge_x1[edge_index] - polygon_edge_x0[edge_index]) * (py - iy) / (jy - iy) + polygon_edge_x0[edge_index])
+                                    {
+                                        inside = !inside;
+                                    }
+                                }
+
+                                if (inside)
+                                {
+                                    trianglesWalkability[triangle_index] = mark_value;
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -24,18 +24,21 @@ namespace rts
         int maxLocalAvoidanceNeighbours;
         Delaunator triangulation;
 
+        float grid_cell_size;
+        float grid_inverse_cell_size;
+        int grid_bucket_mask;
         vector<int> grid_cell_heads;
         vector<int> grid_touched_buckets;
         vector<int> grid_agent_next;
         vector<int> grid_agent_cell_x;
         vector<int> grid_agent_cell_y;
+        vector<Float2> soft_avoidance_velocities;
+        vector<bool> has_soft_avoidance;
 
         AgentsMover();
         void MoveAgents(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
-            vector<vector<int>> &agentNeighbours,
-            vector<int> &agentNeighbourCounts,
             vector<AgentType> &agentTypes,
             float largestAgentRadius,
             NavMesh &navMesh,
@@ -45,26 +48,38 @@ namespace rts
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
             NavMesh &navMesh);
-        void FindNeighboursDirect(
-            vector<Agent> &agents,
-            vector<Float2> &agentPositions,
-            vector<vector<int>> &agentNeighbours,
-            vector<int> &agentNeighbourCounts,
-            float largestAgentRadius);
-        void FindNeighboursWithTriangulation(
-            vector<vector<int>> &agentNeighbours,
-            vector<int> &agentNeighbourCounts);
         static int HashGridCell(int cell_x, int cell_y, int bucket_mask);
-        void FindNeighboursWithSpatialGrid(
+        void BuildSpatialGrid(
             vector<Float2> &agentPositions,
-            vector<vector<int>> &agentNeighbours,
-            vector<int> &agentNeighbourCounts,
             float largestAgentRadius);
-        void CalculateVelocitiesFromNeighbours(
+        void AccumulateAvoidancePair(
+            int first_agent_index,
+            int second_agent_index,
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
-            vector<vector<int>> &agentNeighbours,
-            vector<int> &agentNeighbourCounts,
+            vector<AgentType> &agentTypes);
+        void ScanForwardCellForAvoidance(
+            int first_agent_index,
+            int target_cell_x,
+            int target_cell_y,
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes);
+        void CalculateVelocitiesDirect(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
+            NavMesh &navMesh,
+            float deltaTime);
+        void CalculateVelocitiesWithSpatialGrid(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
+            NavMesh &navMesh,
+            float deltaTime);
+        void FinalizeAgentVelocities(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
             vector<AgentType> &agentTypes,
             NavMesh &navMesh,
             float deltaTime);

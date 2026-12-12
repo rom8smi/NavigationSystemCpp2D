@@ -8,18 +8,19 @@ namespace rts
     {
         epsilon = 0.001f;
         findPathsIndex = 0;
-        maxRepathsCount = 40;
+        maxRepathsCount = 12;
         velocitySmoothingMin = 0.8f;
         velocitySmoothingMax = 0.97f;
         localAvoidancePowerFactor = 5;
         maxLocalAvoidanceNeighbours = 10;
+        grid_cell_size = 1.0f;
+        grid_inverse_cell_size = 1.0f;
+        grid_bucket_mask = 0;
     }
 
     void AgentsMover::MoveAgents(
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts,
         vector<AgentType> &agentTypes,
         float largestAgentRadius,
         NavMesh &navMesh,
@@ -29,16 +30,15 @@ namespace rts
         Repath(agents, agentPositions, pathfinding, navMesh);
         CalculatePathVelocities(agents, agentPositions, navMesh);
 
-        if (agentPositions.size() < 3)
+        if (agents.size() < 3)
         {
-            FindNeighboursDirect(agents, agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
+            CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
         }
         else
         {
-            FindNeighboursWithSpatialGrid(agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
+            BuildSpatialGrid(agentPositions, largestAgentRadius);
+            CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
         }
-
-        CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
     }
 
     void AgentsMover::CalculatePathVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh)
@@ -50,147 +50,28 @@ namespace rts
         }
     }
 
-    void AgentsMover::FindNeighboursDirect(
-        vector<Agent> &agents,
-        vector<Float2> &agentPositions,
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts,
-        float largestAgentRadius)
-    {
-        int agent_neighbour_counts_size = agentNeighbourCounts.size();
-        for (int i = 0; i < agent_neighbour_counts_size; i++)
-        {
-            agentNeighbourCounts[i] = 0;
-        }
-
-        float maxNeighbourDistanceSquare = 4.0f * largestAgentRadius * largestAgentRadius;
-
-        int agents_count = agents.size();
-        for (int i = 0; i < agents_count; i++)
-        {
-            Float2 agentPosition = agentPositions[i];
-
-            for (int j = i + 1; j < agents_count; j++)
-            {
-                Float2 relative = agentPosition - agentPositions[j];
-                float distanceSquare = relative.length_squared();
-
-                if (distanceSquare <= maxNeighbourDistanceSquare)
-                {
-                    if (agentNeighbourCounts[i] < agentNeighbours[i].size())
-                    {
-                        agentNeighbours[i][agentNeighbourCounts[i]] = j;
-                    }
-                    else
-                    {
-                        agentNeighbours[i].push_back(j);
-                    }
-
-                    if (agentNeighbourCounts[j] < agentNeighbours[j].size())
-                    {
-                        agentNeighbours[j][agentNeighbourCounts[j]] = i;
-                    }
-                    else
-                    {
-                        agentNeighbours[j].push_back(i);
-                    }
-
-                    agentNeighbourCounts[i]++;
-                    agentNeighbourCounts[j]++;
-                }
-            }
-        }
-
-        for (int i = 0; i < agent_neighbour_counts_size; i++)
-        {
-            if (agentNeighbours[i].size() > agentNeighbourCounts[i] + 2)
-            {
-                agentNeighbours[i].resize(agentNeighbourCounts[i]);
-            }
-        }
-    }
-
-    void AgentsMover::FindNeighboursWithTriangulation(
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts)
-    {
-        int agent_neighbour_counts_size = agentNeighbourCounts.size();
-        for (int i = 0; i < agent_neighbour_counts_size; i++)
-        {
-            agentNeighbourCounts[i] = 0;
-        }
-
-        for (int e = 0; e < triangulation.trianglesLen; e++)
-        {
-            if (e > triangulation.halfedges[e])
-            {
-                int p = triangulation.triangles[e];
-                int q = triangulation.triangles[Delaunator::NextHalfedge(e)];
-
-                if (agentNeighbourCounts[p] < agentNeighbours[p].size())
-                {
-                    agentNeighbours[p][agentNeighbourCounts[p]] = q;
-                }
-                else
-                {
-                    agentNeighbours[p].push_back(q);
-                }
-
-                if (agentNeighbourCounts[q] < agentNeighbours[q].size())
-                {
-                    agentNeighbours[q][agentNeighbourCounts[q]] = p;
-                }
-                else
-                {
-                    agentNeighbours[q].push_back(p);
-                }
-
-                agentNeighbourCounts[p]++;
-                agentNeighbourCounts[q]++;
-            }
-        }
-
-        for (int i = 0; i < agent_neighbour_counts_size; i++)
-        {
-            if (agentNeighbours[i].size() > agentNeighbourCounts[i] + 2)
-            {
-                agentNeighbours[i].resize(agentNeighbourCounts[i]);
-            }
-        }
-    }
-
     int AgentsMover::HashGridCell(int cell_x, int cell_y, int bucket_mask)
     {
         unsigned int h = ((unsigned int)cell_x * 73856093u) ^ ((unsigned int)cell_y * 19349663u);
         return (int)(h & (unsigned int)bucket_mask);
     }
 
-    void AgentsMover::FindNeighboursWithSpatialGrid(
+    void AgentsMover::BuildSpatialGrid(
         vector<Float2> &agentPositions,
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts,
         float largestAgentRadius)
     {
-        int agent_neighbour_counts_size = agentNeighbourCounts.size();
-        for (int i = 0; i < agent_neighbour_counts_size; i++)
-        {
-            agentNeighbourCounts[i] = 0;
-        }
-
         int agents_count = agentPositions.size();
+        grid_cell_size = 2.0f * largestAgentRadius;
+        if (grid_cell_size < 0.001f)
+        {
+            grid_cell_size = 1.0f;
+        }
+        grid_inverse_cell_size = 1.0f / grid_cell_size;
+
         if (agents_count < 2)
         {
             return;
         }
-
-        float cell_size = 2.0f * largestAgentRadius;
-        if (cell_size < 0.001f)
-        {
-            cell_size = 1.0f;
-        }
-
-        float inv_cell_size = 1.0f / cell_size;
-        float max_dist_sq = cell_size * cell_size;
 
         int target_buckets = 256;
         while (target_buckets < agents_count * 2)
@@ -217,7 +98,7 @@ namespace rts
             grid_touched_buckets.clear();
         }
 
-        int bucket_mask = (int)grid_cell_heads.size() - 1;
+        grid_bucket_mask = (int)grid_cell_heads.size() - 1;
 
         grid_agent_next.resize(agents_count);
         grid_agent_cell_x.resize(agents_count);
@@ -225,12 +106,12 @@ namespace rts
 
         for (int i = 0; i < agents_count; i++)
         {
-            int cx = MathUtils::floor(agentPositions[i].x * inv_cell_size);
-            int cy = MathUtils::floor(agentPositions[i].y * inv_cell_size);
-            grid_agent_cell_x[i] = cx;
-            grid_agent_cell_y[i] = cy;
+            int cell_x = MathUtils::floor(agentPositions[i].x * grid_inverse_cell_size);
+            int cell_y = MathUtils::floor(agentPositions[i].y * grid_inverse_cell_size);
+            grid_agent_cell_x[i] = cell_x;
+            grid_agent_cell_y[i] = cell_y;
 
-            int bucket = HashGridCell(cx, cy, bucket_mask);
+            int bucket = HashGridCell(cell_x, cell_y, grid_bucket_mask);
             if (grid_cell_heads[bucket] == -1)
             {
                 grid_touched_buckets.push_back(bucket);
@@ -238,74 +119,113 @@ namespace rts
             grid_agent_next[i] = grid_cell_heads[bucket];
             grid_cell_heads[bucket] = i;
         }
+    }
 
-        for (int i = 0; i < agents_count; i++)
+    void AgentsMover::AccumulateAvoidancePair(
+        int first_agent_index,
+        int second_agent_index,
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes)
+    {
+        int first_agent_type = agents[first_agent_index].agentTypeIndex;
+        int second_agent_type = agents[second_agent_index].agentTypeIndex;
+        bool is_static_first = agentTypes[first_agent_type].isStatic;
+        bool is_static_second = agentTypes[second_agent_type].isStatic;
+
+        if (is_static_first && is_static_second)
         {
-            Float2 pos_i = agentPositions[i];
-            int cx = grid_agent_cell_x[i];
-            int cy = grid_agent_cell_y[i];
-
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                int ncx = cx + dx;
-                for (int dy = -1; dy <= 1; dy++)
-                {
-                    int ncy = cy + dy;
-                    int bucket = HashGridCell(ncx, ncy, bucket_mask);
-                    int j = grid_cell_heads[bucket];
-
-                    while (j != -1)
-                    {
-                        if (j > i && grid_agent_cell_x[j] == ncx && grid_agent_cell_y[j] == ncy)
-                        {
-                            Float2 relative = pos_i - agentPositions[j];
-                            float distanceSquare = relative.length_squared();
-
-                            if (distanceSquare <= max_dist_sq)
-                            {
-                                if (agentNeighbourCounts[i] < (int)agentNeighbours[i].size())
-                                {
-                                    agentNeighbours[i][agentNeighbourCounts[i]] = j;
-                                }
-                                else
-                                {
-                                    agentNeighbours[i].push_back(j);
-                                }
-
-                                if (agentNeighbourCounts[j] < (int)agentNeighbours[j].size())
-                                {
-                                    agentNeighbours[j][agentNeighbourCounts[j]] = i;
-                                }
-                                else
-                                {
-                                    agentNeighbours[j].push_back(i);
-                                }
-
-                                agentNeighbourCounts[i]++;
-                                agentNeighbourCounts[j]++;
-                            }
-                        }
-
-                        j = grid_agent_next[j];
-                    }
-                }
-            }
+            return;
         }
 
-        for (int i = 0; i < agent_neighbour_counts_size; i++)
+        float radii_sum = agentTypes[first_agent_type].radius + agentTypes[second_agent_type].radius;
+        float radii_sum_square = radii_sum * radii_sum;
+
+        Float2 relative = agentPositions[first_agent_index] - agentPositions[second_agent_index];
+        float distance_square = relative.length_squared();
+
+        if (distance_square < epsilon)
         {
-            if ((int)agentNeighbours[i].size() > agentNeighbourCounts[i] + 2)
+            distance_square = epsilon;
+        }
+
+        float normalized_distance_square = distance_square / radii_sum_square;
+        if (normalized_distance_square < 1.0f)
+        {
+            float inverse_distance = 1.0f / MathUtils::sqrt(distance_square);
+            Float2 relative_normalized = Float2(relative.x * inverse_distance, relative.y * inverse_distance);
+
+            bool first_uses_soft = agentTypes[second_agent_type].softLocalAvoidance;
+            bool second_uses_soft = agentTypes[first_agent_type].softLocalAvoidance;
+
+            float inverse_power_factor = 0.0f;
+            if ((!is_static_first && !first_uses_soft) || (!is_static_second && !second_uses_soft))
             {
-                agentNeighbours[i].resize(agentNeighbourCounts[i]);
+                float power_factor = 1.0f;
+                for (int l = 0; l < localAvoidancePowerFactor; l++)
+                {
+                    power_factor *= normalized_distance_square;
+                }
+                inverse_power_factor = 1.0f / power_factor;
+            }
+
+            if (!is_static_first)
+            {
+                if (first_uses_soft)
+                {
+                    soft_avoidance_velocities[first_agent_index] += relative_normalized;
+                    has_soft_avoidance[first_agent_index] = true;
+                }
+                else
+                {
+                    agents[first_agent_index].localAvoidanceVelocity += relative_normalized * inverse_power_factor;
+                    agents[first_agent_index].powerFactorSum += inverse_power_factor;
+                }
+            }
+
+            if (!is_static_second)
+            {
+                Float2 opposite_normalized = Float2(-relative_normalized.x, -relative_normalized.y);
+                if (second_uses_soft)
+                {
+                    soft_avoidance_velocities[second_agent_index] += opposite_normalized;
+                    has_soft_avoidance[second_agent_index] = true;
+                }
+                else
+                {
+                    agents[second_agent_index].localAvoidanceVelocity += opposite_normalized * inverse_power_factor;
+                    agents[second_agent_index].powerFactorSum += inverse_power_factor;
+                }
             }
         }
     }
 
-    void AgentsMover::CalculateVelocitiesFromNeighbours(
+    void AgentsMover::ScanForwardCellForAvoidance(
+        int first_agent_index,
+        int target_cell_x,
+        int target_cell_y,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
-        vector<vector<int>> &agentNeighbours,
-        vector<int> &agentNeighbourCounts,
+        vector<AgentType> &agentTypes)
+    {
+        int bucket = HashGridCell(target_cell_x, target_cell_y, grid_bucket_mask);
+        int second_agent_index = grid_cell_heads[bucket];
+
+        while (second_agent_index != -1)
+        {
+            if (grid_agent_cell_x[second_agent_index] == target_cell_x &&
+                grid_agent_cell_y[second_agent_index] == target_cell_y)
+            {
+                AccumulateAvoidancePair(first_agent_index, second_agent_index, agents, agentPositions, agentTypes);
+            }
+
+            second_agent_index = grid_agent_next[second_agent_index];
+        }
+    }
+
+    void AgentsMover::FinalizeAgentVelocities(
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
         vector<AgentType> &agentTypes,
         NavMesh &navMesh,
         float deltaTime)
@@ -313,73 +233,102 @@ namespace rts
         int agents_count = agents.size();
         for (int i = 0; i < agents_count; i++)
         {
-            Float2 agentPosition = agentPositions[i];
-            Float2 avoidanceVelocity = Float2(0.0f, 0.0f);
-            Float2 softAvoidanceVelocity = Float2(0.0f, 0.0f);
-            bool hasSoftAvoidance = false;
-            float powerFactorSum = 0.0f;
-            int agentTypeIndex = agents[i].agentTypeIndex;
-            float radius = agentTypes[agentTypeIndex].radius;
-
-            int neighboursCount = agentNeighbourCounts[i];
-
-            for (int k = 0; k < neighboursCount; k++)
+            if (has_soft_avoidance[i])
             {
-                int neighbour = agentNeighbours[i][k];
-                int neighbourAgentTypeIndex = agents[neighbour].agentTypeIndex;
-                float neighbourRadius = agentTypes[neighbourAgentTypeIndex].radius;
-
-                float radiiSum = radius + neighbourRadius;
-                float radiiSumSquare = radiiSum * radiiSum;
-
-                Float2 relative = agentPosition - agentPositions[neighbour];
-                float distanceSquare = relative.length_squared();
-
-                if (distanceSquare < epsilon)
-                {
-                    distanceSquare = epsilon;
-                }
-
-                float normalizedDistanceSquare = distanceSquare / radiiSumSquare;
-
-                if (normalizedDistanceSquare < 1.0f)
-                {
-                    float inv_distance = 1.0f / MathUtils::sqrt(distanceSquare);
-                    Float2 relative_normalized = Float2(relative.x * inv_distance, relative.y * inv_distance);
-
-                    if (agentTypes[neighbourAgentTypeIndex].softLocalAvoidance)
-                    {
-                        softAvoidanceVelocity += relative_normalized;
-                        hasSoftAvoidance = true;
-                    }
-                    else
-                    {
-                        float powerFactor = 1.0f;
-                        for (int l = 0; l < localAvoidancePowerFactor; l++)
-                        {
-                            powerFactor *= normalizedDistanceSquare;
-                        }
-                        avoidanceVelocity += relative_normalized / powerFactor;
-                        powerFactorSum += 1.0f / powerFactor;
-                    }
-                }
+                Float2 soft_velocity = soft_avoidance_velocities[i];
+                soft_velocity.normalize();
+                soft_velocity = soft_velocity * (agents[i].pathVelocity.length() * 0.8f);
+                agents[i].localAvoidanceVelocity += soft_velocity;
             }
 
-            if (hasSoftAvoidance)
-            {
-                softAvoidanceVelocity.normalize();
-                softAvoidanceVelocity = softAvoidanceVelocity * (agents[i].pathVelocity.length() * 0.8f);
-                avoidanceVelocity += softAvoidanceVelocity;
-            }
-
-            agents[i].localAvoidanceVelocity = avoidanceVelocity;
-            agents[i].powerFactorSum = powerFactorSum;
-
-            if (!agentTypes[agentTypeIndex].isStatic)
+            int agent_type_index = agents[i].agentTypeIndex;
+            if (!agentTypes[agent_type_index].isStatic)
             {
                 CalculateFinalVelocities(agents, agentPositions, navMesh, deltaTime, i);
             }
         }
+    }
+
+    void AgentsMover::CalculateVelocitiesDirect(
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
+        NavMesh &navMesh,
+        float deltaTime)
+    {
+        int agents_count = agents.size();
+        soft_avoidance_velocities.resize(agents_count);
+        has_soft_avoidance.resize(agents_count);
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            agents[i].localAvoidanceVelocity = Float2(0.0f, 0.0f);
+            agents[i].powerFactorSum = 0.0f;
+            soft_avoidance_velocities[i] = Float2(0.0f, 0.0f);
+            has_soft_avoidance[i] = false;
+        }
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            for (int j = i + 1; j < agents_count; j++)
+            {
+                AccumulateAvoidancePair(i, j, agents, agentPositions, agentTypes);
+            }
+        }
+
+        FinalizeAgentVelocities(agents, agentPositions, agentTypes, navMesh, deltaTime);
+    }
+
+    void AgentsMover::CalculateVelocitiesWithSpatialGrid(
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
+        NavMesh &navMesh,
+        float deltaTime)
+    {
+        int agents_count = agents.size();
+        soft_avoidance_velocities.resize(agents_count);
+        has_soft_avoidance.resize(agents_count);
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            agents[i].localAvoidanceVelocity = Float2(0.0f, 0.0f);
+            agents[i].powerFactorSum = 0.0f;
+            soft_avoidance_velocities[i] = Float2(0.0f, 0.0f);
+            has_soft_avoidance[i] = false;
+        }
+
+        if (agents_count >= 2)
+        {
+            for (int i = 0; i < agents_count; i++)
+            {
+                int cell_x = grid_agent_cell_x[i];
+                int cell_y = grid_agent_cell_y[i];
+
+                // 1. Same cell (visit j > i only)
+                int same_cell_bucket = HashGridCell(cell_x, cell_y, grid_bucket_mask);
+                int j = grid_cell_heads[same_cell_bucket];
+                while (j != -1)
+                {
+                    if (j > i && grid_agent_cell_x[j] == cell_x && grid_agent_cell_y[j] == cell_y)
+                    {
+                        AccumulateAvoidancePair(i, j, agents, agentPositions, agentTypes);
+                    }
+                    j = grid_agent_next[j];
+                }
+
+                // 2. Right cell (+1, 0)
+                ScanForwardCellForAvoidance(i, cell_x + 1, cell_y, agents, agentPositions, agentTypes);
+                // 3. Top-left cell (-1, +1)
+                ScanForwardCellForAvoidance(i, cell_x - 1, cell_y + 1, agents, agentPositions, agentTypes);
+                // 4. Top cell (0, +1)
+                ScanForwardCellForAvoidance(i, cell_x, cell_y + 1, agents, agentPositions, agentTypes);
+                // 5. Top-right cell (+1, +1)
+                ScanForwardCellForAvoidance(i, cell_x + 1, cell_y + 1, agents, agentPositions, agentTypes);
+            }
+        }
+
+        FinalizeAgentVelocities(agents, agentPositions, agentTypes, navMesh, deltaTime);
     }
 
     void AgentsMover::CalculateFinalVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh, float deltaTime, int i)
