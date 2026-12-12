@@ -103,13 +103,13 @@ namespace rts
         vector<int> obstacleHullEdgeObstacleIndices;
         vector<int> hullEdgeTriangulationEdgeToObstacleIndices;
         vector<bool> edgesWalkability;
+        vector<int> reusable_obstacle_indices_to_consider;
+        vector<int> reusable_currently_visited_triangles;
         float smallestHullEdgeSize;
         Aabb worldBounds;
         int totalNumberOfWorldBoundCorners;
         Random random;
         TriangulationGridSearch allTriangulationGridSearch;
-        TriangulationGridSearch walkableTriangulationGridSearch;
-        TriangulationGridSearch unwalkableTriangulationGridSearch;
         vector<bool> visitedTriangles;
 
         NavMesh();

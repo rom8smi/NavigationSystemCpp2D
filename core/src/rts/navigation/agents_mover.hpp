@@ -34,6 +34,7 @@ namespace rts
         vector<int> grid_agent_cell_y;
         vector<Float2> soft_avoidance_velocities;
         vector<bool> has_soft_avoidance;
+        bool force_walkable_check_next_step;
 
         AgentsMover();
         void MoveAgents(

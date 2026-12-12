@@ -10,7 +10,7 @@ namespace rts
     {
         bool run_edges_constrained_test;
 
-        void ready();
+        void ready(bool p_run_tests);
         void Create(
             NavMesh &nav_mesh,
             vector<Obstacle> &obstacles,

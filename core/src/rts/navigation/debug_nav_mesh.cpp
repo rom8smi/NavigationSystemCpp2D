@@ -5,9 +5,9 @@
 
 namespace rts
 {
-    void DebugNavMesh::ready()
+    void DebugNavMesh::ready(bool p_run_tests)
     {
-        run_edges_constrained_test = true;
+        run_edges_constrained_test = p_run_tests;
 
         File fileCreate;
         fileCreate.open("DebugNavMeshCreate.dat");

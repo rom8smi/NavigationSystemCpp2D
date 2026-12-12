@@ -82,7 +82,11 @@ namespace rts
                 .speed = 0.0f,
                 .softLocalAvoidance = true}};
 
-        navigation_system.ready(agent_types);
+#ifdef DEBUG_ENABLED
+        navigation_system.ready(agent_types, true);
+#else
+        navigation_system.ready(agent_types, false);
+#endif
 
         ui_system.create(
             godot_world.main_component,

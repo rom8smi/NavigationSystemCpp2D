@@ -13,7 +13,7 @@ namespace rts
         number_of_debug_steps_to_finish = 15000;
 
         file.open("DebugAgentsMover.dat");
-        file.write("# time repath find_neighbours calculate_velocities_from_neighbours adjust_agent_positions_for_obstacles \n");
+        file.write("# time repath calculate_path_velocities find_neighbours calculate_velocities_from_neighbours \n");
     }
 
     void DebugAgentsMover::process(
@@ -107,6 +107,7 @@ namespace rts
         file.write(
             to_string(total_time_passed) + " " +
             to_string(t_repath) + " " +
+            to_string(t_calculate_path_velocities) + " " +
             to_string(t_find_neighbours) + " " +
             to_string(t_calculate_velocities_from_neighbours) + "\n");
 

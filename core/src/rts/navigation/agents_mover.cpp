@@ -8,7 +8,7 @@ namespace rts
     {
         epsilon = 0.001f;
         findPathsIndex = 0;
-        maxRepathsCount = 12;
+        maxRepathsCount = 25;
         velocitySmoothingMin = 0.8f;
         velocitySmoothingMax = 0.97f;
         localAvoidancePowerFactor = 5;
@@ -16,6 +16,7 @@ namespace rts
         grid_cell_size = 1.0f;
         grid_inverse_cell_size = 1.0f;
         grid_bucket_mask = 0;
+        force_walkable_check_next_step = true;
     }
 
     void AgentsMover::MoveAgents(
@@ -247,6 +248,8 @@ namespace rts
                 CalculateFinalVelocities(agents, agentPositions, navMesh, deltaTime, i);
             }
         }
+
+        force_walkable_check_next_step = false;
     }
 
     void AgentsMover::CalculateVelocitiesDirect(
@@ -341,9 +344,26 @@ namespace rts
         Float2 finalVelocity = agents[i].finalVelocity;
         float currentVelocitySmoothingFactor = MathUtils::interpolate_clamped(density, 0.0f, 1.0f, velocitySmoothingMin, velocitySmoothingMax);
         float speedDeltaTime = agents[i].speed * deltaTime;
+        Float2 desired_velocity = agents[i].pathVelocity + agents[i].localAvoidanceVelocity;
 
-        finalVelocity = finalVelocity * currentVelocitySmoothingFactor +
-                        (agents[i].pathVelocity + agents[i].localAvoidanceVelocity).normalized() * (1.0f - currentVelocitySmoothingFactor) * speedDeltaTime;
+        if (desired_velocity.length_squared() == 0.0f)
+        {
+            finalVelocity = finalVelocity * currentVelocitySmoothingFactor;
+            if (finalVelocity.length_squared() < 1e-8f)
+            {
+                finalVelocity = Float2(0.0f, 0.0f);
+                if (!force_walkable_check_next_step)
+                {
+                    agents[i].finalVelocity = Float2(0.0f, 0.0f);
+                    return;
+                }
+            }
+        }
+        else
+        {
+            finalVelocity = finalVelocity * currentVelocitySmoothingFactor +
+                            desired_velocity.normalized() * (1.0f - currentVelocitySmoothingFactor) * speedDeltaTime;
+        }
 
         Float2 currentPosition = agentPositions[i];
         Float2 newPosition = currentPosition + finalVelocity;

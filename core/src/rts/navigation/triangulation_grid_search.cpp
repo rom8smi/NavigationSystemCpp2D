@@ -218,6 +218,64 @@ namespace rts
         return -1;
     }
 
+    int TriangulationGridSearch::FindTriangleForPointFiltered(
+        Float2 &p_position,
+        Delaunator &p_delaunator,
+        vector<Float2> &p_delaunatorPoints,
+        vector<int> &p_trianglesWalkability,
+        bool p_require_walkable)
+    {
+        int ix = GetGridIndexX(p_position);
+        int iy = GetGridIndexY(p_position);
+
+        if (ix > -1 && ix < resolution && iy > -1 && iy < resolution)
+        {
+            int k = ix * resolution + iy;
+
+            int start = trianglesStart[k];
+            int count = trianglesCount[k];
+
+            for (int i = 0; i < count; i++)
+            {
+                int triangle = trianglesByCells[start + i];
+                bool is_walkable = p_trianglesWalkability[triangle] == -1;
+
+                if (is_walkable == p_require_walkable)
+                {
+                    int e0 = 3 * triangle;
+                    int ip1 = p_delaunator.triangles[e0];
+                    int ip2 = p_delaunator.triangles[e0 + 1];
+                    int ip3 = p_delaunator.triangles[e0 + 2];
+
+                    if (VectorUtils::PointInTriangle(p_position, p_delaunatorPoints[ip1], p_delaunatorPoints[ip2], p_delaunatorPoints[ip3]))
+                    {
+                        return triangle;
+                    }
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    int TriangulationGridSearch::FindWalkableTriangleForPoint(
+        Float2 &p_position,
+        Delaunator &p_delaunator,
+        vector<Float2> &p_delaunatorPoints,
+        vector<int> &p_trianglesWalkability)
+    {
+        return FindTriangleForPointFiltered(p_position, p_delaunator, p_delaunatorPoints, p_trianglesWalkability, true);
+    }
+
+    int TriangulationGridSearch::FindUnwalkableTriangleForPoint(
+        Float2 &p_position,
+        Delaunator &p_delaunator,
+        vector<Float2> &p_delaunatorPoints,
+        vector<int> &p_trianglesWalkability)
+    {
+        return FindTriangleForPointFiltered(p_position, p_delaunator, p_delaunatorPoints, p_trianglesWalkability, false);
+    }
+
     int TriangulationGridSearch::GetGridIndexX(Float2 &position)
     {
         return (int)((position.x - triangulationBounds.minX) / nodeDiameterX);

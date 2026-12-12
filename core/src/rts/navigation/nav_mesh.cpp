@@ -717,8 +717,6 @@ namespace rts
             .maxY = worldBounds.maxY + 1.0f};
 
         allTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
-        walkableTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
-        unwalkableTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
 
         float node_diameter_x = allTriangulationGridSearch.nodeDiameterX;
         float node_diameter_y = allTriangulationGridSearch.nodeDiameterY;
@@ -755,20 +753,10 @@ namespace rts
             minY = MathUtils::clamp(minY, 0, resolution - 1);
             maxY = MathUtils::clamp(maxY, 0, resolution - 1);
 
-            bool is_walkable = trianglesWalkability[i] == -1;
-
             if (minX == maxX && minY == maxY)
             {
                 int ik = minX * resolution + minY;
                 allTriangulationGridSearch.AddTriangleCell(ik, i);
-                if (is_walkable)
-                {
-                    walkableTriangulationGridSearch.AddTriangleCell(ik, i);
-                }
-                else
-                {
-                    unwalkableTriangulationGridSearch.AddTriangleCell(ik, i);
-                }
             }
             else
             {
@@ -786,14 +774,6 @@ namespace rts
                         {
                             int ik = ix * resolution + iy;
                             allTriangulationGridSearch.AddTriangleCell(ik, i);
-                            if (is_walkable)
-                            {
-                                walkableTriangulationGridSearch.AddTriangleCell(ik, i);
-                            }
-                            else
-                            {
-                                unwalkableTriangulationGridSearch.AddTriangleCell(ik, i);
-                            }
                         }
                     }
                 }
@@ -801,8 +781,6 @@ namespace rts
         }
 
         allTriangulationGridSearch.FinishCreate();
-        walkableTriangulationGridSearch.FinishCreate();
-        unwalkableTriangulationGridSearch.FinishCreate();
     }
 
     void NavMesh::CalculateEdgesAroundPointsMap()
@@ -1579,12 +1557,12 @@ namespace rts
 
     int NavMesh::FindWalkableTriangleForPoint(Float2 &point)
     {
-        return walkableTriangulationGridSearch.FindTriangleForPoint(point, delaunator, allPoints);
+        return allTriangulationGridSearch.FindWalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
     }
 
     int NavMesh::FindUnwalkableTriangleForPoint(Float2 &point)
     {
-        return unwalkableTriangulationGridSearch.FindTriangleForPoint(point, delaunator, allPoints);
+        return allTriangulationGridSearch.FindUnwalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
     }
 
     GetNearestWalkablePositionResult NavMesh::TryMoveToWalkableArea(Float2 &p_position)
@@ -1611,7 +1589,7 @@ namespace rts
 
     GetNearestWalkablePositionResult NavMesh::GetNearestWalkablePosition(Float2 &position, float epsilon)
     {
-        int triangle = unwalkableTriangulationGridSearch.FindTriangleForPoint(position, delaunator, allPoints);
+        int triangle = FindUnwalkableTriangleForPoint(position);
 
         if (triangle != -1)
         {
@@ -1626,20 +1604,19 @@ namespace rts
 
                 if (obstacleIndex != -1)
                 {
-                    vector<int> obstacleIndicesToConsider;
                     int obstacle_intersections_count = obstacleIntersections[obstacleIndex].size();
                     int obstacleIndicesToConsiderCount = obstacle_intersections_count + 1;
-                    obstacleIndicesToConsider.resize(obstacleIndicesToConsiderCount);
-                    obstacleIndicesToConsider[0] = obstacleIndex;
+                    reusable_obstacle_indices_to_consider.resize(obstacleIndicesToConsiderCount);
+                    reusable_obstacle_indices_to_consider[0] = obstacleIndex;
 
                     for (int i = 0; i < obstacle_intersections_count; i++)
                     {
-                        obstacleIndicesToConsider[i + 1] = obstacleIntersections[obstacleIndex][i];
+                        reusable_obstacle_indices_to_consider[i + 1] = obstacleIntersections[obstacleIndex][i];
                     }
 
                     for (int i = 0; i < obstacleIndicesToConsiderCount; i++)
                     {
-                        int nextObstacleIndex = obstacleIndicesToConsider[i];
+                        int nextObstacleIndex = reusable_obstacle_indices_to_consider[i];
                         int obstacle_hull_edges_count = obstacleHullEdgesByObstacles[nextObstacleIndex].size();
 
                         for (int j = 0; j < obstacle_hull_edges_count; j++)
@@ -1705,15 +1682,13 @@ namespace rts
 
     Float2 NavMesh::FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 &lowestHCostNodePosition, Float2 &target)
     {
-        vector<int> edgesAroundPoint = edgesAroundPointsMap[lowestHCostNode];
-
         float smallestFinalDistanceSqr = (target - lowestHCostNodePosition).length_squared();
         Float2 finalPosition = lowestHCostNodePosition;
 
         int edges_around_point_count = edgesAroundPointsMap[lowestHCostNode].size();
         for (int i = 0; i < edges_around_point_count; i++)
         {
-            int edgeIndex = edgesAroundPoint[i];
+            int edgeIndex = edgesAroundPointsMap[lowestHCostNode][i];
             int halfEdgeIndex = allEdges[edgeIndex].index;
 
             if (hullEdgeTriangulationEdgeToObstacleIndices[halfEdgeIndex] != -1 && edgesWalkability[halfEdgeIndex])
@@ -1743,7 +1718,7 @@ namespace rts
         direction = (a - b).normalized() * 0.001f;
         Float2 b1 = b + direction;
 
-        vector<int> currentlyVisitedTriangles;
+        reusable_currently_visited_triangles.clear();
         int triangleToVisit = FindTriangleForPoint(a1);
 
         Float2 lastIntersection = a1;
@@ -1752,15 +1727,15 @@ namespace rts
         {
             int triangle = triangleToVisit;
             visitedTriangles[triangle] = true;
-            currentlyVisitedTriangles.push_back(triangle);
+            reusable_currently_visited_triangles.push_back(triangle);
             triangleToVisit = -1;
 
             if (trianglesWalkability[triangle] != -1)
             {
-                int currently_visited_triangles_count = currentlyVisitedTriangles.size();
+                int currently_visited_triangles_count = reusable_currently_visited_triangles.size();
                 for (int i = 0; i < currently_visited_triangles_count; i++)
                 {
-                    visitedTriangles[currentlyVisitedTriangles[i]] = false;
+                    visitedTriangles[reusable_currently_visited_triangles[i]] = false;
                 }
                 return false;
             }
@@ -1802,10 +1777,10 @@ namespace rts
             }
         }
 
-        int currently_visited_triangles_count = currentlyVisitedTriangles.size();
+        int currently_visited_triangles_count = reusable_currently_visited_triangles.size();
         for (int i = 0; i < currently_visited_triangles_count; i++)
         {
-            visitedTriangles[currentlyVisitedTriangles[i]] = false;
+            visitedTriangles[reusable_currently_visited_triangles[i]] = false;
         }
         return true;
     }

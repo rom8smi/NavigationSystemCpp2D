@@ -18,11 +18,21 @@ namespace rts
         vector<PathfindingNode> nodes;
         vector<Float2> nodePositions;
         vector<vector<int>> nodeNeighbours;
+        int edge_node_neighbour_stride;
+        vector<int> edge_node_neighbours;
+        vector<int> edge_node_neighbour_counts;
         vector<int> nodeEdgeRefs;
         vector<int> nodeEdgeRefsInverted;
         vector<float> additionalCosts;
         vector<bool> additionalCostsModified;
         vector<int> addedAdditionalCosts;
+        vector<int> reusable_walkable_indices;
+        vector<bool> reusable_repetitive;
+        vector<int> reusable_node_indices_in_triangle;
+        vector<int> reusable_waypoint_indices;
+        vector<int> reusable_left_portals;
+        vector<int> reusable_right_portals;
+        vector<Float2> reusable_simplified_waypoints;
         int nodesCount;
         bool useIterations;
         float costIncrement;
@@ -31,6 +41,7 @@ namespace rts
         void CreateNodes(NavMesh &navMesh);
         void CreateNodesCorners(NavMesh &navMesh);
         void CreateNodesEdges(NavMesh &navMesh);
+        void AddEdgeNodeNeighbour(int node_a, int node_b);
         Path FindPath(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
         Path FindPathWithOrWithoutIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
         Path FindPathWithIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
@@ -68,6 +79,7 @@ namespace rts
             int i,
             NavMesh &navMesh);
         vector<Float2> ReversePath(vector<Float2> &waypoints);
+        void ReversePathInPlace(vector<Float2> &waypoints);
         int UpdatePositionNodeEdges(Float2 &position, NavMesh &navMesh, int nodeIndex);
         int UpdatePositionNodeCorners(Float2 &position, NavMesh &navMesh, int nodeIndex);
         float GetDistance(int nodeA, int nodeB);

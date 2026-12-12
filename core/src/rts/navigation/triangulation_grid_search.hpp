@@ -47,6 +47,22 @@ namespace rts
             Float2 &p_position,
             Delaunator &p_delaunator,
             vector<Float2> &p_delaunatorPoints);
+        int FindTriangleForPointFiltered(
+            Float2 &p_position,
+            Delaunator &p_delaunator,
+            vector<Float2> &p_delaunatorPoints,
+            vector<int> &p_trianglesWalkability,
+            bool p_require_walkable);
+        int FindWalkableTriangleForPoint(
+            Float2 &p_position,
+            Delaunator &p_delaunator,
+            vector<Float2> &p_delaunatorPoints,
+            vector<int> &p_trianglesWalkability);
+        int FindUnwalkableTriangleForPoint(
+            Float2 &p_position,
+            Delaunator &p_delaunator,
+            vector<Float2> &p_delaunatorPoints,
+            vector<int> &p_trianglesWalkability);
         int GetGridIndexX(Float2 &position);
         int GetGridIndexY(Float2 &position);
     };

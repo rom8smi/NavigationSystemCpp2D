@@ -3,7 +3,7 @@
 
 namespace rts
 {
-    void NavigationSystem::ready(const vector<AgentType> &p_agent_types)
+    void NavigationSystem::ready(const vector<AgentType> &p_agent_types, bool p_run_tests)
     {
         use_debug_agents_mover = false;
         use_debug_nav_mesh = false;
@@ -27,7 +27,7 @@ namespace rts
 
         if (use_debug_nav_mesh)
         {
-            debug_nav_mesh.ready();
+            debug_nav_mesh.ready(p_run_tests);
         }
     }
 
@@ -44,6 +44,7 @@ namespace rts
         nav_mesh_updated = true;
         nav_mesh_rebuild_needed = false;
         nav_mesh_rebuild_reason = "";
+        agentsMover.force_walkable_check_next_step = true;
     }
 
     void NavigationSystem::request_nav_mesh_rebuild(const string &p_reason)
@@ -113,6 +114,7 @@ namespace rts
 
         agents.push_back(agent);
         agentPositions.push_back(position);
+        agentsMover.force_walkable_check_next_step = true;
     }
 
     bool NavigationSystem::HasPath(int agentIndex)
@@ -205,5 +207,6 @@ namespace rts
         agentPositions.clear();
         obstacles.clear();
         unextended_obstacles.clear();
+        agentsMover.force_walkable_check_next_step = true;
     }
 }
