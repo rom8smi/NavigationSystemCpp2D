@@ -23,6 +23,7 @@ namespace rts
         int loopMax;
         bool debugInCircleToleranceErrors;
 
+        Constrainautor();
         void Create(Delaunator &del, vector<ConstraintEdge> &edges, const string &reason);
         void ClearTemporaryLists();
         void ConstrainOne(int segP1, int segP2, Delaunator &del, const string &reason);

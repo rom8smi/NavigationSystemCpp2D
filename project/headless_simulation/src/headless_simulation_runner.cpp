@@ -2,6 +2,9 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <thread>
 #include "rts/godot_wrapper/godot_utils.hpp"
 #include "rts/math/random.hpp"
@@ -102,6 +105,11 @@ namespace rts
 
         error_code filesystem_error;
         filesystem::path absolute_output_directory = filesystem::absolute(config.output_directory, filesystem_error);
+        filesystem::path absolute_parity_summary_path;
+        if (config.parity_summary_path.size() > 0)
+        {
+            absolute_parity_summary_path = filesystem::absolute(config.parity_summary_path, filesystem_error);
+        }
         filesystem::create_directories(absolute_output_directory, filesystem_error);
         if (filesystem_error)
         {
@@ -167,19 +175,33 @@ namespace rts
             main_system.navigation_system.use_debug_agents_mover = false;
         }
 
-        if (config.export_debug_nav_mesh)
+        bool enable_debug_nav_mesh = config.export_debug_nav_mesh || config.parity_summary_path.size() > 0;
+        if (enable_debug_nav_mesh)
         {
             main_system.navigation_system.use_debug_nav_mesh = true;
+            bool run_constrained_tests = config.parity_summary_path.size() > 0;
 #ifdef DEBUG_ENABLED
-            main_system.navigation_system.debug_nav_mesh.ready(true);
-#else
-            main_system.navigation_system.debug_nav_mesh.ready(false);
+            run_constrained_tests = true;
 #endif
+            main_system.navigation_system.debug_nav_mesh.ready(run_constrained_tests);
         }
         else
         {
             main_system.navigation_system.use_debug_nav_mesh = false;
         }
+
+        ostringstream parity_json;
+        if (config.parity_summary_path.size() > 0)
+        {
+            parity_json << std::fixed << std::setprecision(6);
+            parity_json << "{\n";
+            parity_json << "  \"engine\": \"cpp\",\n";
+            parity_json << "  \"seed\": " << config.seed << ",\n";
+            parity_json << "  \"delta\": " << config.delta << ",\n";
+            parity_json << "  \"steps_per_scene\": " << config.total_steps << ",\n";
+            parity_json << "  \"scenes\": [\n";
+        }
+        int total_failed_edges_constrained_tests = 0;
 
         auto simulation_begin = std::chrono::steady_clock::now();
         int completed_steps_total = 0;
@@ -200,6 +222,7 @@ namespace rts
                 break;
             }
 
+            int scene_failed_before = main_system.navigation_system.debug_nav_mesh.failed_edges_constrained_tests_count;
             auto scene_load_begin = std::chrono::steady_clock::now();
             main_system.navigation_tests_system.set_scene_to_load(
                 scene_indices[s],
@@ -320,6 +343,52 @@ namespace rts
             }
 
             double scene_avg_tick_ms = scene_completed_steps > 0 ? (scene_tick_ms_sum / scene_completed_steps) : 0.0;
+            int scene_failed_after = main_system.navigation_system.debug_nav_mesh.failed_edges_constrained_tests_count;
+            int scene_failed_delta = scene_failed_after - scene_failed_before;
+            total_failed_edges_constrained_tests = scene_failed_after;
+
+            if (config.parity_summary_path.size() > 0)
+            {
+                int final_agents_count = main_system.navigation_system.agents.size();
+                double position_sum_x = 0.0;
+                double position_sum_y = 0.0;
+                for (int ai = 0; ai < final_agents_count; ai++)
+                {
+                    position_sum_x += main_system.navigation_system.agentPositions[ai].x;
+                    position_sum_y += main_system.navigation_system.agentPositions[ai].y;
+                }
+
+                if (s > 0)
+                {
+                    parity_json << ",\n";
+                }
+                parity_json << "    {\n";
+                parity_json << "      \"scene\": \"" << scene_names[s] << "\",\n";
+                parity_json << "      \"steps\": " << scene_completed_steps << ",\n";
+                parity_json << "      \"all_points_count\": " << main_system.navigation_system.navMesh.allPoints.size() << ",\n";
+                parity_json << "      \"all_triangles_count\": " << main_system.navigation_system.navMesh.allTriangles.size() << ",\n";
+                parity_json << "      \"walkable_triangles_count\": " << main_system.navigation_system.navMesh.walkableTriangles.size() << ",\n";
+                parity_json << "      \"all_edges_count\": " << main_system.navigation_system.navMesh.allEdges.size() << ",\n";
+                parity_json << "      \"obstacles_count\": " << main_system.navigation_system.obstacles.size() << ",\n";
+                parity_json << "      \"agents_count\": " << final_agents_count << ",\n";
+                parity_json << "      \"failed_edges_constrained_tests_count\": " << scene_failed_delta << ",\n";
+                parity_json << "      \"position_sum_x\": " << position_sum_x << ",\n";
+                parity_json << "      \"position_sum_y\": " << position_sum_y << ",\n";
+                parity_json << "      \"sample_positions\": [";
+                int sample_count = final_agents_count < 10 ? final_agents_count : 10;
+                for (int ai = 0; ai < sample_count; ai++)
+                {
+                    if (ai > 0)
+                    {
+                        parity_json << ", ";
+                    }
+                    parity_json << "[" << main_system.navigation_system.agentPositions[ai].x << ", "
+                                << main_system.navigation_system.agentPositions[ai].y << "]";
+                }
+                parity_json << "]\n";
+                parity_json << "    }";
+            }
+
             printf("  -> %s finished: %d/%d steps | avg_tick=%.3fms | final agents=%zu obstacles=%zu triangles=%zu\n",
                    scene_names[s].c_str(),
                    scene_completed_steps,
@@ -365,6 +434,35 @@ namespace rts
         }
         printf("Log             : %s\n", (absolute_output_directory / "debug.log").string().c_str());
         fflush(stdout);
+
+        if (config.parity_summary_path.size() > 0)
+        {
+            parity_json << "\n  ],\n";
+            parity_json << "  \"total_failed_edges_constrained_tests_count\": " << total_failed_edges_constrained_tests << "\n";
+            parity_json << "}\n";
+
+            if (absolute_parity_summary_path.has_parent_path())
+            {
+                filesystem::create_directories(absolute_parity_summary_path.parent_path(), filesystem_error);
+            }
+            ofstream summary_out(absolute_parity_summary_path, ios::out | ios::trunc);
+            if (!summary_out.is_open())
+            {
+                fprintf(stderr, "Failed to write parity summary: %s\n", absolute_parity_summary_path.string().c_str());
+                return 1;
+            }
+            summary_out << parity_json.str();
+            summary_out.close();
+        }
+
+        if (total_failed_edges_constrained_tests > 0)
+        {
+            fprintf(stderr, "Constrained edge warnings: %d missing constraint edges\n", total_failed_edges_constrained_tests);
+            if (config.fail_on_constrained_edge_errors)
+            {
+                return 1;
+            }
+        }
 
         return 0;
     }

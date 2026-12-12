@@ -7,13 +7,20 @@
 
 namespace rts
 {
+    Constrainautor::Constrainautor()
+    {
+        inCircleComparisonMismatchCount = 0;
+        inCircleComparisonLoggedCount = 0;
+        loopMax = 0;
+        debugInCircleToleranceErrors = false;
+    }
+
     void Constrainautor::Create(Delaunator &del, vector<ConstraintEdge> &edges, const string &reason)
     {
         int coordsCount = del.coords.size();
         int numPoints = coordsCount / 2;
         int numEdges = del.triangles.size();
         loopMax = coordsCount * 3;
-        debugInCircleToleranceErrors = false;
 
         // Map every vertex id to the right-most edge that points to that vertex
         vertMap.resize(numPoints);

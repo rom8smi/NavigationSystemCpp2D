@@ -253,9 +253,6 @@ namespace rts
         vector<Float2> mesh_uvs;
         vector<int> mesh_triangles;
 
-        float offset_above_terrain = 1.0f;
-        float epsilon = 0.001f;
-
         for (int i = 0; i < sorted_points_count - 1; i++)
         {
             Float2 p1 = sorted_points[i];
@@ -266,9 +263,6 @@ namespace rts
 
             Float2 left = p1 - perp;
             Float2 right = p1 + perp;
-
-            Float2 left_clamped = left;
-            Float2 right_clamped = right;
 
             float right_y = y_offset;
             float left_y = y_offset;
@@ -291,9 +285,6 @@ namespace rts
             {
                 left = p2 - perp;
                 right = p2 + perp;
-
-                left_clamped = left;
-                right_clamped = right;
 
                 right_y = y_offset;
                 left_y = y_offset;

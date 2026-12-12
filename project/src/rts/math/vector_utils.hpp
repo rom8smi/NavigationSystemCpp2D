@@ -23,8 +23,8 @@ namespace rts
             float parallel_epsilon,
             float endpoint_epsilon);
         static bool AreLineSegmentsIntersecting(Float2 &a1, Float2 &a2, Float2 &b1, Float2 &b2);
-        static Float2 find_nearest_point_on_line(Float2 &origin, Float2 &direction, Float2 &point);
-        static Float2 FindNearestPointOnLineSegment(Float2 &start, Float2 &end, Float2 &point);
+        static Float2 find_nearest_point_on_line(Float2 origin, Float2 direction, Float2 point);
+        static Float2 FindNearestPointOnLineSegment(Float2 start, Float2 end, Float2 point);
         static float find_nearest_point_distance_sqr_for_lines(Float2 &position, vector<Float2> &line_points);
         static Float2 PerpendicularCounterClockwise(Float2 &vector2);
         static bool IsPointInPolygon(Float2 &p, vector<Float2> &polygon);

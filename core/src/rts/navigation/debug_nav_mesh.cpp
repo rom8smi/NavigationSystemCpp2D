@@ -8,10 +8,11 @@ namespace rts
     void DebugNavMesh::ready(bool p_run_tests)
     {
         run_edges_constrained_test = p_run_tests;
+        failed_edges_constrained_tests_count = 0;
 
         File fileCreate;
         fileCreate.open("DebugNavMeshCreate.dat");
-        fileCreate.write("# allPointsCount GetSubdividedWorldBoundEdges PointsClear AddObstaclesWithConstraints Delaunator Constrainautor allTriangleBounds CalculateTriangleCentroids CalculateEdgesAroundPointsMap FindWalkableEdges FindWalkableTriangles ResolveObstacleHullEdges CalulateHullEdgeTriangulationEdgeToObstacleIndices CalculateSizeOfSmallestHullEdge CreateTriangulationSearch CreateVisitedTriangles Total\n");
+        fileCreate.write("# allPointsCount GetSubdividedWorldBoundEdges PointsClear AddObstaclesWithConstraints Delaunator Constrainautor allTriangleBounds CalculateTriangleCentroids CalculateEdgesAroundPointsMap FindWalkableEdges FindWalkableTriangles ResolveObstacleHullEdges CalculateHullEdgeTriangulationEdgeToObstacleIndices CalculateSizeOfSmallestHullEdge CreateTriangulationSearch CreateVisitedTriangles Total\n");
         fileCreate.close();
     }
 
@@ -28,13 +29,13 @@ namespace rts
         const auto t_get_subdivided_world_bound_edges = std::chrono::high_resolution_clock::now();
 
         nav_mesh.allPoints.clear();
-        nav_mesh.obstacleWalkablityIndices.clear();
+        nav_mesh.obstacleWalkabilityIndices.clear();
         nav_mesh.isObstacleCornerIntersectingWithWorldBounds.clear();
         int world_bound_corners_count = world_bound_corners.size();
         for (int i = 0; i < world_bound_corners_count; i++)
         {
             nav_mesh.allPoints.push_back(world_bound_corners[i]);
-            nav_mesh.obstacleWalkablityIndices.push_back(-1);
+            nav_mesh.obstacleWalkabilityIndices.push_back(-1);
             nav_mesh.isObstacleCornerIntersectingWithWorldBounds.push_back(false);
         }
         const auto t_points_clear = std::chrono::high_resolution_clock::now();
@@ -46,7 +47,7 @@ namespace rts
                 obstacles,
                 constraint_edges,
                 nav_mesh.allPoints,
-                nav_mesh.obstacleWalkablityIndices,
+                nav_mesh.obstacleWalkabilityIndices,
                 nav_mesh.obstacleIntersections,
                 nav_mesh.isObstacleCornerIntersectingWithWorldBounds);
         }
@@ -61,7 +62,7 @@ namespace rts
 
         if (run_edges_constrained_test)
         {
-            ConstrainautorTests::edges_constrained_test("edges_constrained_test", nav_mesh.delaunator, constraint_edges);
+            failed_edges_constrained_tests_count += ConstrainautorTests::edges_constrained_test("edges_constrained_test", nav_mesh.delaunator, constraint_edges);
         }
 
         nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
@@ -79,7 +80,7 @@ namespace rts
         const auto t_find_walkable_triangles = std::chrono::high_resolution_clock::now();
         nav_mesh.ResolveObstacleHullEdges(obstacles);
         const auto t_resolve_obstacle_hull_edges = std::chrono::high_resolution_clock::now();
-        nav_mesh.CalulateHullEdgeTriangulationEdgeToObstacleIndices();
+        nav_mesh.CalculateHullEdgeTriangulationEdgeToObstacleIndices();
         const auto t_calculate_hull_edge_indices = std::chrono::high_resolution_clock::now();
         nav_mesh.CalculateSizeOfSmallestHullEdge();
         const auto t_calculate_smallest_hull_edge = std::chrono::high_resolution_clock::now();
@@ -100,7 +101,7 @@ namespace rts
         const double dt_FindWalkableEdges = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_calculate_edges_around_points_map).count();
         const double dt_FindWalkableTriangles = std::chrono::duration<double, std::milli>(t_find_walkable_triangles - t_find_walkable_edges).count();
         const double dt_ResolveObstacleHullEdges = std::chrono::duration<double, std::milli>(t_resolve_obstacle_hull_edges - t_find_walkable_triangles).count();
-        const double dt_CalulateHullEdgeTriangulationEdgeToObstacleIndices = std::chrono::duration<double, std::milli>(t_calculate_hull_edge_indices - t_resolve_obstacle_hull_edges).count();
+        const double dt_CalculateHullEdgeTriangulationEdgeToObstacleIndices = std::chrono::duration<double, std::milli>(t_calculate_hull_edge_indices - t_resolve_obstacle_hull_edges).count();
         const double dt_CalculateSizeOfSmallestHullEdge = std::chrono::duration<double, std::milli>(t_calculate_smallest_hull_edge - t_calculate_hull_edge_indices).count();
         const double dt_CreateTriangulationSearch = std::chrono::duration<double, std::milli>(t_create_triangulation_search - t_calculate_smallest_hull_edge).count();
         const double dt_CreateVisitedTriangles = std::chrono::duration<double, std::milli>(t_create_visited_triangles - t_create_triangulation_search).count();
@@ -121,7 +122,7 @@ namespace rts
             to_string(dt_FindWalkableEdges) + " " +
             to_string(dt_FindWalkableTriangles) + " " +
             to_string(dt_ResolveObstacleHullEdges) + " " +
-            to_string(dt_CalulateHullEdgeTriangulationEdgeToObstacleIndices) + " " +
+            to_string(dt_CalculateHullEdgeTriangulationEdgeToObstacleIndices) + " " +
             to_string(dt_CalculateSizeOfSmallestHullEdge) + " " +
             to_string(dt_CreateTriangulationSearch) + " " +
             to_string(dt_CreateVisitedTriangles) + " " +

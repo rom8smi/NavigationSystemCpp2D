@@ -12,7 +12,6 @@ namespace rts
         velocitySmoothingMin = 0.8f;
         velocitySmoothingMax = 0.97f;
         localAvoidancePowerFactor = 5;
-        maxLocalAvoidanceNeighbours = 10;
         grid_cell_size = 1.0f;
         grid_inverse_cell_size = 1.0f;
         grid_bucket_mask = 0;

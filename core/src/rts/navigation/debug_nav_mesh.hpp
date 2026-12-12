@@ -9,6 +9,7 @@ namespace rts
     struct DebugNavMesh
     {
         bool run_edges_constrained_test;
+        int failed_edges_constrained_tests_count;
 
         void ready(bool p_run_tests);
         void Create(

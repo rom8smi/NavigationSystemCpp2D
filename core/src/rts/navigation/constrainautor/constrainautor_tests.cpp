@@ -3,7 +3,7 @@
 
 namespace rts
 {
-    void ConstrainautorTests::edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges)
+    int ConstrainautorTests::edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges)
     {
         int points_count = delaunator.coords.size() / 2;
         vector<vector<int>> points_connections_map;
@@ -48,5 +48,7 @@ namespace rts
         {
             Debug::log(key + " " + to_string(count1));
         }
+
+        return count1;
     }
 }

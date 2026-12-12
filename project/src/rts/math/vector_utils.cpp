@@ -124,7 +124,7 @@ namespace rts
     }
 
     // Based on https://stackoverflow.com/questions/51905268/how-to-find-closest-point-on-line
-    Float2 VectorUtils::find_nearest_point_on_line(Float2 &origin, Float2 &direction, Float2 &point)
+    Float2 VectorUtils::find_nearest_point_on_line(Float2 origin, Float2 direction, Float2 point)
     {
         direction.normalize();
         Float2 lhs = point - origin;
@@ -134,7 +134,7 @@ namespace rts
     }
 
     // Based on https://gamedev.stackexchange.com/questions/172001/shortest-distance-to-chain-of-line-segments
-    Float2 VectorUtils::FindNearestPointOnLineSegment(Float2 &start, Float2 &end, Float2 &point)
+    Float2 VectorUtils::FindNearestPointOnLineSegment(Float2 start, Float2 end, Float2 point)
     {
         // Shift the problem to the origin to simplify the math.
         Float2 startToPoint = point - start;

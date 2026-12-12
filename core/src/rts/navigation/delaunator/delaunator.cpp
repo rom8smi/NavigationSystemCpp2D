@@ -1,5 +1,4 @@
 #include "delaunator.hpp"
-#include <cmath>
 #include "rts/debug/debug.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/heap_sort.hpp"
@@ -10,7 +9,7 @@ namespace rts
 {
     Delaunator::Delaunator()
     {
-        EPSILON = pow(2.0f, -52.0f);
+        EPSILON = MathUtils::pow(2.0f, -52.0f);
         EDGE_STACK.resize(512);
 
         for (int i = 0; i < EDGE_STACK.size(); i++)

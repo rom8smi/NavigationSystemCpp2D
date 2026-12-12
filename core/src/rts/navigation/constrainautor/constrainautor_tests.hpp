@@ -11,7 +11,7 @@ namespace rts
 {
     struct ConstrainautorTests
     {
-        static void edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges);;
+        static int edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges);
     };
 }
 

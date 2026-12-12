@@ -26,6 +26,8 @@ namespace rts
         config.cpu_budget = 1.0f;
         config.max_wall_seconds = 0.0f;
         config.verbose_godot_prints = false;
+        config.fail_on_constrained_edge_errors = false;
+        config.parity_summary_path = "";
         return config;
     }
 
@@ -45,19 +47,19 @@ namespace rts
         return true;
     }
 
-    bool HeadlessSimulationConfig::try_parse_unsigned_long(const string &text, unsigned long &out_value)
+    bool HeadlessSimulationConfig::try_parse_unsigned_long(const string &text, uint64_t &out_value)
     {
         if (text.size() == 0)
         {
             return false;
         }
         char *end_pointer = nullptr;
-        unsigned long parsed = strtoul(text.c_str(), &end_pointer, 10);
+        unsigned long long parsed = strtoull(text.c_str(), &end_pointer, 10);
         if (end_pointer == nullptr || *end_pointer != '\0')
         {
             return false;
         }
-        out_value = parsed;
+        out_value = static_cast<uint64_t>(parsed);
         return true;
     }
 
@@ -129,7 +131,7 @@ namespace rts
         }
         if (document.try_get_int(root, "seed", integer_value))
         {
-            config.seed = static_cast<unsigned long>(integer_value);
+            config.seed = static_cast<uint64_t>(integer_value);
         }
         if (document.try_get_bool(root, "export_debug_agents_mover", boolean_value))
         {
@@ -158,6 +160,14 @@ namespace rts
         if (document.try_get_bool(root, "verbose_godot_prints", boolean_value))
         {
             config.verbose_godot_prints = boolean_value;
+        }
+        if (document.try_get_bool(root, "fail_on_constrained_edge_errors", boolean_value))
+        {
+            config.fail_on_constrained_edge_errors = boolean_value;
+        }
+        if (document.try_get_string(root, "parity_summary_path", string_value))
+        {
+            config.parity_summary_path = string_value;
         }
 
         config.config_file_path = file_path;
@@ -366,6 +376,20 @@ namespace rts
             {
                 config.verbose_godot_prints = true;
             }
+            else if (argument == "--fail-on-constrained-edge-errors")
+            {
+                config.fail_on_constrained_edge_errors = true;
+            }
+            else if (argument == "--parity-summary")
+            {
+                if (index + 1 >= argc)
+                {
+                    out_error = "Missing value for --parity-summary";
+                    return false;
+                }
+                index++;
+                config.parity_summary_path = argv[index];
+            }
             else
             {
                 out_error = "Unknown argument: " + argument;
@@ -424,6 +448,8 @@ namespace rts
         printf("  --cpu-budget <0.05..1.0>          Duty cycle cap to keep machine responsive (default: 1.0)\n");
         printf("  --max-wall-seconds <seconds>      Safety wall-clock limit (0 = unlimited)\n");
         printf("  --verbose-godot-prints            Print GodotUtils::print messages to stdout\n");
+        printf("  --fail-on-constrained-edge-errors Exit non-zero when constrained-edge errors occur\n");
+        printf("  --parity-summary <path>           Write JSON parity metrics per scene\n");
         printf("  --help, -h                        Show this help\n");
         fflush(stdout);
     }

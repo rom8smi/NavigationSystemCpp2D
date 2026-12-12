@@ -60,7 +60,7 @@ resolve_config_path() {
 
 requires_value_option() {
     case "$1" in
-        --config|--output-dir|--scene|--steps|--sim-seconds|--delta|--seed|--debug-agents-mover-interval|--report-interval|--cpu-budget|--max-wall-seconds)
+        --config|--output-dir|--scene|--steps|--sim-seconds|--delta|--seed|--debug-agents-mover-interval|--report-interval|--cpu-budget|--max-wall-seconds|--parity-summary)
             return 0
             ;;
         *)
@@ -92,7 +92,7 @@ while [ "$index" -lt "$count" ]; do
                 exit 1
             fi
             CONFIG_SPECIFIED="$arg"
-        elif [ "$opt" = "--output-dir" ]; then
+        elif [ "$opt" = "--output-dir" ] || [ "$opt" = "--parity-summary" ]; then
             resolved_path="$(to_abs_from_caller_cwd "$arg")"
             set -- "$@" "$opt" "$resolved_path"
         else

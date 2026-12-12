@@ -31,8 +31,21 @@ namespace rts
         }
     }
 
+    void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason)
+    {
+        float halfWorldSize = 0.5f * worldSize;
+        worldBounds = Aabb{
+            .minX = -halfWorldSize,
+            .maxX = halfWorldSize,
+            .minY = -halfWorldSize,
+            .maxY = halfWorldSize};
+        paddedWorldBounds = worldBounds;
+        create_nav_mesh(p_obstacles, paddedWorldBounds, p_reason);
+    }
+
     void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason)
     {
+        paddedWorldBounds = p_bounds;
         if (use_debug_nav_mesh)
         {
             debug_nav_mesh.Create(navMesh, p_obstacles, p_bounds, p_reason);
@@ -145,6 +158,10 @@ namespace rts
             agents[agentIndex].currentWaypointIndex = 0;
             agents[agentIndex].followingPath = true;
             agents[agentIndex].searchPathLater = false;
+        }
+        else
+        {
+            agents[agentIndex].searchPathLater = true;
         }
 
         agents[agentIndex].pathMovementFailuresCount = 0;

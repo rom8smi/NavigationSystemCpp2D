@@ -2,7 +2,6 @@
 #define RTS_AGENTS_MOVER_HPP
 
 #include "rts/math/float2.hpp"
-#include "rts/navigation/delaunator/delaunator.hpp"
 #include <vector>
 #include "agent.hpp"
 #include "agent_type.hpp"
@@ -21,8 +20,6 @@ namespace rts
         float velocitySmoothingMin;
         float velocitySmoothingMax;
         int localAvoidancePowerFactor;
-        int maxLocalAvoidanceNeighbours;
-        Delaunator triangulation;
 
         float grid_cell_size;
         float grid_inverse_cell_size;

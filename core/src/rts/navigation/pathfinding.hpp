@@ -38,15 +38,16 @@ namespace rts
         float costIncrement;
         bool triangleEdgesMode;
 
+        Pathfinding();
         void CreateNodes(NavMesh &navMesh);
         void CreateNodesCorners(NavMesh &navMesh);
         void CreateNodesEdges(NavMesh &navMesh);
         void AddEdgeNodeNeighbour(int node_a, int node_b);
-        Path FindPath(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
-        Path FindPathWithOrWithoutIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
-        Path FindPathWithIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
-        Path FindPathWithoutIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
-        Path FindPathToExactTarget(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh);
+        Path FindPath(Float2 startPos, Float2 targetPos, NavMesh &navMesh);
+        Path FindPathWithOrWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh);
+        Path FindPathWithIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh);
+        Path FindPathWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh);
+        Path FindPathToExactTarget(Float2 startPos, Float2 targetPos, NavMesh &navMesh);
         void ClearPathSearch();
         void ClearAdditionalCosts();
         void RetracePath(

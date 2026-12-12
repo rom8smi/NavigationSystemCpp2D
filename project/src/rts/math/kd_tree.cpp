@@ -598,11 +598,30 @@ namespace rts
 
     void KdTree::find_nearests_ball_sort(const vector<float> &query_coordinates, float radius, vector<int> &neighbours) const
     {
+        int start_count = neighbours.size();
         vector<float> squared_distances;
         find_nearests_ball_inner(query_coordinates, radius, true, neighbours, squared_distances);
-        if (neighbours.size() > 1)
+        int added_count = static_cast<int>(neighbours.size()) - start_count;
+        if (added_count > 1)
         {
-            HeapSort::Sort(neighbours, squared_distances);
+            if (start_count == 0)
+            {
+                HeapSort::Sort(neighbours, squared_distances);
+            }
+            else
+            {
+                vector<int> added_neighbours;
+                added_neighbours.resize(added_count);
+                for (int i = 0; i < added_count; i++)
+                {
+                    added_neighbours[i] = neighbours[start_count + i];
+                }
+                HeapSort::Sort(added_neighbours, squared_distances);
+                for (int i = 0; i < added_count; i++)
+                {
+                    neighbours[start_count + i] = added_neighbours[i];
+                }
+            }
         }
     }
 

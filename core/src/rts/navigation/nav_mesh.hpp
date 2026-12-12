@@ -96,7 +96,7 @@ namespace rts
         vector<int> trianglesWalkability;
         vector<int> allToUnwalkableTriangleIndices;
         vector<vector<int>> obstacleIntersections;
-        vector<int> obstacleWalkablityIndices;
+        vector<int> obstacleWalkabilityIndices;
         vector<bool> isObstacleCornerIntersectingWithWorldBounds;
         vector<int> obstacleHullEdges;
         vector<vector<int>> obstacleHullEdgesByObstacles;
@@ -113,6 +113,7 @@ namespace rts
         vector<bool> visitedTriangles;
 
         NavMesh();
+        void Create(vector<Obstacle> &obstacles, float worldSize, const string &reason);
         void Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason);
         vector<Float2> GetSubdividedWorldBoundEdges(vector<Obstacle> &obstacles);
         void SubdivideAndBuildConstrainedTriangulation(vector<Obstacle> &obstacles, const string &reason);
@@ -127,7 +128,7 @@ namespace rts
         void CalculateTriangleCentroids();
         void CreateTriangulationSearch();
         void CalculateEdgesAroundPointsMap();
-        void CalulateHullEdgeTriangulationEdgeToObstacleIndices();
+        void CalculateHullEdgeTriangulationEdgeToObstacleIndices();
         void CreateVisitedTriangles();
         vector<Float2> GetDefaultWorldBounds();
         void AddObstacles(vector<Obstacle> &obstacles);

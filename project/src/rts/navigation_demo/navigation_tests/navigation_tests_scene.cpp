@@ -83,7 +83,7 @@ namespace rts
                 .size = Float2(40.0f, 40.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -93,7 +93,7 @@ namespace rts
                 .size = Float2(20.0f, 40.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
     }
 
@@ -118,7 +118,7 @@ namespace rts
                 .size = Float2(40.0f, 40.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -128,7 +128,7 @@ namespace rts
                 .size = Float2(20.0f, 40.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
     }
 
@@ -141,7 +141,7 @@ namespace rts
                 .radius = 40.0f,
                 .number_to_spawn = 400,
                 .set_destination_opposite_in_circle = true,
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_circular_spawners.push_back(
@@ -151,7 +151,7 @@ namespace rts
                 .radius = 40.0f,
                 .number_to_spawn = 400,
                 .set_destination_opposite_in_circle = true,
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 1});
     }
 
@@ -224,7 +224,7 @@ namespace rts
                 .size = Float2(10.0f, 10.0f),
                 .number_to_spawn = 100,
                 .destination = Float2(-42.0f, 42.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -234,7 +234,7 @@ namespace rts
                 .size = Float2(10.0f, 10.0f),
                 .number_to_spawn = 100,
                 .destination = Float2(40.0f, -40.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 1});
 
         manual_agent_rectangular_spawners.push_back(
@@ -244,7 +244,7 @@ namespace rts
                 .size = Float2(10.0f, 10.0f),
                 .number_to_spawn = 100,
                 .destination = Float2(-40.0f, 40.0f),
-                .agent_type = 7,
+                .agent_type = 2,
                 .seed = 1});
     }
 
@@ -257,7 +257,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -267,7 +267,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
     }
 
@@ -280,7 +280,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -290,7 +290,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
 
         for (int i = 0; i < 7; i++)
@@ -301,7 +301,7 @@ namespace rts
                     .color = Rgba(0.53f, 0.42f, 0.235f, 1.0f),
                     .position = position,
                     .destination = position,
-                    .agent_type = 8});
+                    .agent_type = 3});
         }
     }
 
@@ -326,7 +326,7 @@ namespace rts
                 .size = Float2(15.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -336,7 +336,7 @@ namespace rts
                 .size = Float2(15.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
     }
 
@@ -365,7 +365,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         inner_spawners.push_back(
@@ -375,7 +375,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
 
         random_dynamic_agent_spawners.push_back(RandomDynamicAgentsSpawner{
@@ -403,7 +403,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -413,7 +413,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
     }
 
@@ -438,7 +438,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(35.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -448,7 +448,7 @@ namespace rts
                 .size = Float2(30.0f, 30.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
     }
 
@@ -504,7 +504,7 @@ namespace rts
                 .size = Float2(10.0f, 10.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(0.0f, 0.0f),
-                .agent_type = 5,
+                .agent_type = 0,
                 .seed = 0});
 
         manual_agent_rectangular_spawners.push_back(
@@ -514,7 +514,7 @@ namespace rts
                 .size = Float2(10.0f, 10.0f),
                 .number_to_spawn = 400,
                 .destination = Float2(-42.0f, 42.0f),
-                .agent_type = 6,
+                .agent_type = 1,
                 .seed = 1});
     }
 

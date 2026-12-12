@@ -11,17 +11,7 @@ namespace rts
         scene.camera_size = 100.0f;
         scene.camera_fov = 60.0f;
 
-        scene.debug_launch_menu_visible = false;
-        scene.exit_to_launch_menu_visible = false;
-        scene.top_bar_resources_visible = false;
-        scene.lock_camera_motion = true;
-        scene.lock_units_selection = true;
-        scene.max_search_distance = 70.0f;
-        scene.run_continuous_spawn = false;
-        scene.run_continuous_spawn_for_player_nation = false;
-
         scene.show_terrain = false;
-        scene.show_trees = false;
 
         scene.run_navigation_tests = true;
     }

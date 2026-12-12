@@ -21,6 +21,17 @@ namespace rts
         centroid_grid_inverse_cell_y = 1.0f;
     }
 
+    void NavMesh::Create(vector<Obstacle> &obstacles, float worldSize, const string &reason)
+    {
+        float halfWorldSize = 0.5f * worldSize;
+        Aabb bounds{
+            .minX = -halfWorldSize,
+            .maxX = halfWorldSize,
+            .minY = -halfWorldSize,
+            .maxY = halfWorldSize};
+        Create(obstacles, bounds, reason);
+    }
+
     void NavMesh::Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason)
     {
         worldBounds = bounds;
@@ -38,7 +49,7 @@ namespace rts
 
         ResolveObstacleHullEdges(obstacles);
 
-        CalulateHullEdgeTriangulationEdgeToObstacleIndices();
+        CalculateHullEdgeTriangulationEdgeToObstacleIndices();
         CalculateSizeOfSmallestHullEdge();
         CreateTriangulationSearch();
         CreateVisitedTriangles();
@@ -187,13 +198,13 @@ namespace rts
         totalNumberOfWorldBoundCorners = worldBoundCorners.size();
 
         allPoints.clear();
-        obstacleWalkablityIndices.clear();
+        obstacleWalkabilityIndices.clear();
         isObstacleCornerIntersectingWithWorldBounds.clear();
 
         for (int i = 0; i < totalNumberOfWorldBoundCorners; i++)
         {
             allPoints.push_back(worldBoundCorners[i]);
-            obstacleWalkablityIndices.push_back(-1);
+            obstacleWalkabilityIndices.push_back(-1);
             isObstacleCornerIntersectingWithWorldBounds.push_back(false);
         }
 
@@ -204,7 +215,7 @@ namespace rts
                 obstacles,
                 constraintEdges,
                 allPoints,
-                obstacleWalkablityIndices,
+                obstacleWalkabilityIndices,
                 obstacleIntersections,
                 isObstacleCornerIntersectingWithWorldBounds);
         }
@@ -804,7 +815,7 @@ namespace rts
         }
     }
 
-    void NavMesh::CalulateHullEdgeTriangulationEdgeToObstacleIndices()
+    void NavMesh::CalculateHullEdgeTriangulationEdgeToObstacleIndices()
     {
         hullEdgeTriangulationEdgeToObstacleIndices.clear();
         for (int i = 0; i < delaunator.trianglesLen; i++)
@@ -1478,7 +1489,7 @@ namespace rts
         for (int i = 0; i < obstacle_corners_count; i++)
         {
             allPoints.push_back(obstacleCorners[i]);
-            obstacleWalkablityIndices.push_back(obstacleIndex);
+            obstacleWalkabilityIndices.push_back(obstacleIndex);
             isObstacleCornerIntersectingWithWorldBounds.push_back(obstacle.isCornerIntersectingWithWorldBounds[i]);
             obstacle.pointsCount++;
 
@@ -1496,7 +1507,7 @@ namespace rts
                 float p2 = 1.0f - p1;
 
                 allPoints.push_back(obstacleCorners[i] * p2 + obstacleCorners[nextCornerIndex] * p1);
-                obstacleWalkablityIndices.push_back(obstacleIndex);
+                obstacleWalkabilityIndices.push_back(obstacleIndex);
                 isObstacleCornerIntersectingWithWorldBounds.push_back(
                     obstacle.isCornerIntersectingWithWorldBounds[i] &&
                     obstacle.isCornerIntersectingWithWorldBounds[nextCornerIndex]);

@@ -6,10 +6,18 @@
 
 namespace rts
 {
+    Pathfinding::Pathfinding()
+    {
+        edge_node_neighbour_stride = 6;
+        nodesCount = 0;
+        useIterations = true;
+        costIncrement = 1.0f;
+        triangleEdgesMode = true;
+    }
+
     void Pathfinding::CreateNodes(NavMesh &navMesh)
     {
         useIterations = true;
-        triangleEdgesMode = true;
 
         if (triangleEdgesMode)
         {
@@ -23,11 +31,13 @@ namespace rts
 
     void Pathfinding::CreateNodesCorners(NavMesh &navMesh)
     {
-        costIncrement = 20.0f;
+        costIncrement = 1.0f;
         openSet.Clear(nodes);
         nodes.clear();
         nodePositions.clear();
         nodeNeighbours.clear();
+        edge_node_neighbours.clear();
+        edge_node_neighbour_counts.clear();
         additionalCosts.clear();
         additionalCostsModified.clear();
         nodeEdgeRefsInverted.clear();
@@ -212,7 +222,7 @@ namespace rts
         }
     }
 
-    Path Pathfinding::FindPath(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh)
+    Path Pathfinding::FindPath(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
         Path path = FindPathWithOrWithoutIterations(startPos, targetPos, navMesh);
 
@@ -255,7 +265,7 @@ namespace rts
         return path;
     }
 
-    Path Pathfinding::FindPathWithOrWithoutIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh)
+    Path Pathfinding::FindPathWithOrWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
         if (useIterations)
         {
@@ -264,7 +274,7 @@ namespace rts
         return FindPathWithoutIterations(startPos, targetPos, navMesh);
     }
 
-    Path Pathfinding::FindPathWithIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh)
+    Path Pathfinding::FindPathWithIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
         for (int i = 0; i < 2; i++)
         {
@@ -273,7 +283,7 @@ namespace rts
 
         if (!triangleEdgesMode && nodesCount != navMesh.allPoints.size())
         {
-            Debug::log("Pathfinding nodes and triangulation points count does not match: " + to_string(nodes.size()) + " " + to_string(navMesh.allPoints.size()));
+            Debug::log("Pathfinding nodes and triangulation points count does not match: " + to_string(nodesCount) + " " + to_string(navMesh.allPoints.size()));
         }
 
         vector<Path> paths;
@@ -313,10 +323,10 @@ namespace rts
         int paths_count = paths.size();
         for (int i = 0; i < paths_count; i++)
         {
-            float currentLenth = PathUtils::CalculateTotalPathLength(paths[i].waypoints);
-            if (currentLenth < largestLength)
+            float currentLength = PathUtils::CalculateTotalPathLength(paths[i].waypoints);
+            if (currentLength < largestLength)
             {
-                largestLength = currentLenth;
+                largestLength = currentLength;
                 shortestPath = paths[i];
             }
         }
@@ -324,7 +334,7 @@ namespace rts
         return shortestPath;
     }
 
-    Path Pathfinding::FindPathWithoutIterations(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh)
+    Path Pathfinding::FindPathWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
         for (int i = 0; i < 2; i++)
         {
@@ -333,14 +343,14 @@ namespace rts
 
         if (!triangleEdgesMode && nodesCount != navMesh.allPoints.size())
         {
-            Debug::log("Pathfinding nodes and triangulation points count does not match: " + to_string(nodes.size()) + " " + to_string(navMesh.allPoints.size()));
+            Debug::log("Pathfinding nodes and triangulation points count does not match: " + to_string(nodesCount) + " " + to_string(navMesh.allPoints.size()));
         }
         Path path = FindPathToExactTarget(startPos, targetPos, navMesh);
         ClearPathSearch();
         return path;
     }
 
-    Path Pathfinding::FindPathToExactTarget(Float2 &startPos, Float2 &targetPos, NavMesh &navMesh)
+    Path Pathfinding::FindPathToExactTarget(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
         int startNode = nodesCount;
         int targetNode = nodesCount + 1;

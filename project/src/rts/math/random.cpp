@@ -7,7 +7,7 @@
 namespace rts
 {
 	bool Random::use_fixed_time_seed = false;
-	unsigned long Random::fixed_time_seed_value = 0;
+	uint64_t Random::fixed_time_seed_value = 0;
 
 	Random::Random()
 	{
@@ -15,7 +15,7 @@ namespace rts
 		random_max = 32767.0f;
 	}
 
-	Random::Random(unsigned long p_seed)
+	Random::Random(uint64_t p_seed)
 	{
 		seed = p_seed;
 		random_max = 32767.0f;
@@ -51,17 +51,17 @@ namespace rts
 		return (max - min) * next_float() + min;
 	}
 
-	unsigned long Random::get_seed()
+	uint64_t Random::get_seed()
 	{
 		return seed;
 	}
 
-	void Random::set_seed(unsigned long p_seed)
+	void Random::set_seed(uint64_t p_seed)
 	{
 		seed = p_seed;
 	}
 
-	void Random::set_seed_to_current_time(unsigned long p_seed_offset)
+	void Random::set_seed_to_current_time(uint64_t p_seed_offset)
 	{
 		if (use_fixed_time_seed)
 		{
@@ -69,12 +69,12 @@ namespace rts
 			return;
 		}
 
-		seed = static_cast<unsigned long>(
+		seed = static_cast<uint64_t>(
 			std::chrono::system_clock::now().time_since_epoch().count()) +
 			p_seed_offset;
 	}
 
-	void Random::set_fixed_time_seed(bool enabled, unsigned long seed_value)
+	void Random::set_fixed_time_seed(bool enabled, uint64_t seed_value)
 	{
 		use_fixed_time_seed = enabled;
 		fixed_time_seed_value = seed_value;

@@ -39,6 +39,7 @@ namespace rts
         float largestAgentRadius;
 
         void ready(const vector<AgentType> &p_agent_types, bool p_run_tests);
+        void create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason);
         void request_nav_mesh_rebuild(const string &p_reason);
         void rebuild_nav_mesh_if_needed();

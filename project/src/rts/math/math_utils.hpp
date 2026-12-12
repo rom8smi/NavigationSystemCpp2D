@@ -9,6 +9,7 @@ namespace rts
 	{
 		static constexpr const float PI = 3.14159265f;
 		static constexpr const float TAU = 6.28318531f;
+		static constexpr const int INT_MIN_VALUE = (std::numeric_limits<int>::min)();
 		static constexpr const int INT_MAX_VALUE = (std::numeric_limits<int>::max)();
 		static constexpr const float FLOAT_MIN_VALUE = std::numeric_limits<float>::lowest();
 		static constexpr const float FLOAT_MAX_VALUE = (std::numeric_limits<float>::max)();
@@ -39,7 +40,7 @@ namespace rts
 		static float sin(float f);
 		static float cos(float f);
 		static float atan2(float y, float x);
-		static float fmod(float y, float x);
+		static float fmod(float x, float y);
 		static bool filter_condition(bool fail_condition, bool filter);
 	};
 }
