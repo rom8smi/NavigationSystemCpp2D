@@ -32,8 +32,6 @@ namespace rts
         vector<int> grid_agent_next;
         vector<int> grid_agent_cell_x;
         vector<int> grid_agent_cell_y;
-        vector<Float2> soft_avoidance_velocities;
-        vector<bool> has_soft_avoidance;
         bool force_walkable_check_next_step;
 
         AgentsMover();
@@ -53,19 +51,17 @@ namespace rts
         void BuildSpatialGrid(
             vector<Float2> &agentPositions,
             float largestAgentRadius);
-        void AccumulateAvoidancePair(
-            int first_agent_index,
-            int second_agent_index,
+        void AccumulateNeighbourAvoidance(
+            int neighbour_index,
+            Float2 &agent_position,
+            float radius,
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
-            vector<AgentType> &agentTypes);
-        void ScanForwardCellForAvoidance(
-            int first_agent_index,
-            int target_cell_x,
-            int target_cell_y,
-            vector<Agent> &agents,
-            vector<Float2> &agentPositions,
-            vector<AgentType> &agentTypes);
+            vector<AgentType> &agentTypes,
+            Float2 &avoidance_velocity,
+            Float2 &soft_avoidance_velocity,
+            bool &has_soft_avoidance,
+            float &power_factor_sum);
         void CalculateVelocitiesDirect(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
@@ -73,12 +69,6 @@ namespace rts
             NavMesh &navMesh,
             float deltaTime);
         void CalculateVelocitiesWithSpatialGrid(
-            vector<Agent> &agents,
-            vector<Float2> &agentPositions,
-            vector<AgentType> &agentTypes,
-            NavMesh &navMesh,
-            float deltaTime);
-        void FinalizeAgentVelocities(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
             vector<AgentType> &agentTypes,
