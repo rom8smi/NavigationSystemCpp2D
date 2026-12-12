@@ -75,3 +75,7 @@ There are various example scenes set in the project to cover different kind of s
     <img src="gifs/RandomRotatedObstacles.gif" alt="RandomRotatedObstacles" width="100%">
   </p>
 </details>
+
+## AI Assistance
+
+Portions of this repository (such as refactorings, performance optimizations, tests, and tooling) are developed with AI assistance. All contributions are reviewed and tested by the maintainer and remain licensed under the project's [MIT License](LICENSE).

@@ -1,9 +1,75 @@
-This file will highlight what is being used from 3rd parties as well as links to relevant projects:
+This file highlights third-party software and references used or adapted in this project:
 
-1. KDTree class (http://forum.unity3d.com/threads/29923-Point-nearest-neighbour-search-class) is derived, adapted and used for fast searches of nearest neighbours.
+1. **Delaunator Sharp** (MIT License, https://github.com/nol1fe/delaunator-sharp) was used as a base to derive and adapt the Delaunay triangulation code in this project. In the C++ version this included optimizations, such as removing LINQ and refactoring the code so it would be compatible and easy to derive further for C++ implementation where needed.
 
-2. Delaunator Sharp library (MIT License, https://github.com/nol1fe/delaunator-sharp) was used as a base to derive and adapt delaunator triangulation code in this project. In the C# version this included optimizations, such as removing LINQ and refactoring the code so it would be compatible and easy to derive further for C++ implementation where needed.
+```text
+MIT License
 
-3. Constrainautor was derived from javascript version of Constrainautor library (ISC License, https://github.com/kninnug/Constrainautor?tab=ISC-1-ov-file) and adapted to the project in order to constrain triangulation for navigation mesh obstacles.
+Copyright (c) 2019 Patryk Grech
 
-4. Some methods in math folder were adapted from StackOverflow questions. There are URL links above each of these methods which were used from StackOverflow questions.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+2. **Constrainautor** (ISC License, https://github.com/kninnug/Constrainautor) was derived from the JavaScript Constrainautor library and adapted to the project in order to constrain triangulation for navigation mesh obstacles.
+
+```text
+ISC License
+
+Copyright 2020, Marco Gunnink
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+3. **godot-cpp** (MIT License, https://github.com/godotengine/godot-cpp) is included as a git submodule in `godot-cpp/` to provide Godot GDExtension C++ bindings.
+
+```text
+MIT License
+
+Copyright (c) 2017-present Godot Engine contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+4. Some methods in the math folder were adapted from StackOverflow questions. There are URL links above each of these methods pointing to the relevant StackOverflow questions.
