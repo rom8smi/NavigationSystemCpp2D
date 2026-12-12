@@ -184,12 +184,18 @@ namespace rts
     // Based on https://stackoverflow.com/questions/217578/how-can-i-determine-whether-a-2d-point-is-within-a-polygon
     bool VectorUtils::IsPointInPolygon(Float2 &p, vector<Float2> &polygon)
     {
+        int polygon_size = polygon.size();
+        if (polygon_size == 0)
+        {
+            return false;
+        }
+
         float minX = polygon[0].x;
         float maxX = polygon[0].x;
         float minY = polygon[0].y;
         float maxY = polygon[0].y;
 
-        for (int i = 1; i < polygon.size(); i++)
+        for (int i = 1; i < polygon_size; i++)
         {
             Float2 q = polygon[i];
             minX = MathUtils::min(q.x, minX);
@@ -198,20 +204,39 @@ namespace rts
             maxY = MathUtils::max(q.y, maxY);
         }
 
-        if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY)
+        return IsPointInPolygonWithAabb(p, polygon, minX, maxX, minY, maxY);
+    }
+
+    bool VectorUtils::IsPointInPolygonWithAabb(Float2 &p, vector<Float2> &polygon, float min_x, float max_x, float min_y, float max_y)
+    {
+        int polygon_size = polygon.size();
+        if (polygon_size == 0)
+        {
+            return false;
+        }
+
+        float px = p.x;
+        float py = p.y;
+
+        if (px < min_x || px > max_x || py < min_y || py > max_y)
         {
             return false;
         }
 
         // https://wrf.ecse.rpi.edu/Research/Short_Notes/pnpoly.html
         bool inside = false;
-        for (int i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++)
+        int j = polygon_size - 1;
+        for (int i = 0; i < polygon_size; i++)
         {
-            if ((polygon[i].y > p.y) != (polygon[j].y > p.y) &&
-                p.x < (polygon[j].x - polygon[i].x) * (p.y - polygon[i].y) / (polygon[j].y - polygon[i].y) + polygon[i].x)
+            float iy = polygon[i].y;
+            float jy = polygon[j].y;
+
+            if ((iy > py) != (jy > py) &&
+                px < (polygon[j].x - polygon[i].x) * (py - iy) / (jy - iy) + polygon[i].x)
             {
                 inside = !inside;
             }
+            j = i;
         }
 
         return inside;

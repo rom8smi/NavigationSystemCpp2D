@@ -1,16 +1,20 @@
 #ifndef NAVIGATION_SYSTEM_GODOT_UI_RENDERER_HPP
 #define NAVIGATION_SYSTEM_GODOT_UI_RENDERER_HPP
 
+#ifndef RTS_HEADLESS
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/font.hpp>
 #include <godot_cpp/classes/text_paragraph.hpp>
 #include <godot_cpp/variant/rid.hpp>
+#endif
 #include <vector>
 #include <string>
 #include "rts/math/float2.hpp"
 #include "rts/math/rgba.hpp"
 
+#ifndef RTS_HEADLESS
 using namespace godot;
+#endif
 using namespace std;
 
 namespace rts
@@ -24,12 +28,21 @@ namespace rts
         static const int ALIGN_TOP = 0;
         static const int ALIGN_VERTICAL_CENTER = 1;
 
+#ifndef RTS_HEADLESS
         RID canvas;
         int next_draw_index;
         vector<RID> canvas_items;
         vector<Ref<TextParagraph>> text_paragraphs;
 
         void create(Node *p_main_component);
+#else
+        int next_draw_index;
+        int next_canvas_item_index;
+        int next_text_paragraph_index;
+
+        GodotUIRenderer();
+        void create(void *p_main_component);
+#endif
         int create_canvas_item();
         void set_canvas_item_visible(int canvas_item_index, bool visible);
         void clear_canvas_item(int canvas_item_index);
@@ -53,7 +66,9 @@ namespace rts
             int horizontal_alignment,
             int vertical_alignment);
 
+#ifndef RTS_HEADLESS
         static HorizontalAlignment to_godot_horizontal_alignment(int alignment);
+#endif
     };
 }
 

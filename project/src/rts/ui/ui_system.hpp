@@ -1,12 +1,9 @@
 #ifndef UI_SYSTEM_HPP
 #define UI_SYSTEM_HPP
 
-#include <godot_cpp/classes/node.hpp>
 #include "rts/godot_wrapper/godot_ui_renderer.hpp"
 #include "fps_counter_ui_system.hpp"
 #include "navigation_tests_ui_system.hpp"
-
-using namespace godot;
 
 namespace rts
 {

@@ -1,10 +1,14 @@
 #include "random.hpp"
 #include "rts/debug/debug.hpp"
+#include <chrono>
 
 // Linear congruential generator based on https://stackoverflow.com/questions/10198758/how-to-get-current-seed-from-c-rand
 
 namespace rts
 {
+	bool Random::use_fixed_time_seed = false;
+	unsigned long Random::fixed_time_seed_value = 0;
+
 	Random::Random()
 	{
 		seed = 0;
@@ -55,5 +59,24 @@ namespace rts
 	void Random::set_seed(unsigned long p_seed)
 	{
 		seed = p_seed;
+	}
+
+	void Random::set_seed_to_current_time(unsigned long p_seed_offset)
+	{
+		if (use_fixed_time_seed)
+		{
+			seed = fixed_time_seed_value + p_seed_offset;
+			return;
+		}
+
+		seed = static_cast<unsigned long>(
+			std::chrono::system_clock::now().time_since_epoch().count()) +
+			p_seed_offset;
+	}
+
+	void Random::set_fixed_time_seed(bool enabled, unsigned long seed_value)
+	{
+		use_fixed_time_seed = enabled;
+		fixed_time_seed_value = seed_value;
 	}
 }

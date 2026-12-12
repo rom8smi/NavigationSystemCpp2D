@@ -1,0 +1,70 @@
+#!/usr/bin/env python
+import os
+import sys
+
+target = ARGUMENTS.get("target", "release")
+if target not in ("release", "debug"):
+    raise ValueError("Unsupported target '{}'; expected 'release' or 'debug'".format(target))
+
+build_root = "build"
+if not os.path.isdir(build_root):
+    os.makedirs(build_root)
+
+SConsignFile(os.path.join(build_root, ".sconsign." + target))
+
+env = Environment(tools=["default"])
+
+cxx_flags = ["-std=c++17"]
+cpp_defines = ["RTS_HEADLESS"]
+
+if sys.platform == "win32":
+    cpp_defines.append("WINDOWS_ENABLED")
+else:
+    cpp_defines.append("UNIX_ENABLED")
+
+if target == "release":
+    cxx_flags.extend(["-O3"])
+    cpp_defines.append("NDEBUG")
+else:
+    cxx_flags.extend(["-g", "-O0", "-fno-omit-frame-pointer"])
+    cpp_defines.append("DEBUG_ENABLED")
+    if sys.platform == "darwin":
+        cxx_flags.append("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE")
+    elif sys.platform.startswith("linux"):
+        cxx_flags.append("-D_GLIBCXX_ASSERTIONS")
+
+if sys.platform.startswith("linux"):
+    env.Append(LIBS=["dl"])
+
+env.Append(
+    CXXFLAGS=cxx_flags,
+    CPPDEFINES=cpp_defines,
+    CPPPATH=["../src/", "src/", "../../core/src/"],
+)
+
+object_root = os.path.join(build_root, "obj", target)
+objects = []
+
+
+def collect_sources(base_dir, prefix_label, skip_dirs):
+    for root, dirs, files in os.walk(base_dir):
+        dirs[:] = sorted([d for d in dirs if d not in skip_dirs])
+        for file_name in sorted(files):
+            if file_name.endswith(".cpp"):
+                source_path = os.path.join(root, file_name)
+                relative_path = os.path.relpath(source_path, base_dir)
+                object_path = os.path.join(
+                    object_root,
+                    prefix_label,
+                    os.path.splitext(relative_path)[0] + env["OBJSUFFIX"],
+                )
+                objects.extend(env.Object(target=object_path, source=source_path))
+
+
+collect_sources("../src/rts", "rts", {"godot_wrapper"})
+collect_sources("src", "headless", set())
+collect_sources("../../core/src", "navigation", set())
+
+binary_name = "nav_headless" if target == "release" else "nav_headless_debug"
+program = env.Program(target=os.path.join(build_root, binary_name), source=objects)
+Default(program)

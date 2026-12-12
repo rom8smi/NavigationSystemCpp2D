@@ -316,8 +316,6 @@ namespace rts
                         navigation_tests_scene.random_dynamic_agents[new_index] = navigation_tests_scene.random_dynamic_agents[i];
                         navigation_system.agents[new_index] = navigation_system.agents[i];
                         navigation_system.agentPositions[new_index] = navigation_system.agentPositions[i];
-                        navigation_system.agentNeighbours[new_index] = navigation_system.agentNeighbours[i];
-                        navigation_system.agentNeighbourCounts[new_index] = navigation_system.agentNeighbourCounts[i];
                     }
                 }
 
@@ -332,14 +330,6 @@ namespace rts
                 navigation_system.agentPositions.erase(
                     navigation_system.agentPositions.begin() + i_new,
                     navigation_system.agentPositions.end());
-
-                navigation_system.agentNeighbours.erase(
-                    navigation_system.agentNeighbours.begin() + i_new,
-                    navigation_system.agentNeighbours.end());
-
-                navigation_system.agentNeighbourCounts.erase(
-                    navigation_system.agentNeighbourCounts.begin() + i_new,
-                    navigation_system.agentNeighbourCounts.end());
 
                 number_of_agents = i_new;
             }

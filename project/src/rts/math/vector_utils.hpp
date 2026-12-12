@@ -28,6 +28,7 @@ namespace rts
         static float find_nearest_point_distance_sqr_for_lines(Float2 &position, vector<Float2> &line_points);
         static Float2 PerpendicularCounterClockwise(Float2 &vector2);
         static bool IsPointInPolygon(Float2 &p, vector<Float2> &polygon);
+        static bool IsPointInPolygonWithAabb(Float2 &p, vector<Float2> &polygon, float min_x, float max_x, float min_y, float max_y);
         static bool PointInTriangle(Float2 &p, Float2 &p0, Float2 &p1, Float2 &p2);
         static Float2 AdjustForBoundaries(Float2 &p_position, float minX, float maxX, float minY, float maxY, float epsilon);
         static Float2 AdjustForBoundaries(Float2 &p_position, float minX, float maxX, float minY, float maxY, float epsilon, bool &wasAdjusted);
