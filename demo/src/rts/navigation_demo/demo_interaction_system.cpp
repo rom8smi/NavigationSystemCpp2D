@@ -93,11 +93,13 @@ namespace rts
     void DemoInteractionSystem::on_scene_loaded(
         const NavigationTestsSystem &navigation_tests_system,
         GodotWorld &godot_world,
-        MultimeshesSystem &multimeshes_system)
+        MultimeshesSystem &multimeshes_system,
+        GodotUIRenderer &ui_renderer)
     {
         selected_agents.clear();
         is_selecting = false;
         is_box_selecting = false;
+        update_selection_rect_ui(ui_renderer, Float2(0.0f, 0.0f), Float2(0.0f, 0.0f), false);
 
         is_paused = navigation_tests_system.navigation_tests_scene.starts_paused;
         control_selected_agents =
@@ -127,6 +129,39 @@ namespace rts
             {
                 godot_world.set_mesh_instance_visible(target_mesh_instance_index, false);
             }
+        }
+    }
+
+    void DemoInteractionSystem::reset(
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
+        GodotUIRenderer &ui_renderer)
+    {
+        selected_agents.clear();
+        is_selecting = false;
+        is_box_selecting = false;
+        prev_left_pressed = false;
+        prev_right_pressed = false;
+        right_started_over_ui = false;
+        is_paused = false;
+        control_selected_agents = false;
+        show_paths = false;
+        has_manual_target = false;
+        manual_target_position = Float2(0.0f, 0.0f);
+
+        update_selection_rect_ui(ui_renderer, Float2(0.0f, 0.0f), Float2(0.0f, 0.0f), false);
+
+        if (selection_marks_multimesh_index != -1)
+        {
+            multimeshes_system.reset(selection_marks_multimesh_index);
+        }
+        if (paths_multimesh_index != -1)
+        {
+            multimeshes_system.reset(paths_multimesh_index);
+        }
+        if (target_mesh_instance_index != -1)
+        {
+            godot_world.set_mesh_instance_visible(target_mesh_instance_index, false);
         }
     }
 

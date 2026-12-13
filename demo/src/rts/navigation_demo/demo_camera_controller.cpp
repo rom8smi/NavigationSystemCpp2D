@@ -25,6 +25,15 @@ namespace rts
     void DemoCameraController::reset(GodotWorld &godot_world, const Scene &scene)
     {
         camera_size = scene.camera_size;
+        clear_pan_state();
+
+        godot_world.set_camera_position(scene.camera_position);
+        godot_world.set_camera_rotation(scene.camera_rotation);
+        godot_world.set_camera_size(camera_size);
+    }
+
+    void DemoCameraController::clear_pan_state()
+    {
         prev_middle_pressed = false;
         prev_right_pressed = false;
         middle_started_over_ui = false;
@@ -32,10 +41,6 @@ namespace rts
         is_middle_panning = false;
         is_right_panning = false;
         rmb_dragged_this_press = false;
-
-        godot_world.set_camera_position(scene.camera_position);
-        godot_world.set_camera_rotation(scene.camera_rotation);
-        godot_world.set_camera_size(camera_size);
     }
 
     void DemoCameraController::update(

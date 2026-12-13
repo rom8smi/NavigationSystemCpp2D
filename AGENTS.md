@@ -22,6 +22,7 @@
 ## Copy-Paste Portability with `NavigationSystemUnityCs2D`
 
 - Keep `core/src/rts/navigation/` 100% engine-agnostic (zero `<godot_cpp/...>` includes).
+- Keep shared navigation demo scenes, controls, and menu in `demo/src/rts/navigation_demo/` referencing host-local `rts/ui/`, `rts/godot_wrapper/`, `rts/input/`, `rts/rendering/`, and `rts/scene/` headers so both `NavigationSystemCpp2D` and downstream hosts (e.g., `TalesOfEightrivers`) compile the exact same demo code directly from the submodule.
 - Maintain a 1-to-1 file, method, parameter order, and control-flow structure with `NavigationSystemUnityCs2D` so changes can be ported between C++ and C# with minimal mechanical edits.
 - Never rely on mutating caller `Float2` arguments via non-const reference (`Float2 &`), because `Float2` is a value `struct` in C#. Use value or `const Float2 &` parameters when mutation is not intended.
 - Keep `Random` seed state 64-bit (`uint64_t`) for identical cross-platform PRNG output.

@@ -1,5 +1,5 @@
 #include "navigation_tests_ui_system.hpp"
-#include "ui_button_press_mode.hpp"
+#include "rts/ui/ui_button_press_mode.hpp"
 #include "rts/godot_wrapper/godot_utils.hpp"
 #include "rts/math/rgba_presets.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
@@ -23,6 +23,7 @@ namespace rts
         last_highlighted_show_paths = false;
         last_highlighted_show_nav_mesh = true;
         highlights_initialized = false;
+        is_visible = true;
     }
 
     void NavigationTestsUISystem::set_button_and_scene_references()
@@ -139,6 +140,15 @@ namespace rts
         button_texts.set_text_color(ui_renderer, text_color);
     }
 
+    void NavigationTestsUISystem::reset_game_speed(GodotUIRenderer &ui_renderer, float &game_speed)
+    {
+        game_speed_slider.set_step(ui_renderer, GAME_SPEED_DEFAULT_STEP);
+        game_speed = compute_game_speed_from_step(GAME_SPEED_DEFAULT_STEP);
+        game_speed_slider.set_label(
+            ui_renderer,
+            format_game_speed_label(GAME_SPEED_DEFAULT_STEP, game_speed));
+    }
+
     void NavigationTestsUISystem::update(
         GodotUIRenderer &ui_renderer,
         NavigationTestsSystem &navigation_tests_system,
@@ -147,12 +157,14 @@ namespace rts
         GodotWorld &godot_world,
         MultimeshesSystem &multimeshes_system,
         const MouseMotion &mouse_motion,
-        bool &is_paused,
-        bool &control_selected_agents,
-        bool &show_paths,
-        bool &show_nav_mesh,
+        DemoInteractionSystem &demo_interaction_system,
         float &game_speed)
     {
+        if (!is_visible)
+        {
+            return;
+        }
+
         if (MathUtils::abs(last_window_width - godot_screen_system.window_width) > 0.01f ||
             MathUtils::abs(last_window_height - godot_screen_system.window_height) > 0.01f)
         {
@@ -185,20 +197,20 @@ namespace rts
             }
             else if (scene_index == BUTTON_PAUSE_TOGGLE)
             {
-                is_paused = !is_paused;
+                demo_interaction_system.is_paused = !demo_interaction_system.is_paused;
             }
             else if (scene_index == BUTTON_CONTROL_MODE_TOGGLE)
             {
-                control_selected_agents = !control_selected_agents;
+                demo_interaction_system.control_selected_agents = !demo_interaction_system.control_selected_agents;
             }
             else if (scene_index == BUTTON_PATHS_TOGGLE)
             {
-                show_paths = !show_paths;
+                demo_interaction_system.show_paths = !demo_interaction_system.show_paths;
             }
             else if (scene_index == BUTTON_NAVMESH_TOGGLE)
             {
-                show_nav_mesh = !show_nav_mesh;
-                navigation_tests_system.set_nav_mesh_visible(godot_world, show_nav_mesh);
+                demo_interaction_system.show_nav_mesh = !demo_interaction_system.show_nav_mesh;
+                navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             }
             else
             {
@@ -209,10 +221,10 @@ namespace rts
         update_button_visuals(
             ui_renderer,
             navigation_tests_system.current_scene_index,
-            is_paused,
-            control_selected_agents,
-            show_paths,
-            show_nav_mesh);
+            demo_interaction_system.is_paused,
+            demo_interaction_system.control_selected_agents,
+            demo_interaction_system.show_paths,
+            demo_interaction_system.show_nav_mesh);
     }
 
     void NavigationTestsUISystem::update_button_visuals(
@@ -332,6 +344,7 @@ namespace rts
 
     void NavigationTestsUISystem::set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system)
     {
+        is_visible = visible;
         button_colors.set_visible(ui_renderer, visible);
         button_texts.set_visible(ui_renderer, visible);
         buttons.set_visible(visible);
@@ -339,12 +352,18 @@ namespace rts
 
         if (visible)
         {
+            highlights_initialized = false;
             update_buttons_size(ui_renderer, godot_screen_system);
         }
     }
 
     bool NavigationTestsUISystem::is_pointer_over_ui(const Float2 &screen_position)
     {
+        if (!is_visible)
+        {
+            return false;
+        }
+
         return buttons.is_any_button_hovered(screen_position) ||
                game_speed_slider.is_interacting(screen_position);
     }

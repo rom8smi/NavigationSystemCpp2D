@@ -39,7 +39,7 @@ if sys.platform.startswith("linux"):
 env.Append(
     CXXFLAGS=cxx_flags,
     CPPDEFINES=cpp_defines,
-    CPPPATH=["../src/", "src/", "../../core/src/"],
+    CPPPATH=["../src/", "src/", "../../core/src/", "../../demo/src/"],
 )
 
 object_root = os.path.join(build_root, "obj", target)
@@ -64,6 +64,7 @@ def collect_sources(base_dir, prefix_label, skip_dirs):
 collect_sources("../src/rts", "rts", {"godot_wrapper"})
 collect_sources("src", "headless", set())
 collect_sources("../../core/src", "navigation", set())
+collect_sources("../../demo/src", "navigation_demo", set())
 
 binary_name = "nav_headless" if target == "release" else "nav_headless_debug"
 program = env.Program(target=os.path.join(build_root, binary_name), source=objects)

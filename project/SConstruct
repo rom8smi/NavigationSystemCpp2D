@@ -27,7 +27,7 @@ env["SHOBJSUFFIX"] = env["suffix"] + env["SHOBJSUFFIX"]
 # - LINKFLAGS are for linking flags
 
 # tweak this if you want to use different folders, or more folders, to store your source code in.
-env.Append(CPPPATH=["src/", "../core/src/"])
+env.Append(CPPPATH=["src/", "../core/src/", "../demo/src/"])
 
 if env["platform"] == "macos" and env["target"] != "template_release":
     env.Append(CCFLAGS=[
@@ -49,7 +49,7 @@ elif env["platform"] == "linux" and env["target"] != "template_release":
         ])
 
 sources = []
-for src_dir in ["src", "../core/src"]:
+for src_dir in ["src", "../core/src", "../demo/src"]:
     for root, dirs, files in os.walk(src_dir):
         dirs.sort()
         for f in sorted(files):

@@ -24,10 +24,7 @@ namespace rts
         NavigationTestsSystem &navigation_tests_system,
         MultimeshesSystem &multimeshes_system,
         const MouseMotion &mouse_motion,
-        bool &is_paused,
-        bool &control_selected_agents,
-        bool &show_paths,
-        bool &show_nav_mesh,
+        DemoInteractionSystem &demo_interaction_system,
         float &game_speed,
         float delta)
     {
@@ -41,10 +38,7 @@ namespace rts
             godot_world,
             multimeshes_system,
             mouse_motion,
-            is_paused,
-            control_selected_agents,
-            show_paths,
-            show_nav_mesh,
+            demo_interaction_system,
             game_speed);
     }
 

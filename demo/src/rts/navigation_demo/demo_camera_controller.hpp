@@ -28,6 +28,7 @@ namespace rts
 
         DemoCameraController();
         void reset(GodotWorld &godot_world, const Scene &scene);
+        void clear_pan_state();
         void update(
             GodotWorld &godot_world,
             const MouseMotion &mouse_motion,

@@ -29,11 +29,12 @@ namespace rts
 
         int current_scene_index;
         int number_of_agents;
+        int agent_type_offset;
         bool scene_just_loaded;
         bool had_agent_removals;
         vector<int> last_agent_removals_new_indices;
 
-        void start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system);
+        void start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system, int p_agent_type_offset);
         int create_standard_multimesh(
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,

@@ -63,7 +63,7 @@ namespace rts
             godot_world.main_component,
             godot_screen_system,
             godot_world);
-        navigation_tests_system.start(godot_world, multimeshes_system);
+        navigation_tests_system.start(godot_world, multimeshes_system, 0);
         if (!is_headless)
         {
             demo_interaction_system.start(godot_world, multimeshes_system);
@@ -88,7 +88,7 @@ namespace rts
         if (navigation_tests_system.scene_just_loaded)
         {
             demo_camera_controller.reset(godot_world, scene_system.scene);
-            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system, ui_system.ui_renderer);
             navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             navigation_tests_system.scene_just_loaded = false;
         }
@@ -156,17 +156,14 @@ namespace rts
             navigation_tests_system,
             multimeshes_system,
             mouse_motion,
-            demo_interaction_system.is_paused,
-            demo_interaction_system.control_selected_agents,
-            demo_interaction_system.show_paths,
-            demo_interaction_system.show_nav_mesh,
+            demo_interaction_system,
             game_speed,
             delta);
 
         if (navigation_tests_system.scene_just_loaded)
         {
             demo_camera_controller.reset(godot_world, scene_system.scene);
-            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system, ui_system.ui_renderer);
             navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             demo_interaction_system.update_visuals(navigation_system, godot_world, multimeshes_system);
             navigation_tests_system.scene_just_loaded = false;
@@ -255,7 +252,7 @@ namespace rts
         if (!is_headless)
         {
             demo_camera_controller.reset(godot_world, scene_system.scene);
-            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system, ui_system.ui_renderer);
             navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             demo_interaction_system.update_visuals(navigation_system, godot_world, multimeshes_system);
             navigation_tests_system.scene_just_loaded = false;

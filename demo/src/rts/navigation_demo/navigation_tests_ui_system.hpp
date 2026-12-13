@@ -2,13 +2,14 @@
 #define NAVIGATION_TESTS_UI_SYSTEM_HPP
 
 #include "rts/navigation_demo/navigation_tests/navigation_tests_system.hpp"
+#include "rts/navigation_demo/demo_interaction_system.hpp"
 #include "rts/godot_wrapper/godot_screen_system.hpp"
 #include "rts/math/float2.hpp"
 #include "rts/math/rgba.hpp"
-#include "color_rect_ui_directional_group.hpp"
-#include "text_ui_directional_group.hpp"
-#include "button_ui_directional_group.hpp"
-#include "ui_slider.hpp"
+#include "rts/ui/color_rect_ui_directional_group.hpp"
+#include "rts/ui/text_ui_directional_group.hpp"
+#include "rts/ui/button_ui_directional_group.hpp"
+#include "rts/ui/ui_slider.hpp"
 
 namespace rts
 {
@@ -40,6 +41,7 @@ namespace rts
         bool last_highlighted_show_paths;
         bool last_highlighted_show_nav_mesh;
         bool highlights_initialized;
+        bool is_visible;
 
         void create(
             GodotUIRenderer &ui_renderer,
@@ -48,6 +50,7 @@ namespace rts
         void create_buttons(
             GodotUIRenderer &ui_renderer,
             GodotScreenSystem &godot_screen_system);
+        void reset_game_speed(GodotUIRenderer &ui_renderer, float &game_speed);
         void update(
             GodotUIRenderer &ui_renderer,
             NavigationTestsSystem &navigation_tests_system,
@@ -56,10 +59,7 @@ namespace rts
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,
             const MouseMotion &mouse_motion,
-            bool &is_paused,
-            bool &control_selected_agents,
-            bool &show_paths,
-            bool &show_nav_mesh,
+            DemoInteractionSystem &demo_interaction_system,
             float &game_speed);
         static float compute_game_speed_from_step(int step);
         static string format_game_speed_label(int step, float speed);

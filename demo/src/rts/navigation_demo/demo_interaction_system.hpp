@@ -52,7 +52,12 @@ namespace rts
         void on_scene_loaded(
             const NavigationTestsSystem &navigation_tests_system,
             GodotWorld &godot_world,
-            MultimeshesSystem &multimeshes_system);
+            MultimeshesSystem &multimeshes_system,
+            GodotUIRenderer &ui_renderer);
+        void reset(
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
+            GodotUIRenderer &ui_renderer);
         void remap_selected_agents(const vector<int> &new_indices);
         void process_input(
             NavigationSystem &navigation_system,

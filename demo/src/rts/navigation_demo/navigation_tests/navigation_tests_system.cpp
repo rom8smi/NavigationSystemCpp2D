@@ -6,7 +6,7 @@
 
 namespace rts
 {
-    void NavigationTestsSystem::start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
+    void NavigationTestsSystem::start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system, int p_agent_type_offset)
     {
         run_navigation_tests = false;
         plane_mesh_instance_index = -1;
@@ -18,6 +18,7 @@ namespace rts
 
         current_scene_index = -1;
         number_of_agents = 0;
+        agent_type_offset = p_agent_type_offset;
         scene_just_loaded = false;
         had_agent_removals = false;
         obstacle_color = Rgba(0.53f, 0.42f, 0.235f, 1.0f);
@@ -713,7 +714,7 @@ namespace rts
         int manual_agent_spawners_count = navigation_tests_scene.manual_agent_spawners.size();
         for (int i = 0; i < manual_agent_spawners_count; i++)
         {
-            int agent_type = navigation_tests_scene.manual_agent_spawners[i].agent_type;
+            int agent_type = agent_type_offset + navigation_tests_scene.manual_agent_spawners[i].agent_type;
             Float3 scale = Float3(1.0f, 1.0f, 1.0f);
 
             if (navigation_system.agentTypes[agent_type].isStatic)
@@ -806,11 +807,12 @@ namespace rts
             Float2 position_xz = Float2(x, y);
             int agent_instance_index = number_of_agents;
 
+            int nav_agent_type = agent_type_offset + manual_agent_rectangular_spawner.agent_type;
             create_agent(
                 position_xz,
                 scale,
                 manual_agent_rectangular_spawner.color,
-                manual_agent_rectangular_spawner.agent_type,
+                nav_agent_type,
                 5.0f,
                 navigation_system,
                 multimeshes_system);
@@ -841,11 +843,12 @@ namespace rts
                                  manual_agent_circular_spawner.center;
             int agent_instance_index = number_of_agents;
 
+            int nav_agent_type = agent_type_offset + manual_agent_circular_spawner.agent_type;
             create_agent(
                 position_xz,
                 scale,
                 manual_agent_circular_spawner.color,
-                manual_agent_circular_spawner.agent_type,
+                nav_agent_type,
                 5.0f,
                 navigation_system,
                 multimeshes_system);
@@ -893,6 +896,7 @@ namespace rts
     {
         reset(navigation_system, godot_world, multimeshes_system, false);
 
+        run_navigation_tests = true;
         current_scene_index = scene_index;
         create_all(navigation_system, godot_world, multimeshes_system);
         scene_just_loaded = true;
@@ -927,5 +931,7 @@ namespace rts
             had_agent_removals = false;
             last_agent_removals_new_indices.clear();
         }
+
+        run_navigation_tests = false;
     }
 }
