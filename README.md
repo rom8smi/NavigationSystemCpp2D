@@ -82,16 +82,18 @@ Run the Godot project to open the interactive demo driven dynamically by `MainCo
 
 - 14 simulation scenes (`BlockedDestination` through `Spiral`, plus `ManualAgentController` and `PathsRendering`)
 - `Pause` / `Resume` simulation toggle
+- `Control: Camera` / `Control: Agents` keyboard control mode toggle
 - `Show Paths` / `Hide Paths` toggle
+- `Hide NavMesh` / `Show NavMesh` toggle
 - `FileSave` / `FileLoad` scene serialization
 
 ## Interactive Controls
 
 - **Select agents**: Left-click or left-drag a selection box
 - **Move selected agents**: Right-click (multiple selected agents arrange into a spread formation)
-- **Camera pan**: Right-drag, middle-drag, or `WASD` (outside `ManualAgentController`)
+- **Camera pan**: Right-drag, middle-drag, or `WASD` / Arrow keys when in `Control: Camera` mode
 - **Camera zoom**: Mouse scroll wheel (anchored to the cursor)
-- **`ManualAgentController` scene**: Arrow keys move the selected/first agent; `Shift+Arrows` or `WASD` move the manual target (commands and pathfinding also update while paused)
+- **Agent & destination keyboard control**: Switch to `Control: Agents` in any scene (enabled by default in `ManualAgentController`) — Arrow keys move the selected/first agent, and `Shift+Arrows` or `WASD` move the manual target or selected agents' destinations (commands and pathfinding also update while paused)
 
 ## Headless Simulation & Cross-Engine Parity
 

@@ -701,6 +701,11 @@ namespace rts
         }
     }
 
+    void NavigationTestsSystem::set_nav_mesh_visible(GodotWorld &godot_world, bool visible)
+    {
+        plane_nav_mesh_drawer.set_visible(godot_world, visible);
+    }
+
     void NavigationTestsSystem::create_all_agents(NavigationSystem &navigation_system, MultimeshesSystem &multimeshes_system)
     {
         number_of_agents = 0;

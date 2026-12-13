@@ -87,19 +87,18 @@ namespace rts
         {
             demo_camera_controller.reset(godot_world, scene_system.scene);
             demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             navigation_tests_system.scene_just_loaded = false;
         }
 
         bool pointer_over_ui = ui_system.is_pointer_over_ui(mouse_motion.screen_position);
-        bool is_manual_agent_scene =
-            navigation_tests_system.current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER;
 
         demo_camera_controller.process(
             godot_world,
             mouse_motion,
             input_state,
             pointer_over_ui,
-            is_manual_agent_scene,
+            demo_interaction_system.control_selected_agents,
             delta);
 
         if (!demo_interaction_system.is_paused)
@@ -138,13 +137,16 @@ namespace rts
             multimeshes_system,
             mouse_motion,
             demo_interaction_system.is_paused,
+            demo_interaction_system.control_selected_agents,
             demo_interaction_system.show_paths,
+            demo_interaction_system.show_nav_mesh,
             delta);
 
         if (navigation_tests_system.scene_just_loaded)
         {
             demo_camera_controller.reset(godot_world, scene_system.scene);
             demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             demo_interaction_system.update_visuals(navigation_system, godot_world, multimeshes_system);
             navigation_tests_system.scene_just_loaded = false;
         }
@@ -233,6 +235,7 @@ namespace rts
         {
             demo_camera_controller.reset(godot_world, scene_system.scene);
             demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             demo_interaction_system.update_visuals(navigation_system, godot_world, multimeshes_system);
             navigation_tests_system.scene_just_loaded = false;
         }

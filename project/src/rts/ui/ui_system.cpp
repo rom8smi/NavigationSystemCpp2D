@@ -25,7 +25,9 @@ namespace rts
         MultimeshesSystem &multimeshes_system,
         const MouseMotion &mouse_motion,
         bool &is_paused,
+        bool &control_selected_agents,
         bool &show_paths,
+        bool &show_nav_mesh,
         float delta)
     {
         fps_counter_ui_system.process(ui_renderer, delta);
@@ -39,7 +41,9 @@ namespace rts
             multimeshes_system,
             mouse_motion,
             is_paused,
-            show_paths);
+            control_selected_agents,
+            show_paths,
+            show_nav_mesh);
     }
 
     void UISystem::apply_scene(

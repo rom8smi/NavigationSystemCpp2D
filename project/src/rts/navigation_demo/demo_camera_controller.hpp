@@ -33,7 +33,7 @@ namespace rts
             const MouseMotion &mouse_motion,
             const InputState &input_state,
             bool pointer_over_ui,
-            bool is_manual_agent_scene,
+            bool control_selected_agents,
             float delta);
     };
 }

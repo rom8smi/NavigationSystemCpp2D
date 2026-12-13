@@ -25,7 +25,9 @@ namespace rts
             MultimeshesSystem &multimeshes_system,
             const MouseMotion &mouse_motion,
             bool &is_paused,
+            bool &control_selected_agents,
             bool &show_paths,
+            bool &show_nav_mesh,
             float delta);
         void apply_scene(
             Scene &scene,

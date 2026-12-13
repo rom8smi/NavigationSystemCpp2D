@@ -102,6 +102,7 @@ namespace rts
             NavigationSystem &navigation_system);
         void refresh_navmesh(NavigationSystem &navigation_system, GodotWorld &godot_world);
         void create_all_nav_mesh_drawers(NavigationSystem &navigation_system, GodotWorld &godot_world);
+        void set_nav_mesh_visible(GodotWorld &godot_world, bool visible);
         void create_all_agents(NavigationSystem &navigation_system, MultimeshesSystem &multimeshes_system);
         void create_rectangular_spawner_agents(
             ManualAgentRectangularSpawner &manual_agent_rectangular_spawner,

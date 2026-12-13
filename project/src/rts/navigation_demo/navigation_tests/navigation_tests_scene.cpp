@@ -545,48 +545,48 @@ namespace rts
         starts_paused = true;
         default_show_paths = true;
         has_manual_target = true;
-        manual_target_position = Float2(-34.0f, -44.2f);
+        manual_target_position = Float2(-34.0f, 44.2f);
 
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(25.9f, 26.8f),
+            .center = Float2(25.9f, -26.8f),
             .size = Float3(16.7f, 2.0f, 13.3f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(1.4f, 0.1f),
+            .center = Float2(1.4f, -0.1f),
             .size = Float3(23.3f, 2.0f, 6.7f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(-11.8f, -20.0f),
+            .center = Float2(-11.8f, 20.0f),
             .size = Float3(10.0f, 2.0f, 23.3f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(28.3f, -19.2f),
+            .center = Float2(28.3f, 19.2f),
             .size = Float3(10.0f, 2.0f, 10.0f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(1.2f, 24.1f),
+            .center = Float2(1.2f, -24.1f),
             .size = Float3(10.0f, 2.0f, 23.3f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(-25.4f, 23.1f),
+            .center = Float2(-25.4f, -23.1f),
             .size = Float3(10.0f, 2.0f, 10.0f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(-28.13f, 12.39f),
+            .center = Float2(-28.13f, -12.39f),
             .size = Float3(10.0f, 2.0f, 10.0f),
             .is_visible = true,
             .is_walkable = false});
 
         manual_agent_spawners.push_back(ManualAgentSpawner{
             .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-            .position = Float2(37.7f, 42.2f),
-            .destination = Float2(-34.0f, -44.2f),
+            .position = Float2(37.7f, -42.2f),
+            .destination = Float2(-34.0f, 44.2f),
             .agent_type = 0});
     }
 
@@ -595,63 +595,63 @@ namespace rts
         starts_paused = true;
         default_show_paths = true;
         has_manual_target = true;
-        manual_target_position = Float2(-34.0f, -44.2f);
+        manual_target_position = Float2(-34.0f, 44.2f);
 
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(25.9f, 26.8f),
+            .center = Float2(25.9f, -26.8f),
             .size = Float3(16.7f, 2.0f, 13.3f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(1.4f, 0.1f),
+            .center = Float2(1.4f, -0.1f),
             .size = Float3(23.3f, 2.0f, 6.7f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(-11.8f, -20.0f),
+            .center = Float2(-11.8f, 20.0f),
             .size = Float3(10.0f, 2.0f, 23.3f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(28.3f, -19.2f),
+            .center = Float2(28.3f, 19.2f),
             .size = Float3(10.0f, 2.0f, 10.0f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(1.2f, 24.1f),
+            .center = Float2(1.2f, -24.1f),
             .size = Float3(10.0f, 2.0f, 23.3f),
             .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-            .center = Float2(-25.4f, 23.1f),
+            .center = Float2(-25.4f, -23.1f),
             .size = Float3(10.0f, 2.0f, 10.0f),
             .is_visible = true,
             .is_walkable = false});
 
         manual_agent_spawners.push_back(ManualAgentSpawner{
             .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-            .position = Float2(37.7f, 42.2f),
-            .destination = Float2(-34.0f, -44.2f),
+            .position = Float2(37.7f, -42.2f),
+            .destination = Float2(-34.0f, 44.2f),
             .agent_type = 0});
         manual_agent_spawners.push_back(ManualAgentSpawner{
             .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-            .position = Float2(-24.4f, 42.2f),
-            .destination = Float2(-34.0f, -44.2f),
+            .position = Float2(-24.4f, -42.2f),
+            .destination = Float2(-34.0f, 44.2f),
             .agent_type = 0});
         manual_agent_spawners.push_back(ManualAgentSpawner{
             .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-            .position = Float2(-8.9f, 10.0f),
-            .destination = Float2(-34.0f, -44.2f),
+            .position = Float2(-8.9f, -10.0f),
+            .destination = Float2(-34.0f, 44.2f),
             .agent_type = 0});
         manual_agent_spawners.push_back(ManualAgentSpawner{
             .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-            .position = Float2(39.0f, -17.6f),
-            .destination = Float2(-34.0f, -44.2f),
+            .position = Float2(39.0f, 17.6f),
+            .destination = Float2(-34.0f, 44.2f),
             .agent_type = 0});
         manual_agent_spawners.push_back(ManualAgentSpawner{
             .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-            .position = Float2(17.4f, 17.6f),
-            .destination = Float2(-34.0f, -44.2f),
+            .position = Float2(17.4f, -17.6f),
+            .destination = Float2(-34.0f, 44.2f),
             .agent_type = 0});
     }
 

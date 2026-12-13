@@ -43,7 +43,7 @@ namespace rts
         const MouseMotion &mouse_motion,
         const InputState &input_state,
         bool pointer_over_ui,
-        bool is_manual_agent_scene,
+        bool control_selected_agents,
         float delta)
     {
         if (!pointer_over_ui && (mouse_motion.wheel_delta > 0.001f || mouse_motion.wheel_delta < -0.001f))
@@ -135,24 +135,24 @@ namespace rts
         }
         prev_right_pressed = mouse_motion.right_mouse_button_pressed;
 
-        // WASD keyboard pan outside ManualAgentController scene
-        if (!is_manual_agent_scene)
+        // WASD / Arrow keyboard pan when controlling camera
+        if (!control_selected_agents)
         {
             float pan_x = 0.0f;
             float pan_z = 0.0f;
-            if (input_state.key_a)
+            if (input_state.key_a || input_state.key_left)
             {
                 pan_x -= 1.0f;
             }
-            if (input_state.key_d)
+            if (input_state.key_d || input_state.key_right)
             {
                 pan_x += 1.0f;
             }
-            if (input_state.key_w)
+            if (input_state.key_w || input_state.key_up)
             {
                 pan_z -= 1.0f;
             }
-            if (input_state.key_s)
+            if (input_state.key_s || input_state.key_down)
             {
                 pan_z += 1.0f;
             }

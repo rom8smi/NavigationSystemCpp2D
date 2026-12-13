@@ -23,7 +23,9 @@ namespace rts
         drag_start_screen = Float2(0.0f, 0.0f);
 
         is_paused = false;
+        control_selected_agents = false;
         show_paths = false;
+        show_nav_mesh = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
         manual_control_speed = 10.0f;
@@ -95,6 +97,8 @@ namespace rts
         is_box_selecting = false;
 
         is_paused = navigation_tests_system.navigation_tests_scene.starts_paused;
+        control_selected_agents =
+            navigation_tests_system.current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER;
         show_paths = navigation_tests_system.navigation_tests_scene.default_show_paths;
         has_manual_target = navigation_tests_system.navigation_tests_scene.has_manual_target;
         manual_target_position = navigation_tests_system.navigation_tests_scene.manual_target_position;
@@ -217,7 +221,7 @@ namespace rts
         }
         prev_right_pressed = mouse_motion.right_mouse_button_pressed;
 
-        if (navigation_tests_system.current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER)
+        if (control_selected_agents)
         {
             update_manual_agent_controls(navigation_system, navigation_tests_system, input_state, delta);
         }
@@ -400,7 +404,21 @@ namespace rts
         }
         else
         {
-            target_indices.push_back(0);
+            int first_dynamic = -1;
+            for (int i = 0; i < agents_count; i++)
+            {
+                int type_idx = navigation_system.agents[i].agentTypeIndex;
+                if (!navigation_system.agentTypes[type_idx].isStatic)
+                {
+                    first_dynamic = i;
+                    break;
+                }
+            }
+            if (first_dynamic == -1)
+            {
+                return;
+            }
+            target_indices.push_back(first_dynamic);
         }
 
         float arrow_x = 0.0f;
@@ -471,18 +489,38 @@ namespace rts
             target_z += arrow_z;
         }
 
-        if (has_manual_target && (target_x != 0.0f || target_z != 0.0f))
+        if (target_x != 0.0f || target_z != 0.0f)
         {
-            manual_target_position += Float2(target_x, target_z) * (manual_control_speed * delta);
-            for (int i = 0; i < targets_count; i++)
+            Float2 target_delta = Float2(target_x, target_z) * (manual_control_speed * delta);
+            if (has_manual_target)
             {
-                int idx = target_indices[i];
-                if (idx >= 0 && idx < agents_count)
+                manual_target_position += target_delta;
+                for (int i = 0; i < targets_count; i++)
                 {
-                    int type_idx = navigation_system.agents[idx].agentTypeIndex;
-                    if (!navigation_system.agentTypes[type_idx].isStatic)
+                    int idx = target_indices[i];
+                    if (idx >= 0 && idx < agents_count)
                     {
-                        navigation_system.SetDestinationInstant(idx, manual_target_position);
+                        int type_idx = navigation_system.agents[idx].agentTypeIndex;
+                        if (!navigation_system.agentTypes[type_idx].isStatic)
+                        {
+                            navigation_system.SetDestinationInstant(idx, manual_target_position);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < targets_count; i++)
+                {
+                    int idx = target_indices[i];
+                    if (idx >= 0 && idx < agents_count)
+                    {
+                        int type_idx = navigation_system.agents[idx].agentTypeIndex;
+                        if (!navigation_system.agentTypes[type_idx].isStatic)
+                        {
+                            Float2 new_dest = navigation_system.agents[idx].destination + target_delta;
+                            navigation_system.SetDestinationInstant(idx, new_dest);
+                        }
                     }
                 }
             }

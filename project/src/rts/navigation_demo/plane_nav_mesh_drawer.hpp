@@ -18,6 +18,7 @@ namespace rts
         vector<int> obstacles_mesh;
         bool create_nav_mesh_drawers;
         bool create_obstacle_drawers;
+        bool is_visible;
         Rgba walkable_mesh_color;
         Rgba unwalkable_mesh_color;
         Rgba obstacles_mesh_color;
@@ -30,6 +31,7 @@ namespace rts
         Mesh merge_line_meshes(vector<Mesh> &line_meshes);
         Mesh create_drawer_line(float terrain_size, int resolution, vector<Float2> &points, float y_offset);
         void reset(GodotWorld &godot_world);
+        void set_visible(GodotWorld &godot_world, bool visible);
         void reset_walkable_mesh_drawer(GodotWorld &godot_world);
         void reset_unwalkable_mesh_drawer(GodotWorld &godot_world);
         void reset_obstacles_mesh_drawer(GodotWorld &godot_world);

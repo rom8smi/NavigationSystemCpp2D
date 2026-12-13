@@ -8,6 +8,7 @@ namespace rts
     {
         create_nav_mesh_drawers = false;
         create_obstacle_drawers = false;
+        is_visible = true;
 
         walkable_mesh_color = Rgba(0.0f, 0.2f, 0.4f, 1.0f);
         unwalkable_mesh_color = Rgba(0.4f, 0.2f, 0.0f, 1.0f);
@@ -57,6 +58,10 @@ namespace rts
         if (final_mesh.vertices.size() > 0)
         {
             int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, walkable_mesh_color);
+            if (!is_visible)
+            {
+                godot_world.set_mesh_instance_visible(mesh_instance_index, false);
+            }
             walkable_mesh.push_back(mesh_instance_index);
         }
         final_mesh.clear();
@@ -103,6 +108,10 @@ namespace rts
         if (final_mesh.vertices.size() > 0)
         {
             int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, unwalkable_mesh_color);
+            if (!is_visible)
+            {
+                godot_world.set_mesh_instance_visible(mesh_instance_index, false);
+            }
             unwalkable_mesh.push_back(mesh_instance_index);
         }
         final_mesh.clear();
@@ -151,6 +160,10 @@ namespace rts
         if (final_mesh.vertices.size() > 0)
         {
             int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, obstacles_mesh_color);
+            if (!is_visible)
+            {
+                godot_world.set_mesh_instance_visible(mesh_instance_index, false);
+            }
             obstacles_mesh.push_back(mesh_instance_index);
         }
         final_mesh.clear();
@@ -308,6 +321,29 @@ namespace rts
         reset_walkable_mesh_drawer(godot_world);
         reset_unwalkable_mesh_drawer(godot_world);
         reset_obstacles_mesh_drawer(godot_world);
+    }
+
+    void PlaneNavMeshDrawer::set_visible(GodotWorld &godot_world, bool visible)
+    {
+        is_visible = visible;
+
+        int walkable_count = walkable_mesh.size();
+        for (int i = 0; i < walkable_count; i++)
+        {
+            godot_world.set_mesh_instance_visible(walkable_mesh[i], visible);
+        }
+
+        int unwalkable_count = unwalkable_mesh.size();
+        for (int i = 0; i < unwalkable_count; i++)
+        {
+            godot_world.set_mesh_instance_visible(unwalkable_mesh[i], visible);
+        }
+
+        int obstacles_count = obstacles_mesh.size();
+        for (int i = 0; i < obstacles_count; i++)
+        {
+            godot_world.set_mesh_instance_visible(obstacles_mesh[i], visible);
+        }
     }
 
     void PlaneNavMeshDrawer::reset_walkable_mesh_drawer(GodotWorld &godot_world)
