@@ -20,6 +20,8 @@ namespace rts
         bool export_debug_agents_mover;
         int debug_agents_mover_interval;
         bool export_debug_nav_mesh;
+        string measurement_mode;
+        int correctness_sample_interval;
         float report_interval_seconds;
         float cpu_budget;
         float max_wall_seconds;

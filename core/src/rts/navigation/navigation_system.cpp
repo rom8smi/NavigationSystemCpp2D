@@ -3,13 +3,12 @@
 
 namespace rts
 {
-    void NavigationSystem::start(const vector<AgentType> &p_agent_types, bool p_run_tests)
+    void NavigationSystem::start(const vector<AgentType> &p_agent_types)
     {
-        use_debug_agents_mover = false;
-        use_debug_nav_mesh = false;
         nav_mesh_updated = false;
         nav_mesh_rebuild_needed = false;
         nav_mesh_rebuild_reason = "";
+        nav_mesh_build_count = 0;
 
         agentTypes = p_agent_types;
 
@@ -18,16 +17,6 @@ namespace rts
         for (int i = 0; i < agent_types_count; i++)
         {
             largestAgentRadius = MathUtils::max(largestAgentRadius, agentTypes[i].radius);
-        }
-
-        if (use_debug_agents_mover)
-        {
-            debug_agents_mover.start();
-        }
-
-        if (use_debug_nav_mesh)
-        {
-            debug_nav_mesh.start(p_run_tests);
         }
     }
 
@@ -46,15 +35,9 @@ namespace rts
     void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason)
     {
         paddedWorldBounds = p_bounds;
-        if (use_debug_nav_mesh)
-        {
-            debug_nav_mesh.Create(navMesh, p_obstacles, p_bounds, p_reason);
-        }
-        else
-        {
-            navMesh.Create(p_obstacles, p_bounds, p_reason);
-        }
+        navMesh.Create(p_obstacles, p_bounds, p_reason);
         nav_mesh_updated = true;
+        nav_mesh_build_count++;
         nav_mesh_rebuild_needed = false;
         nav_mesh_rebuild_reason = "";
         agentsMover.force_walkable_check_next_step = true;
@@ -80,29 +63,14 @@ namespace rts
     {
         rebuild_nav_mesh_if_needed();
 
-        if (use_debug_agents_mover)
-        {
-            debug_agents_mover.update(
-                agentsMover,
-                agents,
-                agentPositions,
-                agentTypes,
-                largestAgentRadius,
-                navMesh,
-                pathfinding,
-                delta);
-        }
-        else
-        {
-            agentsMover.MoveAgents(
-                agents,
-                agentPositions,
-                agentTypes,
-                largestAgentRadius,
-                navMesh,
-                pathfinding,
-                delta);
-        }
+        agentsMover.MoveAgents(
+            agents,
+            agentPositions,
+            agentTypes,
+            largestAgentRadius,
+            navMesh,
+            pathfinding,
+            delta);
     }
 
     void NavigationSystem::AddAgent(Float2 position, int agentTypeIndex, int unitIndex, float speed)

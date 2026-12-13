@@ -22,6 +22,8 @@ namespace rts
         config.export_debug_agents_mover = true;
         config.debug_agents_mover_interval = 3;
         config.export_debug_nav_mesh = true;
+        config.measurement_mode = "performance";
+        config.correctness_sample_interval = 10;
         config.report_interval_seconds = 1.0f;
         config.cpu_budget = 1.0f;
         config.max_wall_seconds = 0.0f;
@@ -144,6 +146,14 @@ namespace rts
         if (document.try_get_bool(root, "export_debug_nav_mesh", boolean_value))
         {
             config.export_debug_nav_mesh = boolean_value;
+        }
+        if (document.try_get_string(root, "measurement_mode", string_value))
+        {
+            config.measurement_mode = string_value;
+        }
+        if (document.try_get_int(root, "correctness_sample_interval", integer_value))
+        {
+            config.correctness_sample_interval = integer_value;
         }
         if (document.try_get_float(root, "report_interval_seconds", float_value))
         {
@@ -330,6 +340,30 @@ namespace rts
             {
                 config.export_debug_nav_mesh = false;
             }
+            else if (argument == "--mode")
+            {
+                if (index + 1 >= argc)
+                {
+                    out_error = "Missing value for --mode";
+                    return false;
+                }
+                index++;
+                config.measurement_mode = argv[index];
+            }
+            else if (argument == "--correctness-sample-interval")
+            {
+                if (index + 1 >= argc)
+                {
+                    out_error = "Missing value for --correctness-sample-interval";
+                    return false;
+                }
+                index++;
+                if (!try_parse_int(argv[index], config.correctness_sample_interval) || config.correctness_sample_interval <= 0)
+                {
+                    out_error = "Invalid positive integer for --correctness-sample-interval";
+                    return false;
+                }
+            }
             else if (argument == "--report-interval")
             {
                 if (index + 1 >= argc)
@@ -418,6 +452,17 @@ namespace rts
         {
             config.total_steps = 1;
         }
+        if (config.correctness_sample_interval <= 0)
+        {
+            config.correctness_sample_interval = 1;
+        }
+        if (config.measurement_mode != "performance" &&
+            config.measurement_mode != "correctness" &&
+            config.measurement_mode != "none")
+        {
+            out_error = "Invalid --mode (expected performance, correctness, or none): " + config.measurement_mode;
+            return false;
+        }
 
         return true;
     }
@@ -428,12 +473,17 @@ namespace rts
         printf("Options:\n");
         printf("  --config <path>                   Load JSON settings file first\n");
         printf("  --output-dir <path>               Directory where .dat and debug.log are written\n");
-        printf("  --scene <name>                    Scene name or 'all' (default: random_dynamic_obstacles)\n");
-        printf("                                    Scenes: blocked_destination, blocked_destination_with_bridge,\n");
+        printf("  --scene <name>                    Scene name or group (default: random_dynamic_obstacles)\n");
+        printf("                                    Groups: all (12 benchmark), diagnostics (4), all_with_diagnostics (16)\n");
+        printf("                                    Benchmark: blocked_destination, blocked_destination_with_bridge,\n");
         printf("                                      central_passage, chained_obstacles, circles,\n");
         printf("                                      rectangle_spawners, rectangle_spawners_circle_obstacles,\n");
         printf("                                      rectangle_spawners_with_obstacles, random_dynamic_obstacles,\n");
-        printf("                                      random_obstacles, random_rotated_obstacles, spiral, all\n");
+        printf("                                      random_obstacles, random_rotated_obstacles, spiral\n");
+        printf("                                    Diagnostics: head_on_pair, opposing_corridor,\n");
+        printf("                                      building_detour, dense_crowd_crossing\n");
+        printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
+        printf("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)\n");
         printf("  --steps <count>                   Number of simulation steps per scene (default: 1000)\n");
         printf("  --sim-seconds <seconds>           Simulated seconds per scene (converted using delta)\n");
         printf("  --delta <seconds>                 Fixed simulation delta per step (default: 0.01666667)\n");

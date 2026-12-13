@@ -1,22 +1,18 @@
-#include "debug_nav_mesh.hpp"
+#include "debug_performance_nav_mesh.hpp"
 #include "rts/math/math_utils.hpp"
 #include <chrono>
-#include "constrainautor/constrainautor_edge_validator.hpp"
 
 namespace rts
 {
-    void DebugNavMesh::start(bool p_run_tests)
+    void DebugPerformanceNavMesh::start()
     {
-        run_edges_constrained_test = p_run_tests;
-        failed_edges_constrained_tests_count = 0;
-
         File fileCreate;
         fileCreate.open("DebugNavMeshCreate.dat");
         fileCreate.write("# allPointsCount GetSubdividedWorldBoundEdges PointsClear AddObstaclesWithConstraints Delaunator Constrainautor allTriangleBounds CalculateTriangleCentroids CalculateEdgesAroundPointsMap FindWalkableEdges FindWalkableTriangles ResolveObstacleHullEdges CalculateHullEdgeTriangulationEdgeToObstacleIndices CalculateSizeOfSmallestHullEdge CreateTriangulationSearch CreateVisitedTriangles Total\n");
         fileCreate.close();
     }
 
-    void DebugNavMesh::Create(
+    void DebugPerformanceNavMesh::Create(
         NavMesh &nav_mesh,
         vector<Obstacle> &obstacles,
         Aabb &bounds,
@@ -59,11 +55,6 @@ namespace rts
         nav_mesh.constrainautor.Create(nav_mesh.delaunator, constraint_edges, reason);
         nav_mesh.constrainautor.ClearTemporaryLists();
         const auto t_constrainautor = std::chrono::high_resolution_clock::now();
-
-        if (run_edges_constrained_test)
-        {
-            failed_edges_constrained_tests_count += ConstrainautorEdgeValidator::edges_constrained_test("edges_constrained_test", nav_mesh.delaunator, constraint_edges);
-        }
 
         nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
         nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);

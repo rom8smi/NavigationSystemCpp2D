@@ -21,6 +21,10 @@ namespace rts
         static constexpr int PATHS_RENDERING = 13;
         static constexpr int FILE_SAVE = 14;
         static constexpr int FILE_LOAD = 15;
+        static constexpr int HEAD_ON_PAIR = 16;
+        static constexpr int OPPOSING_CORRIDOR = 17;
+        static constexpr int BUILDING_DETOUR = 18;
+        static constexpr int DENSE_CROWD_CROSSING = 19;
     };
 }
 

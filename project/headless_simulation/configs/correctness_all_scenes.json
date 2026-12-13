@@ -1,0 +1,16 @@
+{
+  "output_directory": "outputs/correctness_all_scenes",
+  "measurement_mode": "correctness",
+  "correctness_sample_interval": 10,
+  "scene_name": "all_with_diagnostics",
+  "total_steps": 600,
+  "delta": 0.01666667,
+  "use_fixed_seed": true,
+  "seed": 12345,
+  "export_debug_agents_mover": false,
+  "export_debug_nav_mesh": false,
+  "report_interval_seconds": 5.0,
+  "cpu_budget": 1.0,
+  "max_wall_seconds": 0.0,
+  "verbose_godot_prints": false
+}

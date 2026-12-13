@@ -84,6 +84,22 @@ namespace rts
         {
             create_file_load();
         }
+        else if (current_scene_index == NavigationTestsSceneIndices::HEAD_ON_PAIR)
+        {
+            create_head_on_pair_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::OPPOSING_CORRIDOR)
+        {
+            create_opposing_corridor_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::BUILDING_DETOUR)
+        {
+            create_building_detour_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::DENSE_CROWD_CROSSING)
+        {
+            create_dense_crowd_crossing_scene();
+        }
         else
         {
             create_blocked_destination_scene();
@@ -659,6 +675,178 @@ namespace rts
     {
         has_manual_world_bounds = true;
         NavigationFileExport::load(manual_obstacles, manual_world_bounds);
+    }
+
+    void NavigationTestsScene::create_head_on_pair_scene()
+    {
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .position = Float2(-20.0f, 0.0f),
+            .destination = Float2(20.0f, 0.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(20.0f, 0.0f),
+            .destination = Float2(-20.0f, 0.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .position = Float2(-20.0f, 10.0f),
+            .destination = Float2(20.0f, 10.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(20.0f, 10.2f),
+            .destination = Float2(-20.0f, 10.2f),
+            .agent_type = 0});
+    }
+
+    void NavigationTestsScene::create_opposing_corridor_scene()
+    {
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(0.0f, 8.0f),
+            .size = Float3(70.0f, 4.0f, 4.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(0.0f, -8.0f),
+            .size = Float3(70.0f, 4.0f, 4.0f),
+            .is_visible = true,
+            .is_walkable = false});
+
+        manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .center = Float2(-28.0f, 0.0f),
+            .size = Float2(12.0f, 9.0f),
+            .number_to_spawn = 40,
+            .destination = Float2(30.0f, 0.0f),
+            .agent_type = 0,
+            .seed = 10});
+
+        manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .center = Float2(28.0f, 0.0f),
+            .size = Float2(12.0f, 9.0f),
+            .number_to_spawn = 40,
+            .destination = Float2(-30.0f, 0.0f),
+            .agent_type = 0,
+            .seed = 11});
+    }
+
+    void NavigationTestsScene::create_building_detour_scene()
+    {
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(0.0f, 0.0f),
+            .size = Float3(30.0f, 4.0f, 6.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(-18.0f, 16.0f),
+            .size = Float3(18.0f, 4.0f, 5.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(16.0f, -15.0f),
+            .size = Float3(20.0f, 4.0f, 5.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(22.0f, 14.0f),
+            .size = Float3(14.0f, 4.0f, 5.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(26.0f, 18.0f),
+            .size = Float3(5.0f, 4.0f, 14.0f),
+            .is_visible = true,
+            .is_walkable = false});
+
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .position = Float2(-14.0f, -5.0f),
+            .destination = Float2(-14.0f, 5.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(14.0f, -5.0f),
+            .destination = Float2(14.0f, 5.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .position = Float2(-6.0f, -5.0f),
+            .destination = Float2(-6.0f, 5.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(6.0f, -5.0f),
+            .destination = Float2(6.0f, 5.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .position = Float2(-22.0f, 11.0f),
+            .destination = Float2(-22.0f, 22.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(-10.0f, 22.0f),
+            .destination = Float2(10.0f, -8.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .position = Float2(14.0f, -21.0f),
+            .destination = Float2(20.0f, 8.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(19.0f, 19.0f),
+            .destination = Float2(34.0f, 12.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .position = Float2(-30.0f, 0.0f),
+            .destination = Float2(30.0f, 0.0f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(0.0f, -25.0f),
+            .destination = Float2(0.0f, 25.0f),
+            .agent_type = 0});
+    }
+
+    void NavigationTestsScene::create_dense_crowd_crossing_scene()
+    {
+        manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .center = Float2(-32.0f, 0.0f),
+            .size = Float2(18.0f, 18.0f),
+            .number_to_spawn = 100,
+            .destination = Float2(32.0f, 0.0f),
+            .agent_type = 0,
+            .seed = 20});
+        manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .center = Float2(32.0f, 0.0f),
+            .size = Float2(18.0f, 18.0f),
+            .number_to_spawn = 100,
+            .destination = Float2(-32.0f, 0.0f),
+            .agent_type = 0,
+            .seed = 21});
+        manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+            .color = Rgba(0.0f, 0.8f, 0.0f, 1.0f),
+            .center = Float2(0.0f, 32.0f),
+            .size = Float2(18.0f, 18.0f),
+            .number_to_spawn = 100,
+            .destination = Float2(0.0f, -32.0f),
+            .agent_type = 0,
+            .seed = 22});
+        manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+            .color = Rgba(1.0f, 0.8f, 0.0f, 1.0f),
+            .center = Float2(0.0f, -32.0f),
+            .size = Float2(18.0f, 18.0f),
+            .number_to_spawn = 100,
+            .destination = Float2(0.0f, 32.0f),
+            .agent_type = 0,
+            .seed = 23});
     }
 
     void NavigationTestsScene::reset()

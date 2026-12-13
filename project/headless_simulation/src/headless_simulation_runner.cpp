@@ -8,6 +8,9 @@
 #include <thread>
 #include "rts/godot_wrapper/godot_utils.hpp"
 #include "rts/math/random.hpp"
+#include "rts/navigation/debug_performance/debug_performance_navigation_system.hpp"
+#include "rts/navigation/debug_correctness/debug_correctness_navigation_system.hpp"
+#include "rts/navigation/debug_correctness/debug_correctness_nav_mesh.hpp"
 #include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 
 #ifndef _WIN32
@@ -45,47 +48,90 @@ namespace rts
         out_scene_indices.clear();
         out_scene_names.clear();
 
-        struct SceneEntry
-        {
-            const char *name;
-            int index;
+        const char *entry_names[] = {
+            "blocked_destination",
+            "blocked_destination_with_bridge",
+            "central_passage",
+            "chained_obstacles",
+            "circles",
+            "rectangle_spawners",
+            "rectangle_spawners_circle_obstacles",
+            "rectangle_spawners_with_obstacles",
+            "random_dynamic_obstacles",
+            "random_obstacles",
+            "random_rotated_obstacles",
+            "spiral",
+            "manual_agent_controller",
+            "paths_rendering",
+            "head_on_pair",
+            "opposing_corridor",
+            "building_detour",
+            "dense_crowd_crossing",
         };
 
-        const SceneEntry entries[] = {
-            {"blocked_destination", NavigationTestsSceneIndices::BLOCKED_DESTINATION},
-            {"blocked_destination_with_bridge", NavigationTestsSceneIndices::BLOCKED_DESTINATION_WITH_BRIDGE},
-            {"central_passage", NavigationTestsSceneIndices::CENTRAL_PASSAGE},
-            {"chained_obstacles", NavigationTestsSceneIndices::CHAINED_OBSTACLES},
-            {"circles", NavigationTestsSceneIndices::CIRCLES},
-            {"rectangle_spawners", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS},
-            {"rectangle_spawners_circle_obstacles", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES},
-            {"rectangle_spawners_with_obstacles", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_WITH_OBSTACLES},
-            {"random_dynamic_obstacles", NavigationTestsSceneIndices::RANDOM_DYNAMIC_OBSTACLES},
-            {"random_obstacles", NavigationTestsSceneIndices::RANDOM_OBSTACLES},
-            {"random_rotated_obstacles", NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES},
-            {"spiral", NavigationTestsSceneIndices::SPIRAL},
-            {"manual_agent_controller", NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER},
-            {"paths_rendering", NavigationTestsSceneIndices::PATHS_RENDERING},
+        const int entry_indices[] = {
+            NavigationTestsSceneIndices::BLOCKED_DESTINATION,
+            NavigationTestsSceneIndices::BLOCKED_DESTINATION_WITH_BRIDGE,
+            NavigationTestsSceneIndices::CENTRAL_PASSAGE,
+            NavigationTestsSceneIndices::CHAINED_OBSTACLES,
+            NavigationTestsSceneIndices::CIRCLES,
+            NavigationTestsSceneIndices::RECTANGLE_SPAWNERS,
+            NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES,
+            NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_WITH_OBSTACLES,
+            NavigationTestsSceneIndices::RANDOM_DYNAMIC_OBSTACLES,
+            NavigationTestsSceneIndices::RANDOM_OBSTACLES,
+            NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES,
+            NavigationTestsSceneIndices::SPIRAL,
+            NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER,
+            NavigationTestsSceneIndices::PATHS_RENDERING,
+            NavigationTestsSceneIndices::HEAD_ON_PAIR,
+            NavigationTestsSceneIndices::OPPOSING_CORRIDOR,
+            NavigationTestsSceneIndices::BUILDING_DETOUR,
+            NavigationTestsSceneIndices::DENSE_CROWD_CROSSING,
         };
 
-        int entry_count = sizeof(entries) / sizeof(entries[0]);
+        int entry_count = sizeof(entry_names) / sizeof(entry_names[0]);
         int benchmark_count = 12;
+        int diagnostics_start = 14;
         if (scene_name == "all")
         {
             for (int i = 0; i < benchmark_count; i++)
             {
-                out_scene_indices.push_back(entries[i].index);
-                out_scene_names.push_back(entries[i].name);
+                out_scene_indices.push_back(entry_indices[i]);
+                out_scene_names.push_back(entry_names[i]);
+            }
+            return true;
+        }
+        if (scene_name == "diagnostics")
+        {
+            for (int i = diagnostics_start; i < entry_count; i++)
+            {
+                out_scene_indices.push_back(entry_indices[i]);
+                out_scene_names.push_back(entry_names[i]);
+            }
+            return true;
+        }
+        if (scene_name == "all_with_diagnostics")
+        {
+            for (int i = 0; i < benchmark_count; i++)
+            {
+                out_scene_indices.push_back(entry_indices[i]);
+                out_scene_names.push_back(entry_names[i]);
+            }
+            for (int i = diagnostics_start; i < entry_count; i++)
+            {
+                out_scene_indices.push_back(entry_indices[i]);
+                out_scene_names.push_back(entry_names[i]);
             }
             return true;
         }
 
         for (int i = 0; i < entry_count; i++)
         {
-            if (scene_name == entries[i].name)
+            if (scene_name == entry_names[i])
             {
-                out_scene_indices.push_back(entries[i].index);
-                out_scene_names.push_back(entries[i].name);
+                out_scene_indices.push_back(entry_indices[i]);
+                out_scene_names.push_back(entry_names[i]);
                 return true;
             }
         }
@@ -131,12 +177,16 @@ namespace rts
             return 1;
         }
 
+        bool is_performance_mode = (config.measurement_mode == "performance");
+        bool is_correctness_mode = (config.measurement_mode == "correctness");
+
         printf("=== NavigationSystemCpp2D Headless Simulation ===\n");
         if (config.config_file_path.size() > 0)
         {
             printf("Config          : %s\n", config.config_file_path.c_str());
         }
         printf("Output dir      : %s\n", absolute_output_directory.string().c_str());
+        printf("Mode            : %s\n", config.measurement_mode.c_str());
         printf("Scene           : %s (%zu scene%s)\n",
                config.scene_name.c_str(),
                scene_indices.size(),
@@ -147,10 +197,22 @@ namespace rts
                config.total_steps * config.delta);
         printf("RNG Seed        : %s\n",
                config.use_fixed_seed ? to_string(config.seed).c_str() : "wall-clock");
-        printf("Measurements    : DebugAgentsMover=%s (every %d), DebugNavMeshCreate=%s\n",
-               config.export_debug_agents_mover ? "ON" : "OFF",
-               config.debug_agents_mover_interval,
-               config.export_debug_nav_mesh ? "ON" : "OFF");
+        if (is_performance_mode)
+        {
+            printf("Measurements    : DebugAgentsMover=%s (every %d), DebugNavMeshCreate=%s\n",
+                   config.export_debug_agents_mover ? "ON" : "OFF",
+                   config.debug_agents_mover_interval,
+                   config.export_debug_nav_mesh ? "ON" : "OFF");
+        }
+        else if (is_correctness_mode)
+        {
+            printf("Measurements    : Correctness Diagnostics (time-series every %d steps)\n",
+                   config.correctness_sample_interval);
+        }
+        else
+        {
+            printf("Measurements    : OFF\n");
+        }
         printf("CPU budget      : %.0f%% | Progress interval: %.2fs\n",
                config.cpu_budget * 100.0f,
                config.report_interval_seconds);
@@ -166,33 +228,29 @@ namespace rts
 
         int total_requested_steps = config.total_steps * static_cast<int>(scene_indices.size());
 
-        if (config.export_debug_agents_mover)
+        DebugPerformanceNavigationSystem debug_performance_navigation_system;
+        if (is_performance_mode)
         {
-            main_system.navigation_system.use_debug_agents_mover = true;
-            main_system.navigation_system.debug_agents_mover.start();
-            main_system.navigation_system.debug_agents_mover.debug_count = config.debug_agents_mover_interval;
-            main_system.navigation_system.debug_agents_mover.number_of_debug_steps_to_finish =
-                (total_requested_steps / config.debug_agents_mover_interval) + 2;
-        }
-        else
-        {
-            main_system.navigation_system.use_debug_agents_mover = false;
+            debug_performance_navigation_system.start(
+                config.export_debug_agents_mover,
+                config.debug_agents_mover_interval,
+                (total_requested_steps / config.debug_agents_mover_interval) + 2,
+                config.export_debug_nav_mesh,
+                main_system.navigation_system.nav_mesh_build_count);
         }
 
-        bool enable_debug_nav_mesh = config.export_debug_nav_mesh || config.parity_summary_path.size() > 0;
-        if (enable_debug_nav_mesh)
+        DebugCorrectnessNavigationSystem debug_correctness_navigation_system;
+        CorrectnessConfig correctness_config = CorrectnessConfig::create_default();
+        if (is_correctness_mode)
         {
-            main_system.navigation_system.use_debug_nav_mesh = true;
-            bool run_constrained_tests = config.parity_summary_path.size() > 0;
-#ifdef DEBUG_ENABLED
-            run_constrained_tests = true;
-#endif
-            main_system.navigation_system.debug_nav_mesh.start(run_constrained_tests);
+            correctness_config.time_series_sample_interval = config.correctness_sample_interval;
+            debug_correctness_navigation_system.start(
+                correctness_config,
+                main_system.navigation_system.nav_mesh_build_count);
         }
-        else
-        {
-            main_system.navigation_system.use_debug_nav_mesh = false;
-        }
+
+        bool check_constrained_edges = config.parity_summary_path.size() > 0 || config.fail_on_constrained_edge_errors;
+        int last_parity_nav_mesh_build_count = main_system.navigation_system.nav_mesh_build_count;
 
         ostringstream parity_json;
         if (config.parity_summary_path.size() > 0)
@@ -226,7 +284,7 @@ namespace rts
                 break;
             }
 
-            int scene_failed_before = main_system.navigation_system.debug_nav_mesh.failed_edges_constrained_tests_count;
+            int scene_failed_delta = 0;
             auto scene_load_begin = std::chrono::steady_clock::now();
             main_system.navigation_tests_system.set_scene_to_load(
                 scene_indices[s],
@@ -234,6 +292,32 @@ namespace rts
                 main_system.godot_world,
                 main_system.multimeshes_system);
             double scene_load_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - scene_load_begin).count();
+
+            if (is_performance_mode)
+            {
+                debug_performance_navigation_system.observe_external_nav_mesh_build(
+                    main_system.navigation_system,
+                    "scene_load:" + scene_names[s]);
+            }
+            else if (is_correctness_mode)
+            {
+                debug_correctness_navigation_system.on_scene_started(
+                    scene_names[s],
+                    scene_indices[s],
+                    main_system.navigation_system);
+            }
+
+            if (check_constrained_edges &&
+                main_system.navigation_system.nav_mesh_build_count != last_parity_nav_mesh_build_count)
+            {
+                int builds_delta = main_system.navigation_system.nav_mesh_build_count - last_parity_nav_mesh_build_count;
+                last_parity_nav_mesh_build_count = main_system.navigation_system.nav_mesh_build_count;
+                scene_failed_delta += DebugCorrectnessNavMesh::count_failed_constrained_edges_for_incremental_builds(
+                    main_system.navigation_system.navMesh,
+                    main_system.navigation_system.obstacles,
+                    main_system.navigation_system.paddedWorldBounds,
+                    builds_delta);
+            }
 
             printf("[Scene %zu/%zu: %s] loaded in %.2f ms | agents=%zu obstacles=%zu triangles=%zu\n",
                    s + 1,
@@ -278,10 +362,47 @@ namespace rts
                 }
 
                 auto tick_begin = std::chrono::steady_clock::now();
-                main_system.update(config.delta);
+                if (is_performance_mode)
+                {
+                    main_system.godot_screen_system.update(main_system.godot_world);
+                    debug_performance_navigation_system.update(main_system.navigation_system, config.delta);
+                    main_system.navigation_tests_system.update(
+                        main_system.navigation_system,
+                        main_system.godot_world,
+                        main_system.multimeshes_system,
+                        config.delta);
+                    main_system.mouse_motion.clear_wheel_delta();
+                }
+                else
+                {
+                    main_system.update(config.delta);
+                }
                 auto tick_end = std::chrono::steady_clock::now();
 
                 double tick_ms = std::chrono::duration<double, std::milli>(tick_end - tick_begin).count();
+
+                if (is_performance_mode)
+                {
+                    debug_performance_navigation_system.observe_external_nav_mesh_build(
+                        main_system.navigation_system,
+                        "dynamic_rebuild:" + scene_names[s]);
+                }
+                else if (is_correctness_mode)
+                {
+                    debug_correctness_navigation_system.after_step(
+                        main_system.navigation_system,
+                        step + 1,
+                        config.delta);
+                }
+
+                if (check_constrained_edges &&
+                    main_system.navigation_system.nav_mesh_build_count != last_parity_nav_mesh_build_count)
+                {
+                    last_parity_nav_mesh_build_count = main_system.navigation_system.nav_mesh_build_count;
+                    scene_failed_delta += DebugCorrectnessNavMesh::count_failed_constrained_edges(
+                        main_system.navigation_system.navMesh,
+                        main_system.navigation_system.obstacles);
+                }
                 completed_steps_total++;
                 scene_completed_steps++;
                 window_steps++;
@@ -347,9 +468,12 @@ namespace rts
             }
 
             double scene_avg_tick_ms = scene_completed_steps > 0 ? (scene_tick_ms_sum / scene_completed_steps) : 0.0;
-            int scene_failed_after = main_system.navigation_system.debug_nav_mesh.failed_edges_constrained_tests_count;
-            int scene_failed_delta = scene_failed_after - scene_failed_before;
-            total_failed_edges_constrained_tests = scene_failed_after;
+            total_failed_edges_constrained_tests += scene_failed_delta;
+
+            if (is_correctness_mode)
+            {
+                debug_correctness_navigation_system.on_scene_finished(main_system.navigation_system);
+            }
 
             if (config.parity_summary_path.size() > 0)
             {
@@ -409,9 +533,13 @@ namespace rts
             }
         }
 
-        if (config.export_debug_agents_mover)
+        if (is_performance_mode)
         {
-            main_system.navigation_system.debug_agents_mover.file.close();
+            debug_performance_navigation_system.finish();
+        }
+        else if (is_correctness_mode)
+        {
+            debug_correctness_navigation_system.finish();
         }
 
         double total_wall_seconds = std::chrono::duration<double>(
@@ -428,13 +556,19 @@ namespace rts
                main_system.navigation_system.agents.size(),
                main_system.navigation_system.obstacles.size(),
                main_system.navigation_system.navMesh.allTriangles.size());
-        if (config.export_debug_agents_mover)
+        if (is_performance_mode && config.export_debug_agents_mover)
         {
             printf("Exported        : %s\n", (absolute_output_directory / "DebugAgentsMover.dat").string().c_str());
         }
-        if (config.export_debug_nav_mesh)
+        if (is_performance_mode && config.export_debug_nav_mesh)
         {
             printf("Exported        : %s\n", (absolute_output_directory / "DebugNavMeshCreate.dat").string().c_str());
+        }
+        if (is_correctness_mode)
+        {
+            printf("Exported        : %s\n", (absolute_output_directory / correctness_config.summary_file_name).string().c_str());
+            printf("Exported        : %s\n", (absolute_output_directory / correctness_config.time_series_file_name).string().c_str());
+            printf("Exported        : %s\n", (absolute_output_directory / correctness_config.anomalies_file_name).string().c_str());
         }
         printf("Log             : %s\n", (absolute_output_directory / "debug.log").string().c_str());
         fflush(stdout);

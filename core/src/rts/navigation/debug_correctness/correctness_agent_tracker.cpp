@@ -1,0 +1,23 @@
+#include "correctness_agent_tracker.hpp"
+
+namespace rts
+{
+    CorrectnessAgentTracker::CorrectnessAgentTracker()
+    {
+        previous_position = Float2(0.0f, 0.0f);
+        previous_velocity = Float2(0.0f, 0.0f);
+        has_previous = false;
+        arrived = false;
+        arrival_step = -1;
+        previous_repath_failures = 0;
+        window_head = 0;
+        window_count = 0;
+        last_checked_waypoint_count = 0;
+        last_checked_destination = Float2(0.0f, 0.0f);
+        last_checked_first_waypoint = Float2(0.0f, 0.0f);
+        has_checked_path = false;
+        steps_tracked = 0;
+        shaking_steps = 0;
+        frozen_steps = 0;
+    }
+}

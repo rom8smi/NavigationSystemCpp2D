@@ -1,22 +1,33 @@
-#include "debug_agents_mover.hpp"
+#include "debug_performance_agents_mover.hpp"
 #include "rts/debug/debug.hpp"
 #include <chrono>
 
 namespace rts
 {
-    void DebugAgentsMover::start()
+    DebugPerformanceAgentsMover::DebugPerformanceAgentsMover()
     {
         debug_count = 3;
         debug_count_passed = 0;
         total_time_passed = 0.0f;
         number_of_debug_steps = 0;
         number_of_debug_steps_to_finish = 15000;
+        is_file_open = false;
+    }
+
+    void DebugPerformanceAgentsMover::start(int p_debug_count, int p_max_debug_steps)
+    {
+        debug_count = p_debug_count > 0 ? p_debug_count : 1;
+        debug_count_passed = 0;
+        total_time_passed = 0.0f;
+        number_of_debug_steps = 0;
+        number_of_debug_steps_to_finish = p_max_debug_steps;
 
         file.open("DebugAgentsMover.dat");
         file.write("# time repath calculate_path_velocities find_neighbours calculate_velocities_from_neighbours \n");
+        is_file_open = true;
     }
 
-    void DebugAgentsMover::update(
+    void DebugPerformanceAgentsMover::update(
         AgentsMover &system,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
@@ -46,7 +57,7 @@ namespace rts
 
             if (number_of_debug_steps >= number_of_debug_steps_to_finish)
             {
-                file.close();
+                finish();
             }
         }
         else
@@ -63,7 +74,7 @@ namespace rts
         }
     }
 
-    void DebugAgentsMover::process_debug(
+    void DebugPerformanceAgentsMover::process_debug(
         AgentsMover &system,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
@@ -115,7 +126,7 @@ namespace rts
         Debug::log(to_string(debug_steps_fraction));
     }
 
-    void DebugAgentsMover::process_regular(
+    void DebugPerformanceAgentsMover::process_regular(
         AgentsMover &system,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
@@ -133,5 +144,14 @@ namespace rts
             navMesh,
             pathfinding,
             delta);
+    }
+
+    void DebugPerformanceAgentsMover::finish()
+    {
+        if (is_file_open)
+        {
+            file.close();
+            is_file_open = false;
+        }
     }
 }

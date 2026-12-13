@@ -4,8 +4,6 @@
 #include "pathfinding.hpp"
 #include "agents_mover.hpp"
 #include "agent_type.hpp"
-#include "debug_nav_mesh.hpp"
-#include "debug_agents_mover.hpp"
 
 #include <vector>
 
@@ -16,15 +14,12 @@ namespace rts
     struct NavigationSystem
     {
         NavMesh navMesh;
-        DebugNavMesh debug_nav_mesh;
         Pathfinding pathfinding;
         AgentsMover agentsMover;
-        DebugAgentsMover debug_agents_mover;
-        bool use_debug_agents_mover;
-        bool use_debug_nav_mesh;
         bool nav_mesh_updated;
         bool nav_mesh_rebuild_needed;
         string nav_mesh_rebuild_reason;
+        int nav_mesh_build_count;
 
         vector<Agent> agents;
         vector<Float2> agentPositions;
@@ -38,7 +33,7 @@ namespace rts
 
         float largestAgentRadius;
 
-        void start(const vector<AgentType> &p_agent_types, bool p_run_tests);
+        void start(const vector<AgentType> &p_agent_types);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason);
         void request_nav_mesh_rebuild(const string &p_reason);

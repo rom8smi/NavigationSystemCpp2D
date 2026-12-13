@@ -57,6 +57,10 @@ namespace rts
         void create_manual_agent_controller_scene();
         void create_paths_rendering_scene();
         void create_file_load();
+        void create_head_on_pair_scene();
+        void create_opposing_corridor_scene();
+        void create_building_detour_scene();
+        void create_dense_crowd_crossing_scene();
         void reset();
     };
 }

@@ -1,21 +1,23 @@
-#ifndef RTS_DEBUG_AGENTS_MOVER_HPP
-#define RTS_DEBUG_AGENTS_MOVER_HPP
+#ifndef RTS_DEBUG_PERFORMANCE_AGENTS_MOVER_HPP
+#define RTS_DEBUG_PERFORMANCE_AGENTS_MOVER_HPP
 
-#include "agents_mover.hpp"
+#include "rts/navigation/agents_mover.hpp"
 #include "rts/file/file.hpp"
 
 namespace rts
 {
-    struct DebugAgentsMover
+    struct DebugPerformanceAgentsMover
     {
         int debug_count;
         int debug_count_passed;
         float total_time_passed;
         int number_of_debug_steps;
         int number_of_debug_steps_to_finish;
+        bool is_file_open;
         File file;
 
-        void start();
+        DebugPerformanceAgentsMover();
+        void start(int p_debug_count, int p_max_debug_steps);
         void update(
             AgentsMover &system,
             vector<Agent> &agents,
@@ -43,6 +45,7 @@ namespace rts
             NavMesh &navMesh,
             Pathfinding &pathfinding,
             float delta);
+        void finish();
     };
 }
 
