@@ -66,6 +66,8 @@ namespace rts
 
         int64_t direction_motion_samples;
         int64_t direction_reversal_events;
+        int64_t forward_motion_samples;
+        int64_t lateral_wobble_events;
         int64_t window_active_samples;
         int64_t shaking_agent_steps;
         int64_t frozen_agent_steps;

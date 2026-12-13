@@ -366,6 +366,7 @@ namespace rts
             json << "        \"live_paths_checked\": " << scene_results[i].pathfinding.live_paths_checked << ",\n";
             json << "        \"total_paths_evaluated\": " << scene_results[i].pathfinding.total_paths_evaluated << ",\n";
             json << "        \"unwalkable_segment_violations_count\": " << scene_results[i].pathfinding.unwalkable_segment_violations_count << ",\n";
+            json << "        \"boundary_detour_waypoints_count\": " << scene_results[i].pathfinding.boundary_detour_waypoints_count << ",\n";
             json << "        \"suboptimality_ratio_mean\": " << scene_results[i].pathfinding.suboptimality_ratio_mean << ",\n";
             json << "        \"suboptimality_ratio_p95\": " << scene_results[i].pathfinding.suboptimality_ratio_p95 << ",\n";
             json << "        \"suboptimality_ratio_max\": " << scene_results[i].pathfinding.suboptimality_ratio_max << ",\n";
@@ -397,6 +398,9 @@ namespace rts
             json << "        \"severe_overlap_agent_step_fraction\": " << scene_results[i].agents.severe_overlap_agent_step_fraction << ",\n";
             json << "        \"near_field_clean_pass_ratio\": " << scene_results[i].agents.near_field_clean_pass_ratio << ",\n";
             json << "        \"direction_reversal_rate\": " << scene_results[i].agents.direction_reversal_rate << ",\n";
+            json << "        \"forward_motion_samples\": " << scene_results[i].agents.forward_motion_samples << ",\n";
+            json << "        \"lateral_wobble_events\": " << scene_results[i].agents.lateral_wobble_events << ",\n";
+            json << "        \"lateral_wobble_rate\": " << scene_results[i].agents.lateral_wobble_rate << ",\n";
             json << "        \"angular_jitter_deg_mean\": " << scene_results[i].agents.angular_jitter_deg_mean << ",\n";
             json << "        \"angular_jitter_deg_p95\": " << scene_results[i].agents.angular_jitter_deg_p95 << ",\n";
             json << "        \"displacement_efficiency_mean\": " << scene_results[i].agents.displacement_efficiency_mean << ",\n";
@@ -453,21 +457,25 @@ namespace rts
     void DebugCorrectnessNavigationSystem::print_summary_table()
     {
         printf("\n=== Navigation Correctness Summary ===\n");
-        printf("%-35s %5s %5s %6s %7s %7s %7s %7s %7s %7s %7s %6s\n",
-               "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "OvlpFr", "ClsSpd", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk", "CrnrSt");
-        printf("--------------------------------------------------------------------------------------------------------------------\n");
+        printf("%-35s %5s %5s %6s %7s %6s %7s %7s %7s %7s %7s %7s %7s %7s %7s %6s\n",
+               "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "BndDet", "OvlpFr", "SevOvlp", "PenP95", "ClsSpd", "WoblFr", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk", "CrnrSt");
+        printf("-----------------------------------------------------------------------------------------------------------------------------------------------------------\n");
 
         int scenes_count = scene_results.size();
         for (int i = 0; i < scenes_count; i++)
         {
-            printf("%-35s %5d %5d %6.2f %7.2f %7.3f %7.3f %7.3f %7.3f %7.3f %7lld %6lld\n",
+            printf("%-35s %5d %5d %6.2f %7.2f %6d %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7lld %6lld\n",
                    scene_results[i].scene_name.c_str(),
                    scene_results[i].nav_mesh.failed_constrained_edges_count,
                    scene_results[i].nav_mesh.enclosed_pockets_count,
                    scene_results[i].pathfinding.suboptimality_ratio_max,
                    scene_results[i].pathfinding.midpoint_bloat_ratio_mean,
+                   scene_results[i].pathfinding.boundary_detour_waypoints_count,
                    scene_results[i].agents.overlap_agent_step_fraction,
+                   scene_results[i].agents.severe_overlap_agent_step_fraction,
+                   scene_results[i].agents.penetration_ratio_p95,
                    scene_results[i].agents.closing_speed_ratio_mean,
+                   scene_results[i].agents.lateral_wobble_rate,
                    scene_results[i].agents.shaking_agent_step_fraction,
                    scene_results[i].agents.frozen_agent_step_fraction,
                    scene_results[i].agents.arrival_fraction,

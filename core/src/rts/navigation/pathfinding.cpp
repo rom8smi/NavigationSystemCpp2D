@@ -42,6 +42,9 @@ namespace rts
         additionalCostsModified.clear();
         nodeEdgeRefsInverted.clear();
         nodeEdgeRefs.clear();
+        edge_node_point_a.clear();
+        edge_node_point_b.clear();
+        node_entry_points.clear();
 
         int all_points_count = navMesh.allPoints.size();
         for (int i = 0; i < all_points_count; i++)
@@ -100,6 +103,9 @@ namespace rts
         additionalCosts.clear();
         additionalCostsModified.clear();
         nodeEdgeRefsInverted.clear();
+        edge_node_point_a.clear();
+        edge_node_point_b.clear();
+        node_entry_points.clear();
 
         nodeEdgeRefs.resize(navMesh.delaunator.trianglesLen);
 
@@ -158,7 +164,9 @@ namespace rts
                     int p = navMesh.delaunator.triangles[e];
                     int q = navMesh.delaunator.triangles[Delaunator::NextHalfedge(e)];
 
-                    Float2 center = (navMesh.allPoints[p] + navMesh.allPoints[q]) * 0.5f;
+                    Float2 pointP = navMesh.allPoints[p];
+                    Float2 pointQ = navMesh.allPoints[q];
+                    Float2 center = (pointP + pointQ) * 0.5f;
 
                     int currentNodesCount = nodes.size();
                     reusable_node_indices_in_triangle[i] = currentNodesCount;
@@ -170,6 +178,9 @@ namespace rts
                         .heapIndex = -1,
                         .isInClosedSet = false});
                     nodePositions.push_back(center);
+                    edge_node_point_a.push_back(pointP);
+                    edge_node_point_b.push_back(pointQ);
+                    node_entry_points.push_back(center);
                     edge_node_neighbour_counts.push_back(0);
                     for (int s = 0; s < edge_node_neighbour_stride; s++)
                     {
@@ -201,6 +212,9 @@ namespace rts
         {
             nodes.push_back(PathfindingNode());
             nodePositions.push_back(Float2(0.0f, 0.0f));
+            edge_node_point_a.push_back(Float2(0.0f, 0.0f));
+            edge_node_point_b.push_back(Float2(0.0f, 0.0f));
+            node_entry_points.push_back(Float2(0.0f, 0.0f));
             edge_node_neighbour_counts.push_back(0);
             for (int s = 0; s < edge_node_neighbour_stride; s++)
             {
@@ -259,6 +273,17 @@ namespace rts
             }
 
             newTargetPos = navMesh.FindNearestObstacleHullEdgePointToTarget(lowestCostNode, newTargetPos, targetPos);
+            if (navMesh.FindWalkableTriangleForPoint(newTargetPos) == -1)
+            {
+                Float2 inwardReference = nodePositions[path.lowestHCostNode];
+                Float2 toInward = inwardReference - newTargetPos;
+                float toInwardLength = toInward.length();
+                if (toInwardLength > 1e-5f)
+                {
+                    float nudge = MathUtils::min(0.05f, toInwardLength * 0.5f);
+                    newTargetPos = newTargetPos + toInward * (nudge / toInwardLength);
+                }
+            }
             path = FindPathWithOrWithoutIterations(startPos, newTargetPos, navMesh);
         }
 
@@ -276,6 +301,10 @@ namespace rts
 
     Path Pathfinding::FindPathWithIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
+        if (navMesh.FindWalkableTriangleForPoint(startPos) == -1)
+        {
+            startPos = navMesh.TryMoveToWalkableArea(startPos).position;
+        }
         for (int i = 0; i < 2; i++)
         {
             targetPos = navMesh.TryMoveToWalkableArea(targetPos).position;
@@ -336,6 +365,10 @@ namespace rts
 
     Path Pathfinding::FindPathWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
+        if (navMesh.FindWalkableTriangleForPoint(startPos) == -1)
+        {
+            startPos = navMesh.TryMoveToWalkableArea(startPos).position;
+        }
         for (int i = 0; i < 2; i++)
         {
             targetPos = navMesh.TryMoveToWalkableArea(targetPos).position;
@@ -362,6 +395,8 @@ namespace rts
         {
             startTriangle = UpdatePositionNodeEdges(startPos, navMesh, startNode);
             targetTriangle = UpdatePositionNodeEdges(targetPos, navMesh, targetNode);
+            node_entry_points[startNode] = startPos;
+            node_entry_points[targetNode] = targetPos;
         }
         else
         {
@@ -377,7 +412,7 @@ namespace rts
 
         if (startTriangle != -1 && targetTriangle != -1)
         {
-            if (startTriangle == targetTriangle)
+            if (startTriangle == targetTriangle || navMesh.CanPointsBeReachedInStraightLine(startPos, targetPos))
             {
                 openSet.Clear(nodes);
                 closedSet.clear();
@@ -406,6 +441,7 @@ namespace rts
                     break;
                 }
 
+                Float2 currentEntry = triangleEdgesMode ? node_entry_points[currentNode] : nodePositions[currentNode];
                 int neighboursCount = triangleEdgesMode ? edge_node_neighbour_counts[currentNode] : nodeNeighbours[currentNode].size();
                 int edgeNeighboursOffset = currentNode * edge_node_neighbour_stride;
 
@@ -415,14 +451,58 @@ namespace rts
 
                     if (!nodes[neighbour].isInClosedSet)
                     {
-                        float newMovementCostToNeighbour = nodes[currentNode].gCost + GetDistance(currentNode, neighbour);
+                        Float2 candidateEntry = Float2(0.0f, 0.0f);
+                        float stepCost = 0.0f;
+                        if (triangleEdgesMode)
+                        {
+                            if (neighbour == targetNode)
+                            {
+                                candidateEntry = targetPos;
+                                stepCost = (targetPos - currentEntry).length();
+                            }
+                            else
+                            {
+                                candidateEntry = ComputePortalCrossingPoint(
+                                    currentEntry,
+                                    edge_node_point_a[neighbour],
+                                    edge_node_point_b[neighbour],
+                                    targetPos);
+                                stepCost = (candidateEntry - currentEntry).length() + 1e-4f;
+                            }
+                        }
+                        else
+                        {
+                            stepCost = GetDistance(currentNode, neighbour);
+                        }
+
+                        float newMovementCostToNeighbour = nodes[currentNode].gCost + stepCost;
                         if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
                         {
                             node = nodes[neighbour];
                             node.gCost = newMovementCostToNeighbour;
                             nodes[neighbour] = node;
 
-                            float hCost = GetDistance(neighbour, targetNode);
+                            if (triangleEdgesMode)
+                            {
+                                node_entry_points[neighbour] = candidateEntry;
+                            }
+
+                            float hCost = 0.0f;
+                            if (triangleEdgesMode)
+                            {
+                                if (neighbour != targetNode)
+                                {
+                                    hCost = DistancePointToSegment(
+                                        targetPos,
+                                        edge_node_point_a[neighbour],
+                                        edge_node_point_b[neighbour]);
+                                }
+                            }
+                            else
+                            {
+                                hCost = GetDistance(neighbour, targetNode);
+                            }
+
                             if (hCost < lowestHCost)
                             {
                                 lowestHCostNode = neighbour;
@@ -457,7 +537,7 @@ namespace rts
 
             if (triangleEdgesMode)
             {
-                SimplifyPathEdges(waypoints, reusable_waypoint_indices, navMesh);
+                SimplifyPathEdges(waypoints, reusable_waypoint_indices, targetTriangle, navMesh);
             }
             else
             {
@@ -565,6 +645,7 @@ namespace rts
     void Pathfinding::SimplifyPathEdges(
         vector<Float2> &waypoints,
         vector<int> &waypointIndices,
+        int targetTriangle,
         NavMesh &navMesh)
     {
         int waypointIndicesCount = waypointIndices.size();
@@ -582,6 +663,8 @@ namespace rts
         reusable_left_portals[waypointIndicesCount - 1] = -1;
         reusable_right_portals[waypointIndicesCount - 1] = -1;
 
+        int currentTriangle = targetTriangle;
+
         for (int i = 0; i < waypointIndicesCount - 2; i++)
         {
             int previousWaypointIndex = waypointIndices[i];
@@ -589,26 +672,70 @@ namespace rts
             int nextWaypointIndex = waypointIndices[i + 2];
 
             int edgeIndex = nodeEdgeRefsInverted[currentWaypointIndex];
+            int oppositeIndex = navMesh.delaunator.halfedges[edgeIndex];
+            int triEdge = Delaunator::TriangleOfEdge(edgeIndex);
+            int triOpp = oppositeIndex >= 0 ? Delaunator::TriangleOfEdge(oppositeIndex) : -1;
 
-            Float2 pathDirectionA = (nodePositions[currentWaypointIndex] - nodePositions[previousWaypointIndex]).normalized();
-            Float2 pathDirectionB = (nodePositions[nextWaypointIndex] - nodePositions[currentWaypointIndex]).normalized();
-
-            Float2 pathDirection = (pathDirectionA + pathDirectionB) * 0.5f;
-
-            int p = navMesh.delaunator.triangles[edgeIndex];
-            int q = navMesh.delaunator.triangles[Delaunator::NextHalfedge(edgeIndex)];
-
-            Float2 perpendicularDirection = navMesh.allPoints[p] - nodePositions[currentWaypointIndex];
-
-            if (pathDirection.cross(perpendicularDirection) < 0.0f)
+            int exitHalfedge = -1;
+            if (triEdge == currentTriangle)
             {
-                reusable_left_portals[i + 1] = p;
-                reusable_right_portals[i + 1] = q;
+                exitHalfedge = edgeIndex;
+            }
+            else if (triOpp == currentTriangle)
+            {
+                exitHalfedge = oppositeIndex;
+            }
+
+            if (exitHalfedge != -1)
+            {
+                int nextHalf = Delaunator::NextHalfedge(exitHalfedge);
+                int thirdHalf = Delaunator::NextHalfedge(nextHalf);
+                int p = navMesh.delaunator.triangles[exitHalfedge];
+                int q = navMesh.delaunator.triangles[nextHalf];
+                int third = navMesh.delaunator.triangles[thirdHalf];
+
+                Float2 pointP = navMesh.allPoints[p];
+                Float2 pointQ = navMesh.allPoints[q];
+                Float2 pointThird = navMesh.allPoints[third];
+
+                if ((pointP - pointThird).cross(pointQ - pointThird) > 0.0f)
+                {
+                    reusable_left_portals[i + 1] = p;
+                    reusable_right_portals[i + 1] = q;
+                }
+                else
+                {
+                    reusable_left_portals[i + 1] = q;
+                    reusable_right_portals[i + 1] = p;
+                }
+
+                int nextOppositeHalf = navMesh.delaunator.halfedges[exitHalfedge];
+                currentTriangle = nextOppositeHalf >= 0 ? Delaunator::TriangleOfEdge(nextOppositeHalf) : -1;
             }
             else
             {
-                reusable_left_portals[i + 1] = q;
-                reusable_right_portals[i + 1] = p;
+                Float2 pathDirectionA = (nodePositions[currentWaypointIndex] - nodePositions[previousWaypointIndex]).normalized();
+                Float2 pathDirectionB = (nodePositions[nextWaypointIndex] - nodePositions[currentWaypointIndex]).normalized();
+
+                Float2 pathDirection = (pathDirectionA + pathDirectionB) * 0.5f;
+
+                int p = navMesh.delaunator.triangles[edgeIndex];
+                int q = navMesh.delaunator.triangles[Delaunator::NextHalfedge(edgeIndex)];
+
+                Float2 perpendicularDirection = navMesh.allPoints[p] - nodePositions[currentWaypointIndex];
+
+                if (pathDirection.cross(perpendicularDirection) < 0.0f)
+                {
+                    reusable_left_portals[i + 1] = p;
+                    reusable_right_portals[i + 1] = q;
+                }
+                else
+                {
+                    reusable_left_portals[i + 1] = q;
+                    reusable_right_portals[i + 1] = p;
+                }
+
+                currentTriangle = -1;
             }
         }
 
@@ -970,5 +1097,49 @@ namespace rts
         Float2 centerB = nodePositions[nodeB];
 
         return (centerA - centerB).length();
+    }
+
+    Float2 Pathfinding::ComputePortalCrossingPoint(
+        Float2 from_point,
+        Float2 segment_a,
+        Float2 segment_b,
+        Float2 target_point)
+    {
+        if ((target_point - from_point).length_squared() > 1e-8f)
+        {
+            LineSegmentsIntersectionResult intersectionResult = VectorUtils::LineSegmentsIntersection(
+                from_point,
+                target_point,
+                segment_a,
+                segment_b);
+            if (intersectionResult.intersects)
+            {
+                return intersectionResult.intersection;
+            }
+        }
+
+        float distA = (segment_a - from_point).length() + (target_point - segment_a).length();
+        float distB = (segment_b - from_point).length() + (target_point - segment_b).length();
+        if (distA <= distB)
+        {
+            return segment_a;
+        }
+        return segment_b;
+    }
+
+    float Pathfinding::DistancePointToSegment(
+        Float2 point,
+        Float2 segment_a,
+        Float2 segment_b)
+    {
+        Float2 ab = segment_b - segment_a;
+        float abLenSqr = ab.length_squared();
+        if (abLenSqr <= 1e-12f)
+        {
+            return (point - segment_a).length();
+        }
+        float t = MathUtils::clamp((point - segment_a).dot(ab) / abLenSqr, 0.0f, 1.0f);
+        Float2 projection = segment_a + ab * t;
+        return (point - projection).length();
     }
 }

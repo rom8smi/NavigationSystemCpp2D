@@ -11,6 +11,7 @@ namespace rts
         live_paths_checked = 0;
         total_paths_evaluated = 0;
         unwalkable_segment_violations_count = 0;
+        boundary_detour_waypoints_count = 0;
         suboptimality_ratio_mean = 1.0f;
         suboptimality_ratio_p95 = 1.0f;
         suboptimality_ratio_max = 1.0f;

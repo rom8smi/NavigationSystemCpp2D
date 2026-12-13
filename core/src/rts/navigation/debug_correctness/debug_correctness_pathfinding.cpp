@@ -352,6 +352,69 @@ namespace rts
         return false;
     }
 
+    bool DebugCorrectnessPathfinding::has_boundary_detour_waypoint(
+        Float2 start_pos,
+        Float2 target_pos,
+        vector<Float2> &waypoints,
+        NavMesh &nav_mesh)
+    {
+        int wp_count = waypoints.size();
+        int bound_count = nav_mesh.totalNumberOfWorldBoundCorners;
+        if (wp_count < 2 || bound_count <= 0)
+        {
+            return false;
+        }
+
+        float min_x = nav_mesh.worldBounds.minX;
+        float max_x = nav_mesh.worldBounds.maxX;
+        float min_y = nav_mesh.worldBounds.minY;
+        float max_y = nav_mesh.worldBounds.maxY;
+        float border_eps = 0.05f;
+
+        int interior_count = wp_count - 1;
+        for (int i = 0; i < interior_count; i++)
+        {
+            Float2 wp = waypoints[i];
+            if ((wp - start_pos).length_squared() > 0.0025f &&
+                (wp - target_pos).length_squared() > 0.0025f)
+            {
+                for (int b = 0; b < bound_count; b++)
+                {
+                    if ((wp - nav_mesh.allPoints[b]).length_squared() <= 1e-6f)
+                    {
+                        bool same_border_edge = false;
+                        if (MathUtils::abs(wp.x - min_x) <= border_eps &&
+                            (MathUtils::abs(start_pos.x - min_x) <= border_eps || MathUtils::abs(target_pos.x - min_x) <= border_eps))
+                        {
+                            same_border_edge = true;
+                        }
+                        if (MathUtils::abs(wp.x - max_x) <= border_eps &&
+                            (MathUtils::abs(start_pos.x - max_x) <= border_eps || MathUtils::abs(target_pos.x - max_x) <= border_eps))
+                        {
+                            same_border_edge = true;
+                        }
+                        if (MathUtils::abs(wp.y - min_y) <= border_eps &&
+                            (MathUtils::abs(start_pos.y - min_y) <= border_eps || MathUtils::abs(target_pos.y - min_y) <= border_eps))
+                        {
+                            same_border_edge = true;
+                        }
+                        if (MathUtils::abs(wp.y - max_y) <= border_eps &&
+                            (MathUtils::abs(start_pos.y - max_y) <= border_eps || MathUtils::abs(target_pos.y - max_y) <= border_eps))
+                        {
+                            same_border_edge = true;
+                        }
+                        if (!same_border_edge)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     float DebugCorrectnessPathfinding::calculate_polyline_length_from_start(
         Float2 start_pos,
         vector<Float2> &waypoints)
@@ -429,6 +492,23 @@ namespace rts
                     anomaly.scene_name = scene_name;
                     anomaly.step = step;
                     anomaly.severity = 10.0f;
+                    anomaly.detail = string(is_live_agent ? "live agent=" + to_string(agent_index) : "static_probe") +
+                                     " start=(" + to_string(start_pos.x) + "," + to_string(start_pos.y) +
+                                     ") target=(" + to_string(resolved_target.x) + "," + to_string(resolved_target.y) + ")";
+                    anomalies.push_back(anomaly);
+                }
+            }
+
+            if (has_boundary_detour_waypoint(start_pos, resolved_target, actual_waypoints, nav_mesh))
+            {
+                report.boundary_detour_waypoints_count++;
+                if (anomalies.size() < 2000)
+                {
+                    CorrectnessAnomaly anomaly;
+                    anomaly.category = "path_boundary_detour";
+                    anomaly.scene_name = scene_name;
+                    anomaly.step = step;
+                    anomaly.severity = 8.0f;
                     anomaly.detail = string(is_live_agent ? "live agent=" + to_string(agent_index) : "static_probe") +
                                      " start=(" + to_string(start_pos.x) + "," + to_string(start_pos.y) +
                                      ") target=(" + to_string(resolved_target.x) + "," + to_string(resolved_target.y) + ")";

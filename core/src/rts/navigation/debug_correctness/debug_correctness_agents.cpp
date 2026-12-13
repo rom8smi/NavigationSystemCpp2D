@@ -49,6 +49,8 @@ namespace rts
 
         direction_motion_samples = 0;
         direction_reversal_events = 0;
+        forward_motion_samples = 0;
+        lateral_wobble_events = 0;
         window_active_samples = 0;
         shaking_agent_steps = 0;
         frozen_agent_steps = 0;
@@ -322,6 +324,8 @@ namespace rts
                         scene_name,
                         anomalies);
                     trackers[i].arrived = false;
+                    trackers[i].has_previous_forward_motion = false;
+                    trackers[i].lateral_wobble_steps = 0;
                     trackers[i].window_head = 0;
                     trackers[i].window_count = 0;
                 }
@@ -550,6 +554,7 @@ namespace rts
         int step_active_window_agents = 0;
         int step_arrived_agents = 0;
         int step_unwalkable_agents = 0;
+        int live_checks_this_step = 0;
         float rad_to_deg = 180.0f / MathUtils::PI;
 
         for (int i = 0; i < agents_count; i++)
@@ -615,7 +620,8 @@ namespace rts
                 }
 
                 // Area 5: Obstacle-corner snagging check (current waypoint LOS blocked + low forward progress)
-                if (navigation_system.agents[i].followingPath &&
+                if (navigation_system.navMesh.worldBounds.IsInside(pos) &&
+                    navigation_system.agents[i].followingPath &&
                     !trackers[i].arrived &&
                     navigation_system.agents[i].currentWaypointIndex >= 0 &&
                     navigation_system.agents[i].currentWaypointIndex < (int)navigation_system.agents[i].waypoints.size())
@@ -692,13 +698,11 @@ namespace rts
 
                 trackers[i].previous_repath_failures = cur_repath_failures;
 
-                // Live path suboptimality check when path updates (capped per scene and interval-gated)
+                // Live path suboptimality & boundary-detour check when path updates
                 int live_interval = config.live_path_check_step_interval > 0 ? config.live_path_check_step_interval : 1;
                 int wp_count = navigation_system.agents[i].waypoints.size();
                 int current_wp_idx = navigation_system.agents[i].currentWaypointIndex;
-                if ((step == 1 || (step % live_interval) == 0) &&
-                    live_paths_checked_this_scene < config.max_live_path_checks_per_scene &&
-                    navigation_system.agents[i].followingPath &&
+                if (navigation_system.agents[i].followingPath &&
                     wp_count > 0 &&
                     current_wp_idx >= 0 &&
                     current_wp_idx < wp_count)
@@ -714,7 +718,6 @@ namespace rts
                         trackers[i].last_checked_waypoint_count = wp_count;
                         trackers[i].last_checked_destination = navigation_system.agents[i].destination;
                         trackers[i].last_checked_first_waypoint = first_wp;
-                        live_paths_checked_this_scene++;
 
                         vector<Float2> remaining_waypoints;
                         for (int k = current_wp_idx; k < wp_count; k++)
@@ -722,19 +725,50 @@ namespace rts
                             remaining_waypoints.push_back(navigation_system.agents[i].waypoints[k]);
                         }
 
-                        pathfinding_analyzer.evaluate_query(
-                            pos,
-                            navigation_system.agents[i].destination,
-                            true,
-                            i,
-                            &remaining_waypoints,
-                            navigation_system.navMesh,
-                            navigation_system.nav_mesh_build_count,
-                            config,
-                            scene_name,
-                            step,
-                            pathfinding_report,
-                            anomalies);
+                        if ((step == 1 || (step % live_interval) == 0) &&
+                            live_checks_this_step < 4 &&
+                            live_paths_checked_this_scene < config.max_live_path_checks_per_scene)
+                        {
+                            live_checks_this_step++;
+                            live_paths_checked_this_scene++;
+
+                            pathfinding_analyzer.evaluate_query(
+                                pos,
+                                navigation_system.agents[i].destination,
+                                true,
+                                i,
+                                &remaining_waypoints,
+                                navigation_system.navMesh,
+                                navigation_system.nav_mesh_build_count,
+                                config,
+                                scene_name,
+                                step,
+                                pathfinding_report,
+                                anomalies);
+                        }
+                        else
+                        {
+                            if (DebugCorrectnessPathfinding::has_boundary_detour_waypoint(
+                                    pos,
+                                    navigation_system.agents[i].destination,
+                                    remaining_waypoints,
+                                    navigation_system.navMesh))
+                            {
+                                pathfinding_report.boundary_detour_waypoints_count++;
+                                if (anomalies.size() < 2000)
+                                {
+                                    CorrectnessAnomaly anomaly;
+                                    anomaly.category = "path_boundary_detour";
+                                    anomaly.scene_name = scene_name;
+                                    anomaly.step = step;
+                                    anomaly.severity = 8.0f;
+                                    anomaly.detail = "live agent=" + to_string(i) +
+                                                     " start=(" + to_string(pos.x) + "," + to_string(pos.y) +
+                                                     ") target=(" + to_string(navigation_system.agents[i].destination.x) + "," + to_string(navigation_system.agents[i].destination.y) + ")";
+                                    anomalies.push_back(anomaly);
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -769,6 +803,64 @@ namespace rts
                             dense_crowd_progress_sum += forward_progress;
                         }
                     }
+
+                    bool recorded_forward_motion = false;
+                    if (step_agent_overlapped[i] == 0 &&
+                        wp_count > 0 &&
+                        current_wp_idx >= 0 &&
+                        current_wp_idx < wp_count &&
+                        expected_step_dist > 1e-6f)
+                    {
+                        Float2 to_wp = navigation_system.agents[i].waypoints[current_wp_idx] - pos;
+                        float to_wp_len = to_wp.length();
+                        if (to_wp_len > 0.25f)
+                        {
+                            Float2 path_dir = to_wp / to_wp_len;
+                            float forward_speed = vel.dot(path_dir);
+                            if (forward_speed > 0.35f * expected_step_dist)
+                            {
+                                float lateral_speed = vel.cross(path_dir);
+                                if (trackers[i].has_previous_forward_motion &&
+                                    trackers[i].previous_path_direction.dot(path_dir) > 0.95f)
+                                {
+                                    forward_motion_samples++;
+                                    float lat_thresh = 0.15f * expected_step_dist;
+                                    if (MathUtils::abs(lateral_speed) > lat_thresh &&
+                                        MathUtils::abs(trackers[i].previous_lateral_speed) > lat_thresh &&
+                                        (lateral_speed * trackers[i].previous_lateral_speed) < 0.0f)
+                                    {
+                                        lateral_wobble_events++;
+                                        trackers[i].lateral_wobble_steps++;
+                                        if (trackers[i].lateral_wobble_steps == 3 && anomalies.size() < 2000)
+                                        {
+                                            CorrectnessAnomaly anomaly;
+                                            anomaly.category = "agent_lateral_wobble";
+                                            anomaly.scene_name = scene_name;
+                                            anomaly.step = step;
+                                            anomaly.severity = MathUtils::abs(lateral_speed) / expected_step_dist;
+                                            anomaly.detail = "agent=" + to_string(i) +
+                                                             " lat=" + to_string(lateral_speed) +
+                                                             " prev_lat=" + to_string(trackers[i].previous_lateral_speed) +
+                                                             " pos=(" + to_string(pos.x) + "," + to_string(pos.y) + ")";
+                                            anomalies.push_back(anomaly);
+                                        }
+                                    }
+                                }
+                                trackers[i].previous_path_direction = path_dir;
+                                trackers[i].previous_lateral_speed = lateral_speed;
+                                trackers[i].has_previous_forward_motion = true;
+                                recorded_forward_motion = true;
+                            }
+                        }
+                    }
+                    if (!recorded_forward_motion)
+                    {
+                        trackers[i].has_previous_forward_motion = false;
+                    }
+                }
+                else
+                {
+                    trackers[i].has_previous_forward_motion = false;
                 }
 
                 trackers[i].previous_position = pos;
@@ -976,6 +1068,11 @@ namespace rts
         report.direction_reversal_rate = direction_motion_samples > 0
                                              ? (float)direction_reversal_events / (float)direction_motion_samples
                                              : 0.0f;
+        report.forward_motion_samples = forward_motion_samples;
+        report.lateral_wobble_events = lateral_wobble_events;
+        report.lateral_wobble_rate = forward_motion_samples > 0
+                                         ? (float)lateral_wobble_events / (float)forward_motion_samples
+                                         : 0.0f;
         report.angular_jitter_deg_mean = direction_motion_samples > 0
                                              ? (float)(angular_jitter_sum / (double)direction_motion_samples)
                                              : 0.0f;

@@ -24,6 +24,9 @@ namespace rts
         severe_overlap_agent_step_fraction = 0.0f;
         near_field_clean_pass_ratio = 1.0f;
         direction_reversal_rate = 0.0f;
+        forward_motion_samples = 0;
+        lateral_wobble_events = 0;
+        lateral_wobble_rate = 0.0f;
         angular_jitter_deg_mean = 0.0f;
         angular_jitter_deg_p95 = 0.0f;
         displacement_efficiency_mean = 1.0f;

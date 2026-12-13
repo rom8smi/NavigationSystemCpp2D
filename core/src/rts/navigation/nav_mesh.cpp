@@ -524,6 +524,14 @@ namespace rts
 
         for (int i = 0; i < all_triangles_count; i++)
         {
+            if (!worldBounds.IsInside(allTriangleCentroids[i]))
+            {
+                trianglesWalkability[i] = -2;
+            }
+        }
+
+        for (int i = 0; i < all_triangles_count; i++)
+        {
             for (int j = 0; j < 3; j++)
             {
                 int e = 3 * i + j;
@@ -1541,7 +1549,7 @@ namespace rts
                 int triangle = Delaunator::TriangleOfEdge(e);
                 int nextTriangle = Delaunator::TriangleOfEdge(opposite);
 
-                if (trianglesWalkability[triangle] != -1 && trianglesWalkability[nextTriangle] == -1)
+                if (trianglesWalkability[triangle] >= 0 && trianglesWalkability[nextTriangle] == -1)
                 {
                     int obstacleIndex = trianglesWalkability[triangle];
 
@@ -1549,7 +1557,7 @@ namespace rts
                     obstacleHullEdgesByObstacles[obstacleIndex].push_back(i);
                     obstacleHullEdgeObstacleIndices.push_back(obstacleIndex);
                 }
-                else if (trianglesWalkability[triangle] == -1 && trianglesWalkability[nextTriangle] != -1)
+                else if (trianglesWalkability[triangle] == -1 && trianglesWalkability[nextTriangle] >= 0)
                 {
                     int obstacleIndex = trianglesWalkability[nextTriangle];
 
@@ -1613,7 +1621,7 @@ namespace rts
                 float nearestHullEdgeDistanceSqr = MathUtils::FLOAT_MAX_VALUE;
                 Float2 nearestHullEdgePoint = position;
 
-                if (obstacleIndex != -1)
+                if (obstacleIndex >= 0)
                 {
                     int obstacle_intersections_count = obstacleIntersections[obstacleIndex].size();
                     int obstacleIndicesToConsiderCount = obstacle_intersections_count + 1;
@@ -1723,16 +1731,35 @@ namespace rts
 
     bool NavMesh::CanPointsBeReachedInStraightLine(Float2 a, Float2 b)
     {
-        Float2 direction = (b - a).normalized() * 0.001f;
-        Float2 a1 = a + direction;
+        Float2 segment = b - a;
+        float segmentLengthSqr = segment.length_squared();
+        if (segmentLengthSqr <= 1e-8f)
+        {
+            return FindWalkableTriangleForPoint(a) != -1;
+        }
 
-        direction = (a - b).normalized() * 0.001f;
-        Float2 b1 = b + direction;
+        float segmentLength = MathUtils::sqrt(segmentLengthSqr);
+        float inset = MathUtils::min(0.001f, 0.25f * segmentLength);
+        Float2 direction = segment * (inset / segmentLength);
+        Float2 a1 = a + direction;
+        Float2 b1 = b - direction;
+
+        int triangleToVisit = FindTriangleForPoint(a1);
+        int targetTriangle = FindTriangleForPoint(b1);
+
+        if (triangleToVisit == -1 || targetTriangle == -1)
+        {
+            return false;
+        }
+
+        if (trianglesWalkability[triangleToVisit] != -1 || trianglesWalkability[targetTriangle] != -1)
+        {
+            return false;
+        }
 
         reusable_currently_visited_triangles.clear();
-        int triangleToVisit = FindTriangleForPoint(a1);
-
         Float2 lastIntersection = a1;
+        bool reachedTarget = false;
 
         while (triangleToVisit != -1)
         {
@@ -1743,19 +1770,30 @@ namespace rts
 
             if (trianglesWalkability[triangle] != -1)
             {
-                int currently_visited_triangles_count = reusable_currently_visited_triangles.size();
-                for (int i = 0; i < currently_visited_triangles_count; i++)
-                {
-                    visitedTriangles[reusable_currently_visited_triangles[i]] = false;
-                }
-                return false;
+                break;
+            }
+
+            if (triangle == targetTriangle)
+            {
+                reachedTarget = true;
+                break;
+            }
+
+            int triBase = 3 * triangle;
+            Float2 triP0 = allPoints[delaunator.triangles[triBase]];
+            Float2 triP1 = allPoints[delaunator.triangles[triBase + 1]];
+            Float2 triP2 = allPoints[delaunator.triangles[triBase + 2]];
+            if (VectorUtils::PointInTriangle(b1, triP0, triP1, triP2))
+            {
+                reachedTarget = true;
+                break;
             }
 
             float shortestDistanceSqr = (lastIntersection - b1).length_squared();
 
             for (int i = 0; i < 3; i++)
             {
-                int e = 3 * triangle + i;
+                int e = triBase + i;
                 int opposite = delaunator.halfedges[e];
 
                 if (opposite >= 0)
@@ -1765,12 +1803,14 @@ namespace rts
                     {
                         int p = delaunator.triangles[e];
                         int q = delaunator.triangles[Delaunator::NextHalfedge(e)];
+                        Float2 ptP = allPoints[p];
+                        Float2 ptQ = allPoints[q];
 
                         LineSegmentsIntersectionResult intersectionResult = VectorUtils::LineSegmentsIntersection(
                             b1,
                             a1,
-                            allPoints[p],
-                            allPoints[q]);
+                            ptP,
+                            ptQ);
 
                         if (intersectionResult.intersects)
                         {
@@ -1793,6 +1833,6 @@ namespace rts
         {
             visitedTriangles[reusable_currently_visited_triangles[i]] = false;
         }
-        return true;
+        return reachedTarget;
     }
 }

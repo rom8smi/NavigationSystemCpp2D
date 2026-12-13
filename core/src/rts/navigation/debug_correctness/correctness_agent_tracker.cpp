@@ -7,6 +7,10 @@ namespace rts
         previous_position = Float2(0.0f, 0.0f);
         previous_velocity = Float2(0.0f, 0.0f);
         has_previous = false;
+        previous_path_direction = Float2(0.0f, 0.0f);
+        previous_lateral_speed = 0.0f;
+        has_previous_forward_motion = false;
+        lateral_wobble_steps = 0;
         arrived = false;
         arrival_step = -1;
         previous_repath_failures = 0;

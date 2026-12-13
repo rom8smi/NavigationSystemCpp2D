@@ -13,6 +13,7 @@ namespace rts
         int live_paths_checked;
         int total_paths_evaluated;
         int unwalkable_segment_violations_count;
+        int boundary_detour_waypoints_count;
 
         float suboptimality_ratio_mean;
         float suboptimality_ratio_p95;

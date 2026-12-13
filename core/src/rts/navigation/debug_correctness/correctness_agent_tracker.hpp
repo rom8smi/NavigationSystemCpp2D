@@ -13,6 +13,10 @@ namespace rts
         Float2 previous_position;
         Float2 previous_velocity;
         bool has_previous;
+        Float2 previous_path_direction;
+        float previous_lateral_speed;
+        bool has_previous_forward_motion;
+        int lateral_wobble_steps;
         bool arrived;
         int arrival_step;
         int previous_repath_failures;

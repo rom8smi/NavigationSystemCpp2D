@@ -517,7 +517,8 @@ namespace rts
         {
             Float2 centroid = nav_mesh.allTriangleCentroids[t];
             bool near_boundary = false;
-            bool gt_walkable = is_point_ground_truth_walkable(centroid, obstacles, obstacle_aabbs, 1e-4f, near_boundary);
+            bool gt_walkable = nav_mesh.worldBounds.IsInside(centroid) &&
+                               is_point_ground_truth_walkable(centroid, obstacles, obstacle_aabbs, 1e-4f, near_boundary);
             bool nav_walkable = (nav_mesh.trianglesWalkability[t] == -1);
             if (!near_boundary && gt_walkable != nav_walkable)
             {
@@ -556,7 +557,9 @@ namespace rts
                     int t1 = Delaunator::TriangleOfEdge(opposite);
                     bool w0 = (nav_mesh.trianglesWalkability[t0] == -1);
                     bool w1 = (nav_mesh.trianglesWalkability[t1] == -1);
-                    expected_hull = (w0 != w1);
+                    bool o0 = (nav_mesh.trianglesWalkability[t0] >= 0);
+                    bool o1 = (nav_mesh.trianglesWalkability[t1] >= 0);
+                    expected_hull = (w0 && o1) || (w1 && o0);
                 }
                 bool recorded_hull = (nav_mesh.hullEdgeTriangulationEdgeToObstacleIndices[e] != -1);
                 if (expected_hull != recorded_hull)

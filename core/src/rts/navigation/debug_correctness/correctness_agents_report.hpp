@@ -29,6 +29,9 @@ namespace rts
         float near_field_clean_pass_ratio;
 
         float direction_reversal_rate;
+        int64_t forward_motion_samples;
+        int64_t lateral_wobble_events;
+        float lateral_wobble_rate;
         float angular_jitter_deg_mean;
         float angular_jitter_deg_p95;
         float displacement_efficiency_mean;

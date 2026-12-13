@@ -23,6 +23,9 @@ namespace rts
         vector<int> edge_node_neighbour_counts;
         vector<int> nodeEdgeRefs;
         vector<int> nodeEdgeRefsInverted;
+        vector<Float2> edge_node_point_a;
+        vector<Float2> edge_node_point_b;
+        vector<Float2> node_entry_points;
         vector<float> additionalCosts;
         vector<bool> additionalCostsModified;
         vector<int> addedAdditionalCosts;
@@ -58,6 +61,7 @@ namespace rts
         void SimplifyPathEdges(
             vector<Float2> &waypoints,
             vector<int> &waypointIndices,
+            int targetTriangle,
             NavMesh &navMesh);
         void SimplifyPathEdgesInner(
             vector<Float2> &waypoints,
@@ -84,6 +88,15 @@ namespace rts
         int UpdatePositionNodeEdges(Float2 &position, NavMesh &navMesh, int nodeIndex);
         int UpdatePositionNodeCorners(Float2 &position, NavMesh &navMesh, int nodeIndex);
         float GetDistance(int nodeA, int nodeB);
+        static Float2 ComputePortalCrossingPoint(
+            Float2 from_point,
+            Float2 segment_a,
+            Float2 segment_b,
+            Float2 target_point);
+        static float DistancePointToSegment(
+            Float2 point,
+            Float2 segment_a,
+            Float2 segment_b);
     };
 }
 

@@ -45,6 +45,11 @@ namespace rts
             Float2 start_pos,
             vector<Float2> &waypoints,
             NavMesh &nav_mesh);
+        static bool has_boundary_detour_waypoint(
+            Float2 start_pos,
+            Float2 target_pos,
+            vector<Float2> &waypoints,
+            NavMesh &nav_mesh);
         static float calculate_polyline_length_from_start(
             Float2 start_pos,
             vector<Float2> &waypoints);

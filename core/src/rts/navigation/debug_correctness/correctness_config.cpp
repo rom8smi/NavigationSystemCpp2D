@@ -7,7 +7,7 @@ namespace rts
         time_series_sample_interval = 10;
         agent_analysis_step_interval = 1;
         nav_mesh_reanalysis_min_steps = 1;
-        live_path_check_step_interval = 1;
+        live_path_check_step_interval = 15;
         static_probes_on_rebuild = 0;
         max_anomalies_per_category = 20;
         max_static_path_probes = 64;
