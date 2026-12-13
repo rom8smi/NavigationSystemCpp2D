@@ -710,6 +710,7 @@ namespace rts
                             i,
                             &navigation_system.agents[i].waypoints,
                             navigation_system.navMesh,
+                            navigation_system.nav_mesh_build_count,
                             config,
                             scene_name,
                             step,

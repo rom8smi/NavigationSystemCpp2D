@@ -81,9 +81,10 @@ namespace rts
             current_scene_result.nav_mesh,
             scene_anomalies);
 
-        pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh);
+        pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh, navigation_system.nav_mesh_build_count);
         pathfinding_analyzer.run_static_probes(
             navigation_system.navMesh,
+            navigation_system.nav_mesh_build_count,
             current_scene_result.nav_mesh,
             config,
             scene_name,
@@ -115,13 +116,14 @@ namespace rts
                 true,
                 current_scene_result.nav_mesh,
                 scene_anomalies);
-            pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh);
+            pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh, navigation_system.nav_mesh_build_count);
             if (config.static_probes_on_rebuild > 0)
             {
                 CorrectnessConfig probe_config = config;
                 probe_config.max_static_path_probes = config.static_probes_on_rebuild;
                 pathfinding_analyzer.run_static_probes(
                     navigation_system.navMesh,
+                    navigation_system.nav_mesh_build_count,
                     current_scene_result.nav_mesh,
                     probe_config,
                     current_scene_result.scene_name,
@@ -198,13 +200,14 @@ namespace rts
                 true,
                 current_scene_result.nav_mesh,
                 scene_anomalies);
-            pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh);
+            pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh, navigation_system.nav_mesh_build_count);
             if (config.static_probes_on_rebuild > 0)
             {
                 CorrectnessConfig probe_config = config;
                 probe_config.max_static_path_probes = config.static_probes_on_rebuild;
                 pathfinding_analyzer.run_static_probes(
                     navigation_system.navMesh,
+                    navigation_system.nav_mesh_build_count,
                     current_scene_result.nav_mesh,
                     probe_config,
                     current_scene_result.scene_name,

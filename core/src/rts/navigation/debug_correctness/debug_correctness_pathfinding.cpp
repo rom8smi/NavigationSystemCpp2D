@@ -8,16 +8,19 @@ namespace rts
     DebugCorrectnessPathfinding::DebugCorrectnessPathfinding()
     {
         theta_base_nodes_count = 0;
+        built_for_nav_mesh_build_count = -1;
     }
 
     void DebugCorrectnessPathfinding::reset_scene_samples()
     {
         suboptimality_samples.clear();
         bloat_samples.clear();
+        built_for_nav_mesh_build_count = -1;
     }
 
-    void DebugCorrectnessPathfinding::build_for_nav_mesh(NavMesh &nav_mesh)
+    void DebugCorrectnessPathfinding::build_for_nav_mesh(NavMesh &nav_mesh, int nav_mesh_build_count)
     {
+        built_for_nav_mesh_build_count = nav_mesh_build_count;
         scratch_pathfinding.CreateNodes(nav_mesh);
 
         theta_open_set.Clear(theta_nodes);
@@ -116,11 +119,17 @@ namespace rts
         for (int k = 0; k < 3; k++)
         {
             int ps = nav_mesh.delaunator.triangles[start_e0 + k];
-            theta_neighbours[start_node].push_back(ps);
+            if (ps >= 0 && ps < theta_base_nodes_count)
+            {
+                theta_neighbours[start_node].push_back(ps);
+            }
 
             int pt = nav_mesh.delaunator.triangles[target_e0 + k];
-            theta_neighbours[pt].push_back(target_node);
-            added_target_corners[k] = pt;
+            if (pt >= 0 && pt < theta_base_nodes_count)
+            {
+                theta_neighbours[pt].push_back(target_node);
+                added_target_corners[k] = pt;
+            }
         }
 
         theta_closed_set.clear();
@@ -228,7 +237,9 @@ namespace rts
         float &out_raw_length)
     {
         out_raw_length = 0.0f;
-        if (!scratch_pathfinding.triangleEdgesMode || scratch_pathfinding.nodesCount == 0)
+        if (!scratch_pathfinding.triangleEdgesMode ||
+            scratch_pathfinding.nodesCount == 0 ||
+            (int)scratch_pathfinding.nodeEdgeRefs.size() != nav_mesh.delaunator.trianglesLen)
         {
             return false;
         }
@@ -366,12 +377,18 @@ namespace rts
         int agent_index,
         const vector<Float2> *provided_waypoints,
         NavMesh &nav_mesh,
+        int nav_mesh_build_count,
         const CorrectnessConfig &config,
         const string &scene_name,
         int step,
         CorrectnessPathfindingReport &report,
         vector<CorrectnessAnomaly> &anomalies)
     {
+        if (built_for_nav_mesh_build_count != nav_mesh_build_count)
+        {
+            build_for_nav_mesh(nav_mesh, nav_mesh_build_count);
+        }
+
         uint64_t saved_random_seed = nav_mesh.random.seed;
 
         bool actual_success = false;
@@ -475,6 +492,7 @@ namespace rts
 
     void DebugCorrectnessPathfinding::run_static_probes(
         NavMesh &nav_mesh,
+        int nav_mesh_build_count,
         const CorrectnessNavMeshReport &nav_mesh_report,
         const CorrectnessConfig &config,
         const string &scene_name,
@@ -482,6 +500,11 @@ namespace rts
         CorrectnessPathfindingReport &report,
         vector<CorrectnessAnomaly> &anomalies)
     {
+        if (built_for_nav_mesh_build_count != nav_mesh_build_count)
+        {
+            build_for_nav_mesh(nav_mesh, nav_mesh_build_count);
+        }
+
         int walkable_tris_count = nav_mesh.walkableTriangles.size();
         if (walkable_tris_count < 2 || config.max_static_path_probes <= 0)
         {
@@ -533,6 +556,7 @@ namespace rts
                         -1,
                         &path.waypoints,
                         nav_mesh,
+                        nav_mesh_build_count,
                         config,
                         scene_name,
                         step,

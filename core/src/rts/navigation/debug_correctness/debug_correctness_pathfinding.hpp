@@ -23,13 +23,14 @@ namespace rts
         vector<Float2> theta_node_positions;
         vector<vector<int>> theta_neighbours;
         int theta_base_nodes_count;
+        int built_for_nav_mesh_build_count;
 
         vector<float> suboptimality_samples;
         vector<float> bloat_samples;
 
         DebugCorrectnessPathfinding();
         void reset_scene_samples();
-        void build_for_nav_mesh(NavMesh &nav_mesh);
+        void build_for_nav_mesh(NavMesh &nav_mesh, int nav_mesh_build_count);
         float find_theta_star_length(
             Float2 start_pos,
             Float2 target_pos,
@@ -54,6 +55,7 @@ namespace rts
             int agent_index,
             const vector<Float2> *provided_waypoints,
             NavMesh &nav_mesh,
+            int nav_mesh_build_count,
             const CorrectnessConfig &config,
             const string &scene_name,
             int step,
@@ -61,6 +63,7 @@ namespace rts
             vector<CorrectnessAnomaly> &anomalies);
         void run_static_probes(
             NavMesh &nav_mesh,
+            int nav_mesh_build_count,
             const CorrectnessNavMeshReport &nav_mesh_report,
             const CorrectnessConfig &config,
             const string &scene_name,
