@@ -33,8 +33,6 @@ namespace rts
 		static Float2 Zero();
 		string get_string() const;
 	};
-
-	Float2 operator*(float r, const Float2 &p_v);
 }
 
 #endif

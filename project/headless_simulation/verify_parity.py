@@ -9,8 +9,16 @@ import tempfile
 
 def run_command(cmd, label):
     env = os.environ.copy()
-    if "HOME" not in env and "DOTNET_CLI_HOME" not in env:
-        env["DOTNET_CLI_HOME"] = "/tmp/dotnet_home"
+    env.setdefault("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+    env.setdefault("DOTNET_NOLOGO", "1")
+    home_dir = env.get("HOME", "")
+    if not home_dir or not os.access(home_dir, os.W_OK):
+        fallback_home = env.get("DOTNET_CLI_HOME") or "/tmp/dotnet_home"
+        xdg_data = os.path.join(fallback_home, ".local", "share")
+        os.makedirs(xdg_data, exist_ok=True)
+        env["HOME"] = fallback_home
+        env["DOTNET_CLI_HOME"] = fallback_home
+        env.setdefault("XDG_DATA_HOME", xdg_data)
     result = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if result.returncode != 0:
         print(f"FAIL [{label}] exit code {result.returncode}", file=sys.stderr)

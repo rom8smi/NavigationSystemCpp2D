@@ -44,10 +44,10 @@ namespace rts
         void request_nav_mesh_rebuild(const string &p_reason);
         void rebuild_nav_mesh_if_needed();
         void process(float delta);
-        void AddAgent(Float2 &position, int agentTypeIndex, int unitIndex, float speed);
+        void AddAgent(Float2 position, int agentTypeIndex, int unitIndex, float speed);
         bool HasPath(int agentIndex);
-        void SetDestination(int agentIndex, Float2 &destination);
-        void SetDestinationInstant(int agentIndex, Float2 &destination);
+        void SetDestination(int agentIndex, Float2 destination);
+        void SetDestinationInstant(int agentIndex, Float2 destination);
         void stop(int agent_index);
         bool has_path_or_destination_update_needed(int agent_index);
         bool is_obstacle_part_in_unwalkable_navmesh(Obstacle &obstacle);

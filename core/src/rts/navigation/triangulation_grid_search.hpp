@@ -28,9 +28,9 @@ namespace rts
         void AddTriangleCell(int cell_index, int triangle_index);
         void FinishCreate();
         static bool DoesTriangleOverlapCell(
-            Float2 &p1,
-            Float2 &p2,
-            Float2 &p3,
+            Float2 p1,
+            Float2 p2,
+            Float2 p3,
             float cell_min_x,
             float cell_max_x,
             float cell_min_y,
@@ -44,27 +44,27 @@ namespace rts
             int p_trianglesCount,
             vector<bool> &p_trianglesMask);
         int FindTriangleForPoint(
-            Float2 &p_position,
+            Float2 p_position,
             Delaunator &p_delaunator,
             vector<Float2> &p_delaunatorPoints);
         int FindTriangleForPointFiltered(
-            Float2 &p_position,
+            Float2 p_position,
             Delaunator &p_delaunator,
             vector<Float2> &p_delaunatorPoints,
             vector<int> &p_trianglesWalkability,
             bool p_require_walkable);
         int FindWalkableTriangleForPoint(
-            Float2 &p_position,
+            Float2 p_position,
             Delaunator &p_delaunator,
             vector<Float2> &p_delaunatorPoints,
             vector<int> &p_trianglesWalkability);
         int FindUnwalkableTriangleForPoint(
-            Float2 &p_position,
+            Float2 p_position,
             Delaunator &p_delaunator,
             vector<Float2> &p_delaunatorPoints,
             vector<int> &p_trianglesWalkability);
-        int GetGridIndexX(Float2 &position);
-        int GetGridIndexY(Float2 &position);
+        int GetGridIndexX(Float2 position);
+        int GetGridIndexY(Float2 position);
     };
 }
 

@@ -64,12 +64,15 @@ namespace rts
             {"random_obstacles", NavigationTestsSceneIndices::RANDOM_OBSTACLES},
             {"random_rotated_obstacles", NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES},
             {"spiral", NavigationTestsSceneIndices::SPIRAL},
+            {"manual_agent_controller", NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER},
+            {"paths_rendering", NavigationTestsSceneIndices::PATHS_RENDERING},
         };
 
         int entry_count = sizeof(entries) / sizeof(entries[0]);
+        int benchmark_count = 12;
         if (scene_name == "all")
         {
-            for (int i = 0; i < entry_count; i++)
+            for (int i = 0; i < benchmark_count; i++)
             {
                 out_scene_indices.push_back(entries[i].index);
                 out_scene_names.push_back(entries[i].name);
@@ -155,6 +158,7 @@ namespace rts
 
         auto startup_begin = std::chrono::steady_clock::now();
         main_system = MainSystem(GodotWorld());
+        main_system.is_headless = true;
         main_system.ready();
         double startup_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startup_begin).count();
         printf("Engine ready    : %.2f ms\n", startup_ms);

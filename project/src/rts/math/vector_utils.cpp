@@ -5,7 +5,7 @@
 namespace rts
 {
     // Based on https://github.com/setchi/Unity-LineSegmentsIntersection
-    LineSegmentsIntersectionResult VectorUtils::LineSegmentsIntersection(Float2 &a1, Float2 &a2, Float2 &b1, Float2 &b2)
+    LineSegmentsIntersectionResult VectorUtils::LineSegmentsIntersection(Float2 a1, Float2 a2, Float2 b1, Float2 b2)
     {
         Float2 intersection = Float2(0.0f, 0.0f);
 
@@ -36,16 +36,16 @@ namespace rts
             .intersection = intersection};
     }
 
-    LineSegmentsIntersectionResult VectorUtils::LineSegmentsIntersection(Float2 &a1, Float2 &a2, Float2 &b1, Float2 &b2, float epsilon)
+    LineSegmentsIntersectionResult VectorUtils::LineSegmentsIntersection(Float2 a1, Float2 a2, Float2 b1, Float2 b2, float epsilon)
     {
         return LineSegmentsIntersection(a1, a2, b1, b2, epsilon, epsilon);
     }
 
     LineSegmentsIntersectionResult VectorUtils::LineSegmentsIntersection(
-        Float2 &a1,
-        Float2 &a2,
-        Float2 &b1,
-        Float2 &b2,
+        Float2 a1,
+        Float2 a2,
+        Float2 b1,
+        Float2 b2,
         float parallel_epsilon,
         float endpoint_epsilon)
     {
@@ -80,7 +80,7 @@ namespace rts
     }
 
     // Based on https://github.com/setchi/Unity-LineSegmentsIntersection
-    bool VectorUtils::AreLineSegmentsIntersecting(Float2 &a1, Float2 &a2, Float2 &b1, Float2 &b2)
+    bool VectorUtils::AreLineSegmentsIntersecting(Float2 a1, Float2 a2, Float2 b1, Float2 b2)
     {
         float a1x = a1.x;
         float a1y = a1.y;
@@ -150,7 +150,7 @@ namespace rts
         return start + (startToEnd * projectedDistance);
     }
 
-    float VectorUtils::find_nearest_point_distance_sqr_for_lines(Float2 &position, vector<Float2> &line_points)
+    float VectorUtils::find_nearest_point_distance_sqr_for_lines(Float2 position, vector<Float2> &line_points)
     {
         float min_distance_sqr = MathUtils::FLOAT_MAX_VALUE;
         int line_points_size = line_points.size();
@@ -176,13 +176,13 @@ namespace rts
     }
 
     // Based on https://gamedev.stackexchange.com/questions/70075/how-can-i-find-the-perpendicular-to-a-2d-vector
-    Float2 VectorUtils::PerpendicularCounterClockwise(Float2 &vector2)
+    Float2 VectorUtils::PerpendicularCounterClockwise(Float2 vector2)
     {
         return Float2(-vector2.y, vector2.x);
     }
 
     // Based on https://stackoverflow.com/questions/217578/how-can-i-determine-whether-a-2d-point-is-within-a-polygon
-    bool VectorUtils::IsPointInPolygon(Float2 &p, vector<Float2> &polygon)
+    bool VectorUtils::IsPointInPolygon(Float2 p, vector<Float2> &polygon)
     {
         int polygon_size = polygon.size();
         if (polygon_size == 0)
@@ -207,7 +207,7 @@ namespace rts
         return IsPointInPolygonWithAabb(p, polygon, minX, maxX, minY, maxY);
     }
 
-    bool VectorUtils::IsPointInPolygonWithAabb(Float2 &p, vector<Float2> &polygon, float min_x, float max_x, float min_y, float max_y)
+    bool VectorUtils::IsPointInPolygonWithAabb(Float2 p, vector<Float2> &polygon, float min_x, float max_x, float min_y, float max_y)
     {
         int polygon_size = polygon.size();
         if (polygon_size == 0)
@@ -243,7 +243,7 @@ namespace rts
     }
 
     // Based on https://stackoverflow.com/questions/2049582/how-to-determine-if-a-point-is-in-a-2d-triangle
-    bool VectorUtils::PointInTriangle(Float2 &p, Float2 &p0, Float2 &p1, Float2 &p2)
+    bool VectorUtils::PointInTriangle(Float2 p, Float2 p0, Float2 p1, Float2 p2)
     {
         float s = (p0.x - p2.x) * (p.y - p2.y) - (p0.y - p2.y) * (p.x - p2.x);
         float t = (p1.x - p0.x) * (p.y - p0.y) - (p1.y - p0.y) * (p.x - p0.x);
@@ -255,7 +255,7 @@ namespace rts
         return d == 0 || (d < 0) == (s + t <= 0);
     }
 
-    Float2 VectorUtils::AdjustForBoundaries(Float2 &p_position, float minX, float maxX, float minY, float maxY, float epsilon)
+    Float2 VectorUtils::AdjustForBoundaries(Float2 p_position, float minX, float maxX, float minY, float maxY, float epsilon)
     {
         Float2 position = p_position;
 
@@ -280,7 +280,7 @@ namespace rts
         return position;
     }
 
-    Float2 VectorUtils::AdjustForBoundaries(Float2 &p_position, float minX, float maxX, float minY, float maxY, float epsilon, bool &wasAdjusted)
+    Float2 VectorUtils::AdjustForBoundaries(Float2 p_position, float minX, float maxX, float minY, float maxY, float epsilon, bool &wasAdjusted)
     {
         Float2 position = p_position;
         wasAdjusted = false;
@@ -310,7 +310,7 @@ namespace rts
         return position;
     }
 
-    bool VectorUtils::AreLineSegmentsCollinearAndOverlapping(Float2 &ap, Float2 &aq, Float2 &bp, Float2 &bq, float epsilon)
+    bool VectorUtils::AreLineSegmentsCollinearAndOverlapping(Float2 ap, Float2 aq, Float2 bp, Float2 bq, float epsilon)
     {
         return IsPointCollinearToLineSegment(bp, ap, aq, epsilon) &&
                IsPointCollinearToLineSegment(bq, ap, aq, epsilon) &&
@@ -319,12 +319,12 @@ namespace rts
     }
 
     // Based on https://stackoverflow.com/questions/7050186/find-if-point-lies-on-line-segment
-    bool VectorUtils::PointOnLine2D(Float2 &p, Float2 &a, Float2 &b, float epsilon)
+    bool VectorUtils::PointOnLine2D(Float2 p, Float2 a, Float2 b, float epsilon)
     {
         return IsPointCollinearToLineSegment(p, a, b, epsilon) && IsPointWithinLineSegment(p, a, b, epsilon);
     }
 
-    bool VectorUtils::IsPointCollinearToLineSegment(Float2 &p, Float2 &a, Float2 &b, float epsilon)
+    bool VectorUtils::IsPointCollinearToLineSegment(Float2 p, Float2 a, Float2 b, float epsilon)
     {
         // ensure points are collinear
         float zero = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
@@ -335,7 +335,7 @@ namespace rts
         return true;
     }
 
-    bool VectorUtils::IsPointWithinLineSegment(Float2 &p, Float2 &a, Float2 &b, float epsilon)
+    bool VectorUtils::IsPointWithinLineSegment(Float2 p, Float2 a, Float2 b, float epsilon)
     {
         // check if x-coordinates are not equal
         if (a.x - b.x > epsilon || b.x - a.x > epsilon)
@@ -504,12 +504,12 @@ namespace rts
         return Float2(v.x, v.z);
     }
 
-    Float3 VectorUtils::float2_x0z(Float2 &v)
+    Float3 VectorUtils::float2_x0z(Float2 v)
     {
         return Float3(v.x, 0.0f, v.y);
     }
 
-    float VectorUtils::float3_xz_look_at_to_angle(Float2 &xz)
+    float VectorUtils::float3_xz_look_at_to_angle(Float2 xz)
     {
         Float2 f0 = Float2(0.0f, -1.0f);
         return xz.angle_to(f0);

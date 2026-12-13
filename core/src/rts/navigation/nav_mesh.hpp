@@ -147,13 +147,13 @@ namespace rts
         void AddObstacle(vector<Obstacle> &obstacles,
                          int obstacleIndex);
         void ResolveObstacleHullEdges(vector<Obstacle> &obstacles);
-        int FindTriangleForPoint(Float2 &point);
-        int FindWalkableTriangleForPoint(Float2 &point);
-        int FindUnwalkableTriangleForPoint(Float2 &point);
-        GetNearestWalkablePositionResult TryMoveToWalkableArea(Float2 &position);
-        GetNearestWalkablePositionResult GetNearestWalkablePosition(Float2 &position, float epsilon);
-        Float2 FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 &lowestHCostNodePosition, Float2 &target);
-        bool CanPointsBeReachedInStraightLine(Float2 &a, Float2 &b);
+        int FindTriangleForPoint(Float2 point);
+        int FindWalkableTriangleForPoint(Float2 point);
+        int FindUnwalkableTriangleForPoint(Float2 point);
+        GetNearestWalkablePositionResult TryMoveToWalkableArea(Float2 position);
+        GetNearestWalkablePositionResult GetNearestWalkablePosition(Float2 position, float epsilon);
+        Float2 FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 lowestHCostNodePosition, Float2 target);
+        bool CanPointsBeReachedInStraightLine(Float2 a, Float2 b);
     };
 }
 

@@ -24,6 +24,8 @@ namespace rts
         NavigationTestsSystem &navigation_tests_system,
         MultimeshesSystem &multimeshes_system,
         const MouseMotion &mouse_motion,
+        bool &is_paused,
+        bool &show_paths,
         float delta)
     {
         fps_counter_ui_system.process(ui_renderer, delta);
@@ -35,7 +37,9 @@ namespace rts
             navigation_system,
             godot_world,
             multimeshes_system,
-            mouse_motion);
+            mouse_motion,
+            is_paused,
+            show_paths);
     }
 
     void UISystem::apply_scene(
@@ -43,5 +47,10 @@ namespace rts
         GodotScreenSystem &godot_screen_system)
     {
         navigation_tests_ui_system.set_visible(ui_renderer, scene.run_navigation_tests, godot_screen_system);
+    }
+
+    bool UISystem::is_pointer_over_ui(const Float2 &screen_position)
+    {
+        return navigation_tests_ui_system.is_pointer_over_ui(screen_position);
     }
 }

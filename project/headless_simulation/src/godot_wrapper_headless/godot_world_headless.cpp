@@ -49,9 +49,19 @@ namespace rts
         camera_rotation = rotation;
     }
 
+    void GodotWorld::set_camera_size(float size)
+    {
+        camera_size = size;
+    }
+
     Float3 GodotWorld::screen_to_world_position(const Float2 &screen_position)
     {
         return Float3(0.0f, 0.0f, 0.0f);
+    }
+
+    Float2 GodotWorld::screen_to_world_xz(const Float2 &screen_position)
+    {
+        return Float2(0.0f, 0.0f);
     }
 
     Float2 GodotWorld::world_to_screen_position(const Float3 &world_position)

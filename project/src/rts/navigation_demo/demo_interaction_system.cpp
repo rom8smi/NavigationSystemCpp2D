@@ -1,0 +1,656 @@
+#include "demo_interaction_system.hpp"
+#include "rts/math/math_utils.hpp"
+#include "rts/math/float_3x3.hpp"
+#include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
+
+namespace rts
+{
+    DemoInteractionSystem::DemoInteractionSystem()
+    {
+        quad_mesh_index = -1;
+        selection_marks_multimesh_index = -1;
+        paths_multimesh_index = -1;
+        target_capsule_mesh_index = -1;
+        target_material_index = -1;
+        target_mesh_instance_index = -1;
+
+        has_selection_rect_ui = false;
+        is_selecting = false;
+        is_box_selecting = false;
+        prev_left_pressed = false;
+        prev_right_pressed = false;
+        right_started_over_ui = false;
+        drag_start_screen = Float2(0.0f, 0.0f);
+
+        is_paused = false;
+        show_paths = false;
+        has_manual_target = false;
+        manual_target_position = Float2(0.0f, 0.0f);
+        manual_control_speed = 10.0f;
+        drag_threshold_px = 6.0f;
+    }
+
+    void DemoInteractionSystem::ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
+    {
+        quad_mesh_index = godot_world.create_quad_mesh_xz(1.0f, 1.0f, true);
+
+        int vertex_color_material = godot_world.create_standard_material(
+            Rgba(1.0f, 1.0f, 1.0f, 1.0f),
+            true,
+            false,
+            true,
+            false,
+            false);
+
+        selection_marks_multimesh_index = multimeshes_system.create_multimesh(
+            godot_world,
+            quad_mesh_index,
+            true,
+            false,
+            10,
+            false);
+        multimeshes_system.set_lod_bias(selection_marks_multimesh_index, 0.0f);
+        multimeshes_system.set_ignore_culling(selection_marks_multimesh_index, true);
+        multimeshes_system.set_material_override(godot_world, selection_marks_multimesh_index, vertex_color_material);
+
+        paths_multimesh_index = multimeshes_system.create_multimesh(
+            godot_world,
+            quad_mesh_index,
+            true,
+            false,
+            10,
+            false);
+        multimeshes_system.set_lod_bias(paths_multimesh_index, 0.0f);
+        multimeshes_system.set_ignore_culling(paths_multimesh_index, true);
+        multimeshes_system.set_material_override(godot_world, paths_multimesh_index, vertex_color_material);
+
+        target_capsule_mesh_index = godot_world.create_capsule_mesh(0.6f, 2.0f);
+        target_material_index = godot_world.create_standard_material(
+            Rgba(1.0f, 0.1f, 0.8f, 1.0f),
+            true,
+            false,
+            false,
+            false,
+            false);
+        target_mesh_instance_index = godot_world.create_mesh_instance(target_capsule_mesh_index);
+        godot_world.set_mesh_instance_material_override(target_mesh_instance_index, target_material_index);
+        godot_world.set_mesh_instance_visible(target_mesh_instance_index, false);
+    }
+
+    void DemoInteractionSystem::create_selection_rect_ui(GodotUIRenderer &ui_renderer)
+    {
+        selection_rect_ui.create(ui_renderer);
+        selection_rect_ui.set_color(ui_renderer, Rgba(1.0f, 1.0f, 1.0f, 0.35f));
+        selection_rect_ui.set_visible(ui_renderer, false);
+        has_selection_rect_ui = true;
+    }
+
+    void DemoInteractionSystem::on_scene_loaded(
+        const NavigationTestsSystem &navigation_tests_system,
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system)
+    {
+        selected_agents.clear();
+        is_selecting = false;
+        is_box_selecting = false;
+
+        is_paused = navigation_tests_system.navigation_tests_scene.starts_paused;
+        show_paths = navigation_tests_system.navigation_tests_scene.default_show_paths;
+        has_manual_target = navigation_tests_system.navigation_tests_scene.has_manual_target;
+        manual_target_position = navigation_tests_system.navigation_tests_scene.manual_target_position;
+
+        if (selection_marks_multimesh_index != -1)
+        {
+            multimeshes_system.reset(selection_marks_multimesh_index);
+        }
+        if (paths_multimesh_index != -1)
+        {
+            multimeshes_system.reset(paths_multimesh_index);
+        }
+        if (target_mesh_instance_index != -1)
+        {
+            if (has_manual_target)
+            {
+                godot_world.set_mesh_instance_position(
+                    target_mesh_instance_index,
+                    Float3(manual_target_position.x, 1.0f, manual_target_position.y));
+                godot_world.set_mesh_instance_visible(target_mesh_instance_index, true);
+            }
+            else
+            {
+                godot_world.set_mesh_instance_visible(target_mesh_instance_index, false);
+            }
+        }
+    }
+
+    void DemoInteractionSystem::remap_selected_agents(const vector<int> &new_indices)
+    {
+        int new_indices_count = new_indices.size();
+        int selected_count = selected_agents.size();
+        vector<int> remapped;
+
+        for (int i = 0; i < selected_count; i++)
+        {
+            int old_index = selected_agents[i];
+            if (old_index >= 0 && old_index < new_indices_count)
+            {
+                int mapped = new_indices[old_index];
+                if (mapped != -1)
+                {
+                    remapped.push_back(mapped);
+                }
+            }
+        }
+
+        selected_agents = remapped;
+    }
+
+    void DemoInteractionSystem::process_input(
+        NavigationSystem &navigation_system,
+        NavigationTestsSystem &navigation_tests_system,
+        const DemoCameraController &camera_controller,
+        GodotWorld &godot_world,
+        GodotUIRenderer &ui_renderer,
+        MultimeshesSystem &multimeshes_system,
+        const MouseMotion &mouse_motion,
+        const InputState &input_state,
+        bool pointer_over_ui,
+        float delta)
+    {
+        if (mouse_motion.left_mouse_button_pressed)
+        {
+            if (!prev_left_pressed)
+            {
+                if (!pointer_over_ui)
+                {
+                    is_selecting = true;
+                    is_box_selecting = false;
+                    drag_start_screen = mouse_motion.screen_position;
+                }
+            }
+            else if (is_selecting)
+            {
+                float dist_sqr = (mouse_motion.screen_position - drag_start_screen).length_squared();
+                if (!is_box_selecting && dist_sqr > drag_threshold_px * drag_threshold_px)
+                {
+                    is_box_selecting = true;
+                }
+
+                if (is_box_selecting)
+                {
+                    update_selection_rect_ui(ui_renderer, drag_start_screen, mouse_motion.screen_position, true);
+                }
+            }
+        }
+        else if (prev_left_pressed && is_selecting)
+        {
+            if (is_box_selecting)
+            {
+                select_by_box(drag_start_screen, mouse_motion.screen_position, navigation_system, godot_world);
+                update_selection_rect_ui(ui_renderer, Float2(0.0f, 0.0f), Float2(0.0f, 0.0f), false);
+            }
+            else if (!pointer_over_ui)
+            {
+                select_by_click(mouse_motion.screen_position, navigation_system, camera_controller, godot_world);
+            }
+
+            is_selecting = false;
+            is_box_selecting = false;
+        }
+        prev_left_pressed = mouse_motion.left_mouse_button_pressed;
+
+        if (mouse_motion.right_mouse_button_pressed)
+        {
+            if (!prev_right_pressed)
+            {
+                right_started_over_ui = pointer_over_ui;
+            }
+        }
+        else if (prev_right_pressed)
+        {
+            if (!right_started_over_ui && !pointer_over_ui && !camera_controller.rmb_dragged_this_press && selected_agents.size() > 0)
+            {
+                Float2 world_dest = godot_world.screen_to_world_xz(mouse_motion.screen_position);
+                move_selected_agents(world_dest, navigation_system);
+            }
+            right_started_over_ui = false;
+        }
+        prev_right_pressed = mouse_motion.right_mouse_button_pressed;
+
+        if (navigation_tests_system.current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER)
+        {
+            update_manual_agent_controls(navigation_system, navigation_tests_system, input_state, delta);
+        }
+
+        update_visuals(navigation_system, godot_world, multimeshes_system);
+    }
+
+    void DemoInteractionSystem::update_selection_rect_ui(
+        GodotUIRenderer &ui_renderer,
+        const Float2 &a,
+        const Float2 &b,
+        bool visible)
+    {
+        if (!has_selection_rect_ui)
+        {
+            return;
+        }
+
+        if (visible)
+        {
+            Float2 min_pos = Float2(MathUtils::min(a.x, b.x), MathUtils::min(a.y, b.y));
+            Float2 max_pos = Float2(MathUtils::max(a.x, b.x), MathUtils::max(a.y, b.y));
+            selection_rect_ui.set_bounds(ui_renderer, min_pos, max_pos);
+            selection_rect_ui.set_visible(ui_renderer, true);
+        }
+        else
+        {
+            selection_rect_ui.set_visible(ui_renderer, false);
+        }
+    }
+
+    void DemoInteractionSystem::select_by_click(
+        const Float2 &screen_position,
+        NavigationSystem &navigation_system,
+        const DemoCameraController &camera_controller,
+        GodotWorld &godot_world)
+    {
+        selected_agents.clear();
+        Float2 world_click = godot_world.screen_to_world_xz(screen_position);
+
+        int agents_count = navigation_system.agents.size();
+        int best_agent = -1;
+        float best_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
+        float scale_pad = camera_controller.camera_size * 0.015f;
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            int agent_type = navigation_system.agents[i].agentTypeIndex;
+            if (!navigation_system.agentTypes[agent_type].isStatic)
+            {
+                float radius = navigation_system.agentTypes[agent_type].radius;
+                float pick_radius = MathUtils::max(radius * 1.8f, scale_pad);
+                float dist_sqr = (navigation_system.agentPositions[i] - world_click).length_squared();
+                if (dist_sqr <= pick_radius * pick_radius && dist_sqr < best_dist_sqr)
+                {
+                    best_dist_sqr = dist_sqr;
+                    best_agent = i;
+                }
+            }
+        }
+
+        if (best_agent != -1)
+        {
+            selected_agents.push_back(best_agent);
+        }
+    }
+
+    void DemoInteractionSystem::select_by_box(
+        const Float2 &a,
+        const Float2 &b,
+        NavigationSystem &navigation_system,
+        GodotWorld &godot_world)
+    {
+        selected_agents.clear();
+
+        float min_x = MathUtils::min(a.x, b.x);
+        float max_x = MathUtils::max(a.x, b.x);
+        float min_y = MathUtils::min(a.y, b.y);
+        float max_y = MathUtils::max(a.y, b.y);
+
+        int agents_count = navigation_system.agents.size();
+        for (int i = 0; i < agents_count; i++)
+        {
+            int agent_type = navigation_system.agents[i].agentTypeIndex;
+            if (!navigation_system.agentTypes[agent_type].isStatic)
+            {
+                Float2 world_pos = navigation_system.agentPositions[i];
+                Float2 screen_pos = godot_world.world_to_screen_position(Float3(world_pos.x, 0.0f, world_pos.y));
+                if (screen_pos.x >= min_x && screen_pos.x <= max_x &&
+                    screen_pos.y >= min_y && screen_pos.y <= max_y)
+                {
+                    selected_agents.push_back(i);
+                }
+            }
+        }
+    }
+
+    void DemoInteractionSystem::move_selected_agents(
+        const Float2 &world_destination,
+        NavigationSystem &navigation_system)
+    {
+        int selected_count = selected_agents.size();
+        if (selected_count == 0)
+        {
+            return;
+        }
+
+        if (selected_count == 1)
+        {
+            int idx = selected_agents[0];
+            if (idx >= 0 && idx < (int)navigation_system.agents.size())
+            {
+                navigation_system.SetDestinationInstant(idx, world_destination);
+                if (has_manual_target)
+                {
+                    manual_target_position = world_destination;
+                }
+            }
+            return;
+        }
+
+        float max_radius = 0.5f;
+        for (int i = 0; i < selected_count; i++)
+        {
+            int idx = selected_agents[i];
+            if (idx >= 0 && idx < (int)navigation_system.agents.size())
+            {
+                int type_idx = navigation_system.agents[idx].agentTypeIndex;
+                max_radius = MathUtils::max(max_radius, navigation_system.agentTypes[type_idx].radius);
+            }
+        }
+
+        float spacing = max_radius * 2.4f;
+        int grid_cols = 1;
+        while (grid_cols * grid_cols < selected_count)
+        {
+            grid_cols++;
+        }
+        int grid_rows = (selected_count + grid_cols - 1) / grid_cols;
+        float offset_x = 0.5f * (grid_cols - 1) * spacing;
+        float offset_y = 0.5f * (grid_rows - 1) * spacing;
+
+        for (int i = 0; i < selected_count; i++)
+        {
+            int idx = selected_agents[i];
+            if (idx >= 0 && idx < (int)navigation_system.agents.size())
+            {
+                int col = i % grid_cols;
+                int row = i / grid_cols;
+                Float2 dest = Float2(
+                    world_destination.x + col * spacing - offset_x,
+                    world_destination.y + row * spacing - offset_y);
+                navigation_system.SetDestinationInstant(idx, dest);
+            }
+        }
+
+        if (has_manual_target)
+        {
+            manual_target_position = world_destination;
+        }
+    }
+
+    void DemoInteractionSystem::update_manual_agent_controls(
+        NavigationSystem &navigation_system,
+        const NavigationTestsSystem &navigation_tests_system,
+        const InputState &input_state,
+        float delta)
+    {
+        int agents_count = navigation_system.agents.size();
+        if (agents_count == 0)
+        {
+            return;
+        }
+
+        vector<int> target_indices;
+        int selected_count = selected_agents.size();
+        if (selected_count > 0)
+        {
+            target_indices = selected_agents;
+        }
+        else
+        {
+            target_indices.push_back(0);
+        }
+
+        float arrow_x = 0.0f;
+        float arrow_z = 0.0f;
+        if (input_state.key_left)
+        {
+            arrow_x -= 1.0f;
+        }
+        if (input_state.key_right)
+        {
+            arrow_x += 1.0f;
+        }
+        if (input_state.key_up)
+        {
+            arrow_z -= 1.0f;
+        }
+        if (input_state.key_down)
+        {
+            arrow_z += 1.0f;
+        }
+
+        float wasd_x = 0.0f;
+        float wasd_z = 0.0f;
+        if (input_state.key_a)
+        {
+            wasd_x -= 1.0f;
+        }
+        if (input_state.key_d)
+        {
+            wasd_x += 1.0f;
+        }
+        if (input_state.key_w)
+        {
+            wasd_z -= 1.0f;
+        }
+        if (input_state.key_s)
+        {
+            wasd_z += 1.0f;
+        }
+
+        int targets_count = target_indices.size();
+
+        // Arrows without Shift move selected/first agent
+        if (!input_state.key_shift && (arrow_x != 0.0f || arrow_z != 0.0f))
+        {
+            Float2 move_delta = Float2(arrow_x, arrow_z) * (manual_control_speed * delta);
+            for (int i = 0; i < targets_count; i++)
+            {
+                int idx = target_indices[i];
+                if (idx >= 0 && idx < agents_count)
+                {
+                    int type_idx = navigation_system.agents[idx].agentTypeIndex;
+                    if (!navigation_system.agentTypes[type_idx].isStatic)
+                    {
+                        navigation_system.agentPositions[idx] += move_delta;
+                        navigation_system.SetDestinationInstant(idx, navigation_system.agents[idx].destination);
+                    }
+                }
+            }
+        }
+
+        // Shift+Arrows or WASD move manual target and recompute paths
+        float target_x = wasd_x;
+        float target_z = wasd_z;
+        if (input_state.key_shift)
+        {
+            target_x += arrow_x;
+            target_z += arrow_z;
+        }
+
+        if (has_manual_target && (target_x != 0.0f || target_z != 0.0f))
+        {
+            manual_target_position += Float2(target_x, target_z) * (manual_control_speed * delta);
+            for (int i = 0; i < targets_count; i++)
+            {
+                int idx = target_indices[i];
+                if (idx >= 0 && idx < agents_count)
+                {
+                    int type_idx = navigation_system.agents[idx].agentTypeIndex;
+                    if (!navigation_system.agentTypes[type_idx].isStatic)
+                    {
+                        navigation_system.SetDestinationInstant(idx, manual_target_position);
+                    }
+                }
+            }
+        }
+    }
+
+    void DemoInteractionSystem::update_visuals(
+        const NavigationSystem &navigation_system,
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system)
+    {
+        if (target_mesh_instance_index != -1 && has_manual_target)
+        {
+            godot_world.set_mesh_instance_position(
+                target_mesh_instance_index,
+                Float3(manual_target_position.x, 1.0f, manual_target_position.y));
+        }
+
+        // Update selection marks multimesh
+        int agents_count = navigation_system.agents.size();
+        int selected_count = selected_agents.size();
+        int valid_selected_count = 0;
+        for (int i = 0; i < selected_count; i++)
+        {
+            int idx = selected_agents[i];
+            if (idx >= 0 && idx < agents_count)
+            {
+                valid_selected_count++;
+            }
+        }
+
+        multimeshes_system.reset(selection_marks_multimesh_index);
+        if (valid_selected_count > 0)
+        {
+            multimeshes_system.set_instance_count(selection_marks_multimesh_index, valid_selected_count);
+            Rgba mark_color = Rgba(1.0f, 0.95f, 0.1f, 1.0f);
+            int write_idx = 0;
+
+            for (int i = 0; i < selected_count; i++)
+            {
+                int idx = selected_agents[i];
+                if (idx >= 0 && idx < agents_count)
+                {
+                    int type_idx = navigation_system.agents[idx].agentTypeIndex;
+                    float diameter = navigation_system.agentTypes[type_idx].radius * 2.8f;
+                    Float2 pos = navigation_system.agentPositions[idx];
+                    add_quad_instance(
+                        multimeshes_system,
+                        selection_marks_multimesh_index,
+                        write_idx,
+                        Float3(pos.x, 0.25f, pos.y),
+                        Float3(diameter, 1.0f, diameter),
+                        0.0f,
+                        mark_color);
+                    write_idx++;
+                }
+            }
+
+            multimeshes_system.set_buffer(selection_marks_multimesh_index);
+        }
+
+        // Determine agents whose paths should be drawn
+        vector<int> path_agent_indices;
+        if (show_paths)
+        {
+            for (int i = 0; i < agents_count; i++)
+            {
+                if (navigation_system.agents[i].followingPath)
+                {
+                    path_agent_indices.push_back(i);
+                }
+            }
+        }
+        else if (valid_selected_count > 0)
+        {
+            for (int i = 0; i < selected_count; i++)
+            {
+                int idx = selected_agents[i];
+                if (idx >= 0 && idx < agents_count && navigation_system.agents[idx].followingPath)
+                {
+                    path_agent_indices.push_back(idx);
+                }
+            }
+        }
+
+        int path_agents_count = path_agent_indices.size();
+        int total_path_quads = 0;
+        for (int i = 0; i < path_agents_count; i++)
+        {
+            int idx = path_agent_indices[i];
+            int wp_count = navigation_system.agents[idx].waypoints.size();
+            int start_wp = navigation_system.agents[idx].currentWaypointIndex;
+            if (start_wp < wp_count)
+            {
+                total_path_quads += (wp_count - start_wp) * 2;
+            }
+        }
+
+        multimeshes_system.reset(paths_multimesh_index);
+        if (total_path_quads > 0)
+        {
+            multimeshes_system.set_instance_count(paths_multimesh_index, total_path_quads);
+            Rgba line_color = Rgba(0.05f, 0.05f, 0.05f, 1.0f);
+            Rgba waypoint_color = Rgba(0.95f, 0.15f, 0.15f, 1.0f);
+            float line_width = 0.25f;
+            float wp_size = 0.65f;
+            int write_idx = 0;
+
+            for (int i = 0; i < path_agents_count; i++)
+            {
+                int idx = path_agent_indices[i];
+                int wp_count = navigation_system.agents[idx].waypoints.size();
+                int start_wp = navigation_system.agents[idx].currentWaypointIndex;
+                Float2 prev_pos = navigation_system.agentPositions[idx];
+
+                for (int w = start_wp; w < wp_count; w++)
+                {
+                    Float2 cur_pos = navigation_system.agents[idx].waypoints[w];
+                    Float2 diff = cur_pos - prev_pos;
+                    float length = diff.length();
+
+                    Float2 mid = (prev_pos + cur_pos) * 0.5f;
+                    float angle_y = MathUtils::atan2(diff.x, diff.y);
+
+                    add_quad_instance(
+                        multimeshes_system,
+                        paths_multimesh_index,
+                        write_idx,
+                        Float3(mid.x, 0.30f, mid.y),
+                        Float3(line_width, 1.0f, length),
+                        angle_y,
+                        line_color);
+                    write_idx++;
+
+                    add_quad_instance(
+                        multimeshes_system,
+                        paths_multimesh_index,
+                        write_idx,
+                        Float3(cur_pos.x, 0.32f, cur_pos.y),
+                        Float3(wp_size, 1.0f, wp_size),
+                        0.0f,
+                        waypoint_color);
+                    write_idx++;
+
+                    prev_pos = cur_pos;
+                }
+            }
+
+            multimeshes_system.set_buffer(paths_multimesh_index);
+        }
+    }
+
+    void DemoInteractionSystem::add_quad_instance(
+        MultimeshesSystem &multimeshes_system,
+        int multimesh_index,
+        int instance_index,
+        const Float3 &position,
+        const Float3 &scale,
+        float rotation_y,
+        const Rgba &color)
+    {
+        multimeshes_system.multimeshes[multimesh_index].add_instance_to_buffer();
+        Float3x3 basis = Float3x3::from_scale(scale);
+        if (rotation_y > 0.0001f || rotation_y < -0.0001f)
+        {
+            basis = Float3x3::rotated(Float3(0.0f, rotation_y, 0.0f), basis);
+        }
+        multimeshes_system.multimeshes[multimesh_index].update_instance_position_basis(instance_index, position, basis);
+        multimeshes_system.multimeshes[multimesh_index].update_instance_color(instance_index, color);
+    }
+}

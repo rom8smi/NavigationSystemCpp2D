@@ -132,9 +132,4 @@ namespace rts
 	{
 		return "(" + to_string(x) + ", " + to_string(y) + ")";
 	}
-
-	Float2 operator*(float r, const Float2 &p_v)
-	{
-		return Float2(p_v.x * r, p_v.y * r);
-	}
 }

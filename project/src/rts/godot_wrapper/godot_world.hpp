@@ -92,7 +92,9 @@ namespace rts
 #endif
         void set_camera_position(const Float3 &position);
         void set_camera_rotation(const Float3 &rotation);
+        void set_camera_size(float size);
         Float3 screen_to_world_position(const Float2 &screen_position);
+        Float2 screen_to_world_xz(const Float2 &screen_position);
         Float2 world_to_screen_position(const Float3 &world_position);
         void apply_scene(const Scene &scene);
 

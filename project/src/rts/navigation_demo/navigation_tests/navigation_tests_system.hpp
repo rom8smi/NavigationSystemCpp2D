@@ -29,6 +29,9 @@ namespace rts
 
         int current_scene_index;
         int number_of_agents;
+        bool scene_just_loaded;
+        bool had_agent_removals;
+        vector<int> last_agent_removals_new_indices;
 
         void ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system);
         int create_standard_multimesh(
@@ -40,6 +43,9 @@ namespace rts
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,
             float delta);
+        void sync_agents_to_multimesh(
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system);
         void update_random_dynamic_obstacles(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,

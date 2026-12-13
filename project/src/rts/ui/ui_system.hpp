@@ -24,10 +24,13 @@ namespace rts
             NavigationTestsSystem &navigation_tests_system,
             MultimeshesSystem &multimeshes_system,
             const MouseMotion &mouse_motion,
+            bool &is_paused,
+            bool &show_paths,
             float delta);
         void apply_scene(
             Scene &scene,
             GodotScreenSystem &godot_screen_system);
+        bool is_pointer_over_ui(const Float2 &screen_position);
     };
 }
 

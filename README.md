@@ -76,6 +76,33 @@ There are various example scenes set in the project to cover different kind of s
   </p>
 </details>
 
+## Demo Scene & Menu
+
+Run the Godot project to open the interactive demo driven dynamically by `MainComponent` (`project/src/main_component.cpp`) with a right-hand menu containing:
+
+- 14 simulation scenes (`BlockedDestination` through `Spiral`, plus `ManualAgentController` and `PathsRendering`)
+- `Pause` / `Resume` simulation toggle
+- `Show Paths` / `Hide Paths` toggle
+- `FileSave` / `FileLoad` scene serialization
+
+## Interactive Controls
+
+- **Select agents**: Left-click or left-drag a selection box
+- **Move selected agents**: Right-click (multiple selected agents arrange into a spread formation)
+- **Camera pan**: Right-drag, middle-drag, or `WASD` (outside `ManualAgentController`)
+- **Camera zoom**: Mouse scroll wheel (anchored to the cursor)
+- **`ManualAgentController` scene**: Arrow keys move the selected/first agent; `Shift+Arrows` or `WASD` move the manual target (commands and pathfinding also update while paused)
+
+## Headless Simulation & Cross-Engine Parity
+
+Build and run the headless simulation and cross-engine parity suite (from `project/headless_simulation/`):
+
+```bash
+./build_headless_debug.sh && ./build_headless.sh
+./run_headless_simulation.sh --config configs/all_scenes.json
+python3 verify_parity.py --config configs/all_scenes.json
+```
+
 ## AI Assistance
 
 Portions of this repository (such as refactorings, performance optimizations, tests, and tooling) are developed with AI assistance. All contributions are reviewed and tested by the maintainer and remain licensed under the project's [MIT License](LICENSE).

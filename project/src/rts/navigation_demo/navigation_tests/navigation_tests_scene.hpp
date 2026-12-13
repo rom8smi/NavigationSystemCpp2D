@@ -35,7 +35,12 @@ namespace rts
         bool random_dynamic_obstacles_visible;
         bool has_manual_world_bounds;
         Aabb manual_world_bounds;
+        bool starts_paused;
+        bool default_show_paths;
+        bool has_manual_target;
+        Float2 manual_target_position;
 
+        NavigationTestsScene();
         void create_scene_properties(int current_scene_index);
         void create_blocked_destination_scene();
         void create_blocked_destination_with_bridge_scene();
@@ -49,6 +54,8 @@ namespace rts
         void create_random_obstacles_scene();
         void create_random_rotated_obstacles_scene();
         void create_spiral_scene();
+        void create_manual_agent_controller_scene();
+        void create_paths_rendering_scene();
         void create_file_load();
         void reset();
     };

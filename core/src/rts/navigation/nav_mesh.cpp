@@ -1561,22 +1561,22 @@ namespace rts
         }
     }
 
-    int NavMesh::FindTriangleForPoint(Float2 &point)
+    int NavMesh::FindTriangleForPoint(Float2 point)
     {
         return allTriangulationGridSearch.FindTriangleForPoint(point, delaunator, allPoints);
     }
 
-    int NavMesh::FindWalkableTriangleForPoint(Float2 &point)
+    int NavMesh::FindWalkableTriangleForPoint(Float2 point)
     {
         return allTriangulationGridSearch.FindWalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
     }
 
-    int NavMesh::FindUnwalkableTriangleForPoint(Float2 &point)
+    int NavMesh::FindUnwalkableTriangleForPoint(Float2 point)
     {
         return allTriangulationGridSearch.FindUnwalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
     }
 
-    GetNearestWalkablePositionResult NavMesh::TryMoveToWalkableArea(Float2 &p_position)
+    GetNearestWalkablePositionResult NavMesh::TryMoveToWalkableArea(Float2 p_position)
     {
         Float2 position = p_position;
         float epsilon = 0.001f;
@@ -1598,7 +1598,7 @@ namespace rts
         return nearestWalkablePositionResult;
     }
 
-    GetNearestWalkablePositionResult NavMesh::GetNearestWalkablePosition(Float2 &position, float epsilon)
+    GetNearestWalkablePositionResult NavMesh::GetNearestWalkablePosition(Float2 position, float epsilon)
     {
         int triangle = FindUnwalkableTriangleForPoint(position);
 
@@ -1691,7 +1691,7 @@ namespace rts
             .position = position};
     }
 
-    Float2 NavMesh::FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 &lowestHCostNodePosition, Float2 &target)
+    Float2 NavMesh::FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 lowestHCostNodePosition, Float2 target)
     {
         float smallestFinalDistanceSqr = (target - lowestHCostNodePosition).length_squared();
         Float2 finalPosition = lowestHCostNodePosition;
@@ -1721,7 +1721,7 @@ namespace rts
         return finalPosition;
     }
 
-    bool NavMesh::CanPointsBeReachedInStraightLine(Float2 &a, Float2 &b)
+    bool NavMesh::CanPointsBeReachedInStraightLine(Float2 a, Float2 b)
     {
         Float2 direction = (b - a).normalized() * 0.001f;
         Float2 a1 = a + direction;

@@ -1,14 +1,19 @@
 #include "main_system.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/debug/debug.hpp"
+#include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 
 namespace rts
 {
-    MainSystem::MainSystem() {}
+    MainSystem::MainSystem()
+    {
+        is_headless = false;
+    }
 
     MainSystem::MainSystem(GodotWorld p_godot_world)
     {
         godot_world = p_godot_world;
+        is_headless = false;
         Debug::clear();
     }
 
@@ -57,6 +62,11 @@ namespace rts
             godot_screen_system,
             godot_world);
         navigation_tests_system.ready(godot_world, multimeshes_system);
+        if (!is_headless)
+        {
+            demo_interaction_system.ready(godot_world, multimeshes_system);
+            demo_interaction_system.create_selection_rect_ui(ui_system.ui_renderer);
+        }
 
         set_from_loaded_scene();
     }
@@ -65,10 +75,60 @@ namespace rts
     {
         godot_screen_system.process(godot_world);
 
-        navigation_system.process(
+        if (is_headless)
+        {
+            navigation_system.process(delta);
+            navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, delta);
+            mouse_motion.clear_wheel_delta();
+            return;
+        }
+
+        if (navigation_tests_system.scene_just_loaded)
+        {
+            demo_camera_controller.reset(godot_world, scene_system.scene);
+            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            navigation_tests_system.scene_just_loaded = false;
+        }
+
+        bool pointer_over_ui = ui_system.is_pointer_over_ui(mouse_motion.screen_position);
+        bool is_manual_agent_scene =
+            navigation_tests_system.current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER;
+
+        demo_camera_controller.process(
+            godot_world,
+            mouse_motion,
+            input_state,
+            pointer_over_ui,
+            is_manual_agent_scene,
             delta);
 
-        navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, delta);
+        if (!demo_interaction_system.is_paused)
+        {
+            navigation_system.process(delta);
+            navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, delta);
+            if (navigation_tests_system.had_agent_removals)
+            {
+                demo_interaction_system.remap_selected_agents(navigation_tests_system.last_agent_removals_new_indices);
+            }
+        }
+        else
+        {
+            navigation_tests_system.sync_agents_to_multimesh(navigation_system, multimeshes_system);
+        }
+
+        demo_interaction_system.process_input(
+            navigation_system,
+            navigation_tests_system,
+            demo_camera_controller,
+            godot_world,
+            ui_system.ui_renderer,
+            multimeshes_system,
+            mouse_motion,
+            input_state,
+            pointer_over_ui,
+            delta);
+
+        navigation_tests_system.sync_agents_to_multimesh(navigation_system, multimeshes_system);
 
         ui_system.process(
             godot_screen_system,
@@ -77,7 +137,19 @@ namespace rts
             navigation_tests_system,
             multimeshes_system,
             mouse_motion,
+            demo_interaction_system.is_paused,
+            demo_interaction_system.show_paths,
             delta);
+
+        if (navigation_tests_system.scene_just_loaded)
+        {
+            demo_camera_controller.reset(godot_world, scene_system.scene);
+            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            demo_interaction_system.update_visuals(navigation_system, godot_world, multimeshes_system);
+            navigation_tests_system.scene_just_loaded = false;
+        }
+
+        mouse_motion.clear_wheel_delta();
     }
 
     void MainSystem::input_mouse_position(const Float2 &position)
@@ -88,6 +160,61 @@ namespace rts
     void MainSystem::input_left_mouse_button(bool pressed)
     {
         mouse_motion.set_left_mouse_button_pressed(pressed);
+    }
+
+    void MainSystem::input_right_mouse_button(bool pressed)
+    {
+        mouse_motion.set_right_mouse_button_pressed(pressed);
+    }
+
+    void MainSystem::input_middle_mouse_button(bool pressed)
+    {
+        mouse_motion.set_middle_mouse_button_pressed(pressed);
+    }
+
+    void MainSystem::input_mouse_wheel(float delta)
+    {
+        mouse_motion.add_wheel_delta(delta);
+    }
+
+    void MainSystem::input_key(int key_code, bool pressed)
+    {
+        if (key_code == InputState::KEY_CODE_W)
+        {
+            input_state.key_w = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_A)
+        {
+            input_state.key_a = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_S)
+        {
+            input_state.key_s = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_D)
+        {
+            input_state.key_d = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_LEFT)
+        {
+            input_state.key_left = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_UP)
+        {
+            input_state.key_up = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_RIGHT)
+        {
+            input_state.key_right = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_DOWN)
+        {
+            input_state.key_down = pressed;
+        }
+        else if (key_code == InputState::KEY_CODE_SHIFT)
+        {
+            input_state.key_shift = pressed;
+        }
     }
 
     void MainSystem::set_from_loaded_scene()
@@ -102,6 +229,13 @@ namespace rts
             godot_screen_system);
 
         navigation_tests_system.apply_scene(navigation_system, godot_world, multimeshes_system, scene_system.scene);
+        if (!is_headless)
+        {
+            demo_camera_controller.reset(godot_world, scene_system.scene);
+            demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system);
+            demo_interaction_system.update_visuals(navigation_system, godot_world, multimeshes_system);
+            navigation_tests_system.scene_just_loaded = false;
+        }
     }
 
     void MainSystem::reset()

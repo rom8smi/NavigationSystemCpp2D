@@ -18,6 +18,8 @@ namespace rts
 
         current_scene_index = -1;
         number_of_agents = 0;
+        scene_just_loaded = false;
+        had_agent_removals = false;
         obstacle_color = Rgba(0.53f, 0.42f, 0.235f, 1.0f);
     }
 
@@ -55,6 +57,22 @@ namespace rts
         MultimeshesSystem &multimeshes_system,
         float delta)
     {
+        had_agent_removals = false;
+        if (!run_navigation_tests)
+        {
+            return;
+        }
+
+        sync_agents_to_multimesh(navigation_system, multimeshes_system);
+
+        update_random_dynamic_obstacles(navigation_system, godot_world, multimeshes_system, delta);
+        update_random_dynamic_agents(navigation_system, multimeshes_system, delta);
+    }
+
+    void NavigationTestsSystem::sync_agents_to_multimesh(
+        NavigationSystem &navigation_system,
+        MultimeshesSystem &multimeshes_system)
+    {
         if (!run_navigation_tests)
         {
             return;
@@ -70,9 +88,6 @@ namespace rts
         {
             multimeshes_system.set_buffer(agents_multimesh_index);
         }
-
-        update_random_dynamic_obstacles(navigation_system, godot_world, multimeshes_system, delta);
-        update_random_dynamic_agents(navigation_system, multimeshes_system, delta);
     }
 
     void NavigationTestsSystem::update_random_dynamic_obstacles(
@@ -304,6 +319,8 @@ namespace rts
 
             if (removals_needed)
             {
+                had_agent_removals = true;
+                last_agent_removals_new_indices = new_indices;
                 multimeshes_system.remove_by_mask(agents_multimesh_index, new_indices, true);
                 multimeshes_system.set_buffer(agents_multimesh_index);
 
@@ -348,6 +365,7 @@ namespace rts
         {
             current_scene_index = 0;
             create_all(navigation_system, godot_world, multimeshes_system);
+            scene_just_loaded = true;
         }
     }
 
@@ -699,6 +717,7 @@ namespace rts
                 scale = Float3(size, size, size);
             }
 
+            int agent_instance_index = number_of_agents;
             create_agent(
                 navigation_tests_scene.manual_agent_spawners[i].position,
                 scale,
@@ -707,7 +726,15 @@ namespace rts
                 navigation_system.agentTypes[agent_type].speed,
                 navigation_system,
                 multimeshes_system);
+
+            if (!navigation_system.agentTypes[agent_type].isStatic)
+            {
+                navigation_system.SetDestinationInstant(
+                    agent_instance_index,
+                    navigation_tests_scene.manual_agent_spawners[i].destination);
+            }
         }
+        multimeshes_system.set_buffer(agents_multimesh_index);
 
         int manual_agent_rectangular_spawners_count = navigation_tests_scene.manual_agent_rectangular_spawners.size();
         for (int i = 0; i < manual_agent_rectangular_spawners_count; i++)
@@ -863,6 +890,7 @@ namespace rts
 
         current_scene_index = scene_index;
         create_all(navigation_system, godot_world, multimeshes_system);
+        scene_just_loaded = true;
     }
 
     void NavigationTestsSystem::reset(
@@ -891,6 +919,8 @@ namespace rts
 
             current_scene_index = -1;
             number_of_agents = 0;
+            had_agent_removals = false;
+            last_agent_removals_new_indices.clear();
         }
     }
 }

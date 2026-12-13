@@ -105,7 +105,7 @@ namespace rts
         }
     }
 
-    void NavigationSystem::AddAgent(Float2 &position, int agentTypeIndex, int unitIndex, float speed)
+    void NavigationSystem::AddAgent(Float2 position, int agentTypeIndex, int unitIndex, float speed)
     {
         Agent agent{
             .unitIndex = unitIndex,
@@ -137,13 +137,13 @@ namespace rts
                agents[agentIndex].searchPathLater;
     }
 
-    void NavigationSystem::SetDestination(int agentIndex, Float2 &destination)
+    void NavigationSystem::SetDestination(int agentIndex, Float2 destination)
     {
         agents[agentIndex].destinationUpdateNeeded = true;
         agents[agentIndex].destination = destination;
     }
 
-    void NavigationSystem::SetDestinationInstant(int agentIndex, Float2 &destination)
+    void NavigationSystem::SetDestinationInstant(int agentIndex, Float2 destination)
     {
         rebuild_nav_mesh_if_needed();
 

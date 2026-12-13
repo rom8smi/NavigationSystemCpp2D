@@ -56,9 +56,9 @@ namespace rts
     }
 
     bool TriangulationGridSearch::DoesTriangleOverlapCell(
-        Float2 &p1,
-        Float2 &p2,
-        Float2 &p3,
+        Float2 p1,
+        Float2 p2,
+        Float2 p3,
         float cell_min_x,
         float cell_max_x,
         float cell_min_y,
@@ -185,7 +185,7 @@ namespace rts
     }
 
     int TriangulationGridSearch::FindTriangleForPoint(
-        Float2 &p_position,
+        Float2 p_position,
         Delaunator &p_delaunator,
         vector<Float2> &p_delaunatorPoints)
     {
@@ -219,7 +219,7 @@ namespace rts
     }
 
     int TriangulationGridSearch::FindTriangleForPointFiltered(
-        Float2 &p_position,
+        Float2 p_position,
         Delaunator &p_delaunator,
         vector<Float2> &p_delaunatorPoints,
         vector<int> &p_trianglesWalkability,
@@ -259,7 +259,7 @@ namespace rts
     }
 
     int TriangulationGridSearch::FindWalkableTriangleForPoint(
-        Float2 &p_position,
+        Float2 p_position,
         Delaunator &p_delaunator,
         vector<Float2> &p_delaunatorPoints,
         vector<int> &p_trianglesWalkability)
@@ -268,7 +268,7 @@ namespace rts
     }
 
     int TriangulationGridSearch::FindUnwalkableTriangleForPoint(
-        Float2 &p_position,
+        Float2 p_position,
         Delaunator &p_delaunator,
         vector<Float2> &p_delaunatorPoints,
         vector<int> &p_trianglesWalkability)
@@ -276,12 +276,12 @@ namespace rts
         return FindTriangleForPointFiltered(p_position, p_delaunator, p_delaunatorPoints, p_trianglesWalkability, false);
     }
 
-    int TriangulationGridSearch::GetGridIndexX(Float2 &position)
+    int TriangulationGridSearch::GetGridIndexX(Float2 position)
     {
         return (int)((position.x - triangulationBounds.minX) / nodeDiameterX);
     }
 
-    int TriangulationGridSearch::GetGridIndexY(Float2 &position)
+    int TriangulationGridSearch::GetGridIndexY(Float2 position)
     {
         return (int)((position.y - triangulationBounds.minY) / nodeDiameterY);
     }

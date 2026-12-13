@@ -1,0 +1,41 @@
+#ifndef DEMO_CAMERA_CONTROLLER_HPP
+#define DEMO_CAMERA_CONTROLLER_HPP
+
+#include "rts/godot_wrapper/godot_world.hpp"
+#include "rts/input/mouse_motion.hpp"
+#include "rts/input/input_state.hpp"
+#include "rts/scene/scene.hpp"
+
+namespace rts
+{
+    struct DemoCameraController
+    {
+        float camera_size;
+        float min_camera_size;
+        float max_camera_size;
+        float pan_drag_threshold_px;
+
+        bool prev_middle_pressed;
+        bool prev_right_pressed;
+        bool middle_started_over_ui;
+        bool right_started_over_ui;
+        bool is_middle_panning;
+        bool is_right_panning;
+        bool rmb_dragged_this_press;
+        Float2 middle_drag_start_screen;
+        Float2 right_drag_start_screen;
+        Float2 last_pan_screen;
+
+        DemoCameraController();
+        void reset(GodotWorld &godot_world, const Scene &scene);
+        void process(
+            GodotWorld &godot_world,
+            const MouseMotion &mouse_motion,
+            const InputState &input_state,
+            bool pointer_over_ui,
+            bool is_manual_agent_scene,
+            float delta);
+    };
+}
+
+#endif

@@ -5,9 +5,23 @@
 
 namespace rts
 {
+    NavigationTestsScene::NavigationTestsScene()
+    {
+        random_dynamic_obstacles_visible = false;
+        has_manual_world_bounds = false;
+        starts_paused = false;
+        default_show_paths = false;
+        has_manual_target = false;
+        manual_target_position = Float2(0.0f, 0.0f);
+    }
+
     void NavigationTestsScene::create_scene_properties(int current_scene_index)
     {
         has_manual_world_bounds = false;
+        starts_paused = false;
+        default_show_paths = false;
+        has_manual_target = false;
+        manual_target_position = Float2(0.0f, 0.0f);
         Debug::clear();
 
         if (current_scene_index == NavigationTestsSceneIndices::BLOCKED_DESTINATION)
@@ -57,6 +71,14 @@ namespace rts
         else if (current_scene_index == NavigationTestsSceneIndices::SPIRAL)
         {
             create_spiral_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER)
+        {
+            create_manual_agent_controller_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::PATHS_RENDERING)
+        {
+            create_paths_rendering_scene();
         }
         else if (current_scene_index == NavigationTestsSceneIndices::FILE_LOAD)
         {
@@ -518,6 +540,121 @@ namespace rts
                 .seed = 1});
     }
 
+    void NavigationTestsScene::create_manual_agent_controller_scene()
+    {
+        starts_paused = true;
+        default_show_paths = true;
+        has_manual_target = true;
+        manual_target_position = Float2(-34.0f, -44.2f);
+
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(25.9f, 26.8f),
+            .size = Float3(16.7f, 2.0f, 13.3f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(1.4f, 0.1f),
+            .size = Float3(23.3f, 2.0f, 6.7f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(-11.8f, -20.0f),
+            .size = Float3(10.0f, 2.0f, 23.3f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(28.3f, -19.2f),
+            .size = Float3(10.0f, 2.0f, 10.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(1.2f, 24.1f),
+            .size = Float3(10.0f, 2.0f, 23.3f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(-25.4f, 23.1f),
+            .size = Float3(10.0f, 2.0f, 10.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(-28.13f, 12.39f),
+            .size = Float3(10.0f, 2.0f, 10.0f),
+            .is_visible = true,
+            .is_walkable = false});
+
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(37.7f, 42.2f),
+            .destination = Float2(-34.0f, -44.2f),
+            .agent_type = 0});
+    }
+
+    void NavigationTestsScene::create_paths_rendering_scene()
+    {
+        starts_paused = true;
+        default_show_paths = true;
+        has_manual_target = true;
+        manual_target_position = Float2(-34.0f, -44.2f);
+
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(25.9f, 26.8f),
+            .size = Float3(16.7f, 2.0f, 13.3f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(1.4f, 0.1f),
+            .size = Float3(23.3f, 2.0f, 6.7f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(-11.8f, -20.0f),
+            .size = Float3(10.0f, 2.0f, 23.3f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(28.3f, -19.2f),
+            .size = Float3(10.0f, 2.0f, 10.0f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(1.2f, 24.1f),
+            .size = Float3(10.0f, 2.0f, 23.3f),
+            .is_visible = true,
+            .is_walkable = false});
+        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+            .center = Float2(-25.4f, 23.1f),
+            .size = Float3(10.0f, 2.0f, 10.0f),
+            .is_visible = true,
+            .is_walkable = false});
+
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(37.7f, 42.2f),
+            .destination = Float2(-34.0f, -44.2f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(-24.4f, 42.2f),
+            .destination = Float2(-34.0f, -44.2f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(-8.9f, 10.0f),
+            .destination = Float2(-34.0f, -44.2f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(39.0f, -17.6f),
+            .destination = Float2(-34.0f, -44.2f),
+            .agent_type = 0});
+        manual_agent_spawners.push_back(ManualAgentSpawner{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .position = Float2(17.4f, 17.6f),
+            .destination = Float2(-34.0f, -44.2f),
+            .agent_type = 0});
+    }
+
     void NavigationTestsScene::create_file_load()
     {
         has_manual_world_bounds = true;
@@ -538,5 +675,9 @@ namespace rts
         random_dynamic_agents.clear();
         manual_obstacles.clear();
         has_manual_world_bounds = false;
+        starts_paused = false;
+        default_show_paths = false;
+        has_manual_target = false;
+        manual_target_position = Float2(0.0f, 0.0f);
     }
 }

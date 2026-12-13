@@ -1,0 +1,170 @@
+#include "demo_camera_controller.hpp"
+#include "rts/math/math_utils.hpp"
+
+namespace rts
+{
+    DemoCameraController::DemoCameraController()
+    {
+        camera_size = 100.0f;
+        min_camera_size = 10.0f;
+        max_camera_size = 300.0f;
+        pan_drag_threshold_px = 6.0f;
+
+        prev_middle_pressed = false;
+        prev_right_pressed = false;
+        middle_started_over_ui = false;
+        right_started_over_ui = false;
+        is_middle_panning = false;
+        is_right_panning = false;
+        rmb_dragged_this_press = false;
+        middle_drag_start_screen = Float2(0.0f, 0.0f);
+        right_drag_start_screen = Float2(0.0f, 0.0f);
+        last_pan_screen = Float2(0.0f, 0.0f);
+    }
+
+    void DemoCameraController::reset(GodotWorld &godot_world, const Scene &scene)
+    {
+        camera_size = scene.camera_size;
+        prev_middle_pressed = false;
+        prev_right_pressed = false;
+        middle_started_over_ui = false;
+        right_started_over_ui = false;
+        is_middle_panning = false;
+        is_right_panning = false;
+        rmb_dragged_this_press = false;
+
+        godot_world.set_camera_position(scene.camera_position);
+        godot_world.set_camera_rotation(scene.camera_rotation);
+        godot_world.set_camera_size(camera_size);
+    }
+
+    void DemoCameraController::process(
+        GodotWorld &godot_world,
+        const MouseMotion &mouse_motion,
+        const InputState &input_state,
+        bool pointer_over_ui,
+        bool is_manual_agent_scene,
+        float delta)
+    {
+        if (!pointer_over_ui && (mouse_motion.wheel_delta > 0.001f || mouse_motion.wheel_delta < -0.001f))
+        {
+            Float2 world_before = godot_world.screen_to_world_xz(mouse_motion.screen_position);
+            float factor = 1.0f - mouse_motion.wheel_delta * 0.12f;
+            float new_size = MathUtils::clamp(camera_size * factor, min_camera_size, max_camera_size);
+            if (MathUtils::abs(new_size - camera_size) > 0.0001f)
+            {
+                camera_size = new_size;
+                godot_world.set_camera_size(camera_size);
+                Float2 world_after = godot_world.screen_to_world_xz(mouse_motion.screen_position);
+                Float2 shift = world_before - world_after;
+                Float3 cam_pos = godot_world.camera_position;
+                cam_pos.x += shift.x;
+                cam_pos.z += shift.y;
+                godot_world.set_camera_position(cam_pos);
+            }
+        }
+
+        // Middle mouse button pan
+        if (mouse_motion.middle_mouse_button_pressed)
+        {
+            if (!prev_middle_pressed)
+            {
+                middle_started_over_ui = pointer_over_ui;
+                is_middle_panning = !middle_started_over_ui;
+                middle_drag_start_screen = mouse_motion.screen_position;
+                last_pan_screen = mouse_motion.screen_position;
+            }
+            else if (is_middle_panning)
+            {
+                Float2 prev_world = godot_world.screen_to_world_xz(last_pan_screen);
+                Float2 cur_world = godot_world.screen_to_world_xz(mouse_motion.screen_position);
+                Float2 delta_world = prev_world - cur_world;
+                Float3 cam_pos = godot_world.camera_position;
+                cam_pos.x += delta_world.x;
+                cam_pos.z += delta_world.y;
+                godot_world.set_camera_position(cam_pos);
+                last_pan_screen = mouse_motion.screen_position;
+            }
+        }
+        else
+        {
+            is_middle_panning = false;
+            middle_started_over_ui = false;
+        }
+        prev_middle_pressed = mouse_motion.middle_mouse_button_pressed;
+
+        // Right mouse button drag pan (> 6px threshold)
+        if (mouse_motion.right_mouse_button_pressed)
+        {
+            if (!prev_right_pressed)
+            {
+                right_started_over_ui = pointer_over_ui;
+                is_right_panning = false;
+                rmb_dragged_this_press = false;
+                right_drag_start_screen = mouse_motion.screen_position;
+                last_pan_screen = mouse_motion.screen_position;
+            }
+            else if (!right_started_over_ui)
+            {
+                if (!is_right_panning)
+                {
+                    float dist_sqr = (mouse_motion.screen_position - right_drag_start_screen).length_squared();
+                    if (dist_sqr > pan_drag_threshold_px * pan_drag_threshold_px)
+                    {
+                        is_right_panning = true;
+                        rmb_dragged_this_press = true;
+                        last_pan_screen = mouse_motion.screen_position;
+                    }
+                }
+                else
+                {
+                    Float2 prev_world = godot_world.screen_to_world_xz(last_pan_screen);
+                    Float2 cur_world = godot_world.screen_to_world_xz(mouse_motion.screen_position);
+                    Float2 delta_world = prev_world - cur_world;
+                    Float3 cam_pos = godot_world.camera_position;
+                    cam_pos.x += delta_world.x;
+                    cam_pos.z += delta_world.y;
+                    godot_world.set_camera_position(cam_pos);
+                    last_pan_screen = mouse_motion.screen_position;
+                }
+            }
+        }
+        else
+        {
+            is_right_panning = false;
+        }
+        prev_right_pressed = mouse_motion.right_mouse_button_pressed;
+
+        // WASD keyboard pan outside ManualAgentController scene
+        if (!is_manual_agent_scene)
+        {
+            float pan_x = 0.0f;
+            float pan_z = 0.0f;
+            if (input_state.key_a)
+            {
+                pan_x -= 1.0f;
+            }
+            if (input_state.key_d)
+            {
+                pan_x += 1.0f;
+            }
+            if (input_state.key_w)
+            {
+                pan_z -= 1.0f;
+            }
+            if (input_state.key_s)
+            {
+                pan_z += 1.0f;
+            }
+
+            if (pan_x != 0.0f || pan_z != 0.0f)
+            {
+                float pan_speed = camera_size * 0.7f * delta;
+                Float3 cam_pos = godot_world.camera_position;
+                cam_pos.x += pan_x * pan_speed;
+                cam_pos.z += pan_z * pan_speed;
+                godot_world.set_camera_position(cam_pos);
+            }
+        }
+    }
+}

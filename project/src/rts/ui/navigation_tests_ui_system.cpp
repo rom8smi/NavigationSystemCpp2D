@@ -17,6 +17,10 @@ namespace rts
 
         last_window_width = godot_screen_system.window_width;
         last_window_height = godot_screen_system.window_height;
+        last_highlighted_scene_index = -1;
+        last_highlighted_paused = false;
+        last_highlighted_show_paths = false;
+        highlights_initialized = false;
     }
 
     void NavigationTestsUISystem::set_button_and_scene_references()
@@ -33,38 +37,31 @@ namespace rts
         button_names.push_back("RandomObstacles");
         button_names.push_back("RandomRotatedObstacles");
         button_names.push_back("Spiral");
+        button_names.push_back("ManualAgentController");
+        button_names.push_back("PathsRendering");
+        button_names.push_back("Pause");
+        button_names.push_back("Show Paths");
         button_names.push_back("FileSave");
         button_names.push_back("FileLoad");
 
-        int blocked_destination_index = NavigationTestsSceneIndices::BLOCKED_DESTINATION;
-        int blocked_destination_with_bridge_index = NavigationTestsSceneIndices::BLOCKED_DESTINATION_WITH_BRIDGE;
-        int central_passage_index = NavigationTestsSceneIndices::CENTRAL_PASSAGE;
-        int chained_obstacles_index = NavigationTestsSceneIndices::CHAINED_OBSTACLES;
-        int circles_index = NavigationTestsSceneIndices::CIRCLES;
-        int rectangle_spawners_index = NavigationTestsSceneIndices::RECTANGLE_SPAWNERS;
-        int rectangle_spawners_circle_obstacles_index = NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES;
-        int rectangle_spawners_with_obstacles_index = NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_WITH_OBSTACLES;
-        int random_dynamic_obstacles_index = NavigationTestsSceneIndices::RANDOM_DYNAMIC_OBSTACLES;
-        int random_obstacles_index = NavigationTestsSceneIndices::RANDOM_OBSTACLES;
-        int random_rotated_obstacles_index = NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES;
-        int spiral_index = NavigationTestsSceneIndices::SPIRAL;
-        int file_save_index = NavigationTestsSceneIndices::FILE_SAVE;
-        int file_load_index = NavigationTestsSceneIndices::FILE_LOAD;
-
-        scene_indices.push_back(blocked_destination_index);
-        scene_indices.push_back(blocked_destination_with_bridge_index);
-        scene_indices.push_back(central_passage_index);
-        scene_indices.push_back(chained_obstacles_index);
-        scene_indices.push_back(circles_index);
-        scene_indices.push_back(rectangle_spawners_index);
-        scene_indices.push_back(rectangle_spawners_circle_obstacles_index);
-        scene_indices.push_back(rectangle_spawners_with_obstacles_index);
-        scene_indices.push_back(random_dynamic_obstacles_index);
-        scene_indices.push_back(random_obstacles_index);
-        scene_indices.push_back(random_rotated_obstacles_index);
-        scene_indices.push_back(spiral_index);
-        scene_indices.push_back(file_save_index);
-        scene_indices.push_back(file_load_index);
+        scene_indices.push_back(NavigationTestsSceneIndices::BLOCKED_DESTINATION);
+        scene_indices.push_back(NavigationTestsSceneIndices::BLOCKED_DESTINATION_WITH_BRIDGE);
+        scene_indices.push_back(NavigationTestsSceneIndices::CENTRAL_PASSAGE);
+        scene_indices.push_back(NavigationTestsSceneIndices::CHAINED_OBSTACLES);
+        scene_indices.push_back(NavigationTestsSceneIndices::CIRCLES);
+        scene_indices.push_back(NavigationTestsSceneIndices::RECTANGLE_SPAWNERS);
+        scene_indices.push_back(NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES);
+        scene_indices.push_back(NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_WITH_OBSTACLES);
+        scene_indices.push_back(NavigationTestsSceneIndices::RANDOM_DYNAMIC_OBSTACLES);
+        scene_indices.push_back(NavigationTestsSceneIndices::RANDOM_OBSTACLES);
+        scene_indices.push_back(NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES);
+        scene_indices.push_back(NavigationTestsSceneIndices::SPIRAL);
+        scene_indices.push_back(NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER);
+        scene_indices.push_back(NavigationTestsSceneIndices::PATHS_RENDERING);
+        scene_indices.push_back(BUTTON_PAUSE_TOGGLE);
+        scene_indices.push_back(BUTTON_PATHS_TOGGLE);
+        scene_indices.push_back(NavigationTestsSceneIndices::FILE_SAVE);
+        scene_indices.push_back(NavigationTestsSceneIndices::FILE_LOAD);
 
         number_of_buttons = scene_indices.size();
     }
@@ -101,7 +98,9 @@ namespace rts
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
         MultimeshesSystem &multimeshes_system,
-        const MouseMotion &mouse_motion)
+        const MouseMotion &mouse_motion,
+        bool &is_paused,
+        bool &show_paths)
     {
         if (MathUtils::abs(last_window_width - godot_screen_system.window_width) > 0.01f ||
             MathUtils::abs(last_window_height - godot_screen_system.window_height) > 0.01f)
@@ -122,18 +121,82 @@ namespace rts
             {
                 NavigationFileExport::save(navigation_system.obstacles, navigation_system.paddedWorldBounds);
             }
+            else if (scene_index == BUTTON_PAUSE_TOGGLE)
+            {
+                is_paused = !is_paused;
+            }
+            else if (scene_index == BUTTON_PATHS_TOGGLE)
+            {
+                show_paths = !show_paths;
+            }
             else
             {
                 navigation_tests_system.set_scene_to_load(scene_index, navigation_system, godot_world, multimeshes_system);
             }
         }
+
+        update_button_visuals(
+            ui_renderer,
+            navigation_tests_system.current_scene_index,
+            is_paused,
+            show_paths);
+    }
+
+    void NavigationTestsUISystem::update_button_visuals(
+        GodotUIRenderer &ui_renderer,
+        int current_scene_index,
+        bool is_paused,
+        bool show_paths)
+    {
+        if (highlights_initialized &&
+            last_highlighted_scene_index == current_scene_index &&
+            last_highlighted_paused == is_paused &&
+            last_highlighted_show_paths == show_paths)
+        {
+            return;
+        }
+
+        Rgba default_color = Rgba(0.8f, 0.8f, 0.8f, 1.0f);
+        Rgba active_scene_color = Rgba(0.65f, 0.82f, 1.0f, 1.0f);
+        Rgba paused_color = Rgba(0.95f, 0.72f, 0.4f, 1.0f);
+        Rgba paths_on_color = Rgba(0.62f, 0.9f, 0.72f, 1.0f);
+
+        for (int i = 0; i < number_of_buttons; i++)
+        {
+            int button_id = scene_indices[i];
+            if (button_id == BUTTON_PAUSE_TOGGLE)
+            {
+                button_colors.ui_elements[i].set_color(ui_renderer, is_paused ? paused_color : default_color);
+                string label = is_paused ? "[center]Resume[/center]" : "[center]Pause[/center]";
+                button_texts.set_text(ui_renderer, label, i);
+            }
+            else if (button_id == BUTTON_PATHS_TOGGLE)
+            {
+                button_colors.ui_elements[i].set_color(ui_renderer, show_paths ? paths_on_color : default_color);
+                string label = show_paths ? "[center]Hide Paths[/center]" : "[center]Show Paths[/center]";
+                button_texts.set_text(ui_renderer, label, i);
+            }
+            else if (button_id == current_scene_index)
+            {
+                button_colors.ui_elements[i].set_color(ui_renderer, active_scene_color);
+            }
+            else
+            {
+                button_colors.ui_elements[i].set_color(ui_renderer, default_color);
+            }
+        }
+
+        last_highlighted_scene_index = current_scene_index;
+        last_highlighted_paused = is_paused;
+        last_highlighted_show_paths = show_paths;
+        highlights_initialized = true;
     }
 
     void NavigationTestsUISystem::update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system)
     {
         float button_width = godot_screen_system.to_absolute_width(0.2f);
-        float button_height = godot_screen_system.to_absolute_height(0.04f);
-        float button_gap = godot_screen_system.to_absolute_height(0.005f);
+        float button_height = godot_screen_system.to_absolute_height(0.036f);
+        float button_gap = godot_screen_system.to_absolute_height(0.004f);
         float button_height_with_gap = button_height + button_gap;
 
         Float2 begin = Float2(
@@ -146,7 +209,7 @@ namespace rts
         button_texts.set_positions(ui_renderer, begin, size, gap);
         buttons.set_positions(begin, size, gap);
 
-        button_texts.set_font_size(ui_renderer, button_height * 1.5f / 3.0f);
+        button_texts.set_font_size(ui_renderer, button_height * 0.5f);
     }
 
     void NavigationTestsUISystem::set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system)
@@ -159,5 +222,10 @@ namespace rts
         {
             update_buttons_size(ui_renderer, godot_screen_system);
         }
+    }
+
+    bool NavigationTestsUISystem::is_pointer_over_ui(const Float2 &screen_position)
+    {
+        return buttons.is_any_button_hovered(screen_position);
     }
 }

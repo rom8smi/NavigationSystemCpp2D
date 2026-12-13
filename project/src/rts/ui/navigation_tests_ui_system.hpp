@@ -13,6 +13,9 @@ namespace rts
 {
     struct NavigationTestsUISystem
     {
+        static constexpr int BUTTON_PAUSE_TOGGLE = -10;
+        static constexpr int BUTTON_PATHS_TOGGLE = -11;
+
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;
         ButtonUIDirectionalGroup buttons;
@@ -22,6 +25,10 @@ namespace rts
         vector<int> scene_indices;
         float last_window_width;
         float last_window_height;
+        int last_highlighted_scene_index;
+        bool last_highlighted_paused;
+        bool last_highlighted_show_paths;
+        bool highlights_initialized;
 
         void create(
             GodotUIRenderer &ui_renderer,
@@ -37,9 +44,17 @@ namespace rts
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,
-            const MouseMotion &mouse_motion);
+            const MouseMotion &mouse_motion,
+            bool &is_paused,
+            bool &show_paths);
+        void update_button_visuals(
+            GodotUIRenderer &ui_renderer,
+            int current_scene_index,
+            bool is_paused,
+            bool show_paths);
         void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);
         void set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system);
+        bool is_pointer_over_ui(const Float2 &screen_position);
     };
 }
 

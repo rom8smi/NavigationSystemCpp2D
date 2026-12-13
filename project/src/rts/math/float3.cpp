@@ -1,5 +1,5 @@
 #include "float3.hpp"
-#include <cmath>
+#include "math_utils.hpp"
 #include <string>
 
 using namespace std;
@@ -22,7 +22,7 @@ namespace rts
 
 	float Float3::length() const
 	{
-		return sqrt(x * x + y * y + z * z);
+		return MathUtils::sqrt(x * x + y * y + z * z);
 	}
 
 	float Float3::length_squared() const
@@ -52,7 +52,7 @@ namespace rts
 		float l = x * x + y * y + z * z;
 		if (l != 0)
 		{
-			l = sqrtf(l);
+			l = MathUtils::sqrt(l);
 			x /= l;
 			y /= l;
 			z /= l;
@@ -67,7 +67,7 @@ namespace rts
 		float l = x * x + y * y + z * z;
 		if (l != 0)
 		{
-			l = sqrtf(l);
+			l = MathUtils::sqrt(l);
 			p_x /= l;
 			p_y /= l;
 			p_z /= l;
@@ -79,21 +79,21 @@ namespace rts
 	// Based on answer https://stackoverflow.com/questions/42421611/3d-vector-rotation-in-c
 	Float3 Float3::rotate(const Float3 &v, const Float3 &k, float phi)
 	{
-		float cos = std::cos(phi);
-		float sin = std::sin(phi);
+		float cos = MathUtils::cos(phi);
+		float sin = MathUtils::sin(phi);
 
 		return (v * cos) + (k.cross(v) * sin) + (k * k.dot(v)) * (1.0 - cos);
 	}
 
 	float Float3::angle_to(const Float3 &p_to) const
 	{
-		return atan2(cross(p_to).length(), dot(p_to));
+		return MathUtils::atan2(cross(p_to).length(), dot(p_to));
 	}
 
 	float Float3::signed_angle_to(const Float3 &p_to, const Float3 &p_axis) const
 	{
 		Float3 cross_to = cross(p_to);
-		float unsigned_angle = atan2(cross_to.length(), dot(p_to));
+		float unsigned_angle = MathUtils::atan2(cross_to.length(), dot(p_to));
 		float sign = cross_to.dot(p_axis);
 		return (sign < 0) ? -unsigned_angle : unsigned_angle;
 	}
