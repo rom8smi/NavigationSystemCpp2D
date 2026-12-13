@@ -5,7 +5,8 @@
 #include "rts/debug/debug.hpp"
 #include "rts/math/duplicate_utils.hpp"
 #include "rts/math/collections_utils.hpp"
-#include "rts/math/kd_tree_2d.hpp"
+#include "rts/math/kd_tree.hpp"
+#include "rts/math/positions_kd.hpp"
 
 namespace rts
 {
@@ -1265,7 +1266,7 @@ namespace rts
             int constraintEdgesCount = constraintEdges.size();
             anyEdgesAdded = false;
             anyEdgesAddedCount++;
-            vector<Float2> constrainedEdgeCenters;
+            PositionsKd constrainedEdgeCenters(2);
             vector<float> constrainedEdgeRadii;
             vector<bool> affectedSegments;
             constrainedEdgeCenters.resize(constraintEdgesCount);
@@ -1286,7 +1287,7 @@ namespace rts
                 Float2 center = (newPoints[p] + newPoints[q]) * 0.5f;
                 float radius = (center - newPoints[p]).length();
 
-                constrainedEdgeCenters[i] = center;
+                constrainedEdgeCenters.set_float2(i, center);
                 constrainedEdgeRadii[i] = radius;
                 affectedSegments[i] = false;
 
@@ -1296,8 +1297,8 @@ namespace rts
                 edgeConnections[q].push_back(p);
             }
 
-            KdTree2D constrainedEdgeCentersKdTree;
-            constrainedEdgeCentersKdTree.make_from_points(constrainedEdgeCenters);
+            KdTree constrainedEdgeCentersKdTree;
+            constrainedEdgeCentersKdTree.make_from_positions(constrainedEdgeCenters);
 
             vector<int> neighbours;
 
@@ -1308,7 +1309,7 @@ namespace rts
                     float searchDistance = constrainedEdgeMaxRadius + constrainedEdgeRadii[i] + 6.0f * epsilon;
 
                     neighbours.clear();
-                    constrainedEdgeCentersKdTree.find_nearests_ball(constrainedEdgeCenters[i], searchDistance, neighbours);
+                    constrainedEdgeCentersKdTree.find_nearests_ball(constrainedEdgeCenters.get_float2(i), searchDistance, neighbours);
                     int neighboursCount = neighbours.size();
 
                     for (int j = 0; j < neighboursCount; j++)

@@ -12,6 +12,11 @@ namespace rts
         leaf_size = 16;
     }
 
+    void KdTree::make_from_positions(const PositionsKd &positions)
+    {
+        make_from_coordinates(positions.coordinates, positions.dimensions);
+    }
+
     void KdTree::make_from_points_2d(const vector<Float2> &points)
     {
         int points_count = points.size();
@@ -293,12 +298,31 @@ namespace rts
         return node_index;
     }
 
+    KdTreeNeighbourResult KdTree::find_nearest(const Float2 &query) const
+    {
+        float query_values[2] = { query.x, query.y };
+        return find_nearest_raw(query_values, 2);
+    }
+
+    KdTreeNeighbourResult KdTree::find_nearest(const Float3 &query) const
+    {
+        float query_values[3] = { query.x, query.y, query.z };
+        return find_nearest_raw(query_values, 3);
+    }
+
     KdTreeNeighbourResult KdTree::find_nearest(const vector<float> &query_coordinates) const
+    {
+        return find_nearest_raw(
+            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
+            (int)query_coordinates.size());
+    }
+
+    KdTreeNeighbourResult KdTree::find_nearest_raw(const float *query_coordinates, int query_dimensions) const
     {
         float best_squared_distance = MathUtils::FLOAT_MAX_VALUE;
         int best_index = -1;
 
-        if (size == 0 || nodes.size() == 0 || (int)query_coordinates.size() < dimensions)
+        if (size == 0 || nodes.size() == 0 || query_coordinates == nullptr || query_dimensions < dimensions)
         {
             return KdTreeNeighbourResult{
                 .index = best_index,
@@ -439,9 +463,30 @@ namespace rts
             .sq_distance = best_squared_distance};
     }
 
+    void KdTree::find_nearests_k(const Float2 &query, int k, vector<int> &neighbours) const
+    {
+        float query_values[2] = { query.x, query.y };
+        find_nearests_k_raw(query_values, 2, k, neighbours);
+    }
+
+    void KdTree::find_nearests_k(const Float3 &query, int k, vector<int> &neighbours) const
+    {
+        float query_values[3] = { query.x, query.y, query.z };
+        find_nearests_k_raw(query_values, 3, k, neighbours);
+    }
+
     void KdTree::find_nearests_k(const vector<float> &query_coordinates, int k, vector<int> &neighbours) const
     {
-        if (k <= 0 || size == 0 || nodes.size() == 0 || (int)query_coordinates.size() < dimensions)
+        find_nearests_k_raw(
+            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
+            (int)query_coordinates.size(),
+            k,
+            neighbours);
+    }
+
+    void KdTree::find_nearests_k_raw(const float *query_coordinates, int query_dimensions, int k, vector<int> &neighbours) const
+    {
+        if (k <= 0 || size == 0 || nodes.size() == 0 || query_coordinates == nullptr || query_dimensions < dimensions)
         {
             return;
         }
@@ -590,17 +635,58 @@ namespace rts
         }
     }
 
+    void KdTree::find_nearests_ball(const Float2 &query, float radius, vector<int> &neighbours) const
+    {
+        float query_values[2] = { query.x, query.y };
+        vector<float> unused_squared_distances;
+        find_nearests_ball_inner(query_values, 2, radius, false, neighbours, unused_squared_distances);
+    }
+
+    void KdTree::find_nearests_ball(const Float3 &query, float radius, vector<int> &neighbours) const
+    {
+        float query_values[3] = { query.x, query.y, query.z };
+        vector<float> unused_squared_distances;
+        find_nearests_ball_inner(query_values, 3, radius, false, neighbours, unused_squared_distances);
+    }
+
     void KdTree::find_nearests_ball(const vector<float> &query_coordinates, float radius, vector<int> &neighbours) const
     {
         vector<float> unused_squared_distances;
-        find_nearests_ball_inner(query_coordinates, radius, false, neighbours, unused_squared_distances);
+        find_nearests_ball_inner(
+            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
+            (int)query_coordinates.size(),
+            radius,
+            false,
+            neighbours,
+            unused_squared_distances);
+    }
+
+    void KdTree::find_nearests_ball_sort(const Float2 &query, float radius, vector<int> &neighbours) const
+    {
+        float query_values[2] = { query.x, query.y };
+        find_nearests_ball_sort_raw(query_values, 2, radius, neighbours);
+    }
+
+    void KdTree::find_nearests_ball_sort(const Float3 &query, float radius, vector<int> &neighbours) const
+    {
+        float query_values[3] = { query.x, query.y, query.z };
+        find_nearests_ball_sort_raw(query_values, 3, radius, neighbours);
     }
 
     void KdTree::find_nearests_ball_sort(const vector<float> &query_coordinates, float radius, vector<int> &neighbours) const
     {
+        find_nearests_ball_sort_raw(
+            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
+            (int)query_coordinates.size(),
+            radius,
+            neighbours);
+    }
+
+    void KdTree::find_nearests_ball_sort_raw(const float *query_coordinates, int query_dimensions, float radius, vector<int> &neighbours) const
+    {
         int start_count = neighbours.size();
         vector<float> squared_distances;
-        find_nearests_ball_inner(query_coordinates, radius, true, neighbours, squared_distances);
+        find_nearests_ball_inner(query_coordinates, query_dimensions, radius, true, neighbours, squared_distances);
         int added_count = static_cast<int>(neighbours.size()) - start_count;
         if (added_count > 1)
         {
@@ -626,13 +712,14 @@ namespace rts
     }
 
     void KdTree::find_nearests_ball_inner(
-        const vector<float> &query_coordinates,
+        const float *query_coordinates,
+        int query_dimensions,
         float radius,
         bool collect_squared_distances,
         vector<int> &neighbours,
         vector<float> &squared_distances) const
     {
-        if (size == 0 || nodes.size() == 0 || radius < 0.0f || (int)query_coordinates.size() < dimensions)
+        if (size == 0 || nodes.size() == 0 || radius < 0.0f || query_coordinates == nullptr || query_dimensions < dimensions)
         {
             return;
         }
