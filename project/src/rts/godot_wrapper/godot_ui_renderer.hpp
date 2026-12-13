@@ -51,6 +51,11 @@ namespace rts
             const Float2 &begin,
             const Float2 &end,
             const Rgba &color);
+        void draw_circle(
+            int canvas_item_index,
+            const Float2 &center,
+            float radius,
+            const Rgba &color);
         int create_text_paragraph();
         int get_text_content_height(int paragraph_index);
         void draw_text(

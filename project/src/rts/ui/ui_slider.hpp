@@ -16,7 +16,8 @@ namespace rts
         UIColorRect background_rect;
         UIColorRect track_rect;
         UIColorRect fill_rect;
-        UIColorRect handle_rect;
+        int handle_canvas_item_index;
+        Rgba handle_color;
         UIRichTextLabel label;
 
         Float2 begin;

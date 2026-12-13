@@ -36,6 +36,14 @@ namespace rts
     {
     }
 
+    void GodotUIRenderer::draw_circle(
+        int canvas_item_index,
+        const Float2 &center,
+        float radius,
+        const Rgba &color)
+    {
+    }
+
     int GodotUIRenderer::create_text_paragraph()
     {
         int paragraph_index = next_text_paragraph_index;

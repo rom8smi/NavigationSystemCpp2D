@@ -6,6 +6,8 @@ namespace rts
 {
     UISlider::UISlider()
     {
+        handle_canvas_item_index = -1;
+        handle_color = Rgba(0.2f, 0.35f, 0.55f, 1.0f);
         begin = Float2(0.0f, 0.0f);
         end = Float2(0.0f, 0.0f);
         track_left = 0.0f;
@@ -48,8 +50,8 @@ namespace rts
         fill_rect.create(ui_renderer);
         fill_rect.set_color(ui_renderer, Rgba(0.35f, 0.62f, 0.92f, 1.0f));
 
-        handle_rect.create(ui_renderer);
-        handle_rect.set_color(ui_renderer, Rgba(0.2f, 0.35f, 0.55f, 1.0f));
+        handle_canvas_item_index = ui_renderer.create_canvas_item();
+        handle_color = Rgba(0.2f, 0.35f, 0.55f, 1.0f);
 
         label.create(ui_renderer);
         label.set_use_text_bbcode(ui_renderer, true);
@@ -115,7 +117,7 @@ namespace rts
         background_rect.set_visible(ui_renderer, visible);
         track_rect.set_visible(ui_renderer, visible);
         fill_rect.set_visible(ui_renderer, visible);
-        handle_rect.set_visible(ui_renderer, visible);
+        ui_renderer.set_canvas_item_visible(handle_canvas_item_index, visible);
         label.set_visible(ui_renderer, visible);
 
         if (!visible)
@@ -214,17 +216,16 @@ namespace rts
 
         float handle_x = track_left + t * (track_right - track_left);
         float half_track_h = 0.5f * track_height;
-        float half_handle_w = 0.5f * handle_width;
-        float half_handle_h = 0.5f * handle_height;
 
         fill_rect.set_bounds(
             ui_renderer,
             Float2(track_left, track_center_y - half_track_h),
             Float2(handle_x, track_center_y + half_track_h));
 
-        handle_rect.set_bounds(
-            ui_renderer,
-            Float2(handle_x - half_handle_w, track_center_y - half_handle_h),
-            Float2(handle_x + half_handle_w, track_center_y + half_handle_h));
+        ui_renderer.draw_circle(
+            handle_canvas_item_index,
+            Float2(handle_x, track_center_y),
+            0.5f * handle_width,
+            handle_color);
     }
 }
