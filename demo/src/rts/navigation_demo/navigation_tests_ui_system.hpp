@@ -3,6 +3,7 @@
 
 #include "rts/navigation_demo/navigation_tests/navigation_tests_system.hpp"
 #include "rts/navigation_demo/demo_interaction_system.hpp"
+#include "rts/navigation_demo/snapshot_recorder.hpp"
 #include "rts/godot_wrapper/godot_screen_system.hpp"
 #include "rts/math/float2.hpp"
 #include "rts/math/rgba.hpp"
@@ -24,11 +25,13 @@ namespace rts
         static constexpr int BUTTON_PATHS_TOGGLE = -11;
         static constexpr int BUTTON_CONTROL_MODE_TOGGLE = -12;
         static constexpr int BUTTON_NAVMESH_TOGGLE = -13;
+        static constexpr int BUTTON_RECORD_SNAPSHOTS_TOGGLE = -14;
 
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;
         ButtonUIDirectionalGroup buttons;
         UISlider game_speed_slider;
+        SnapshotRecorder snapshot_recorder;
 
         int number_of_buttons;
         vector<string> button_names;
@@ -40,6 +43,7 @@ namespace rts
         bool last_highlighted_control_agents;
         bool last_highlighted_show_paths;
         bool last_highlighted_show_nav_mesh;
+        bool last_highlighted_recording;
         bool highlights_initialized;
         bool is_visible;
 
@@ -69,7 +73,8 @@ namespace rts
             bool is_paused,
             bool control_selected_agents,
             bool show_paths,
-            bool show_nav_mesh);
+            bool show_nav_mesh,
+            bool is_recording);
         void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);
         void set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system);
         bool is_pointer_over_ui(const Float2 &screen_position);

@@ -22,6 +22,7 @@ namespace rts
         last_highlighted_control_agents = false;
         last_highlighted_show_paths = false;
         last_highlighted_show_nav_mesh = true;
+        last_highlighted_recording = false;
         highlights_initialized = false;
         is_visible = true;
     }
@@ -50,6 +51,7 @@ namespace rts
         button_names.push_back("Control: Camera");
         button_names.push_back("Show Paths");
         button_names.push_back("Hide NavMesh");
+        button_names.push_back("Record");
         button_names.push_back("FileSave");
         button_names.push_back("FileLoad");
 
@@ -75,6 +77,7 @@ namespace rts
         scene_indices.push_back(BUTTON_CONTROL_MODE_TOGGLE);
         scene_indices.push_back(BUTTON_PATHS_TOGGLE);
         scene_indices.push_back(BUTTON_NAVMESH_TOGGLE);
+        scene_indices.push_back(BUTTON_RECORD_SNAPSHOTS_TOGGLE);
         scene_indices.push_back(NavigationTestsSceneIndices::FILE_SAVE);
         scene_indices.push_back(NavigationTestsSceneIndices::FILE_LOAD);
 
@@ -220,11 +223,27 @@ namespace rts
                 demo_interaction_system.show_nav_mesh = !demo_interaction_system.show_nav_mesh;
                 navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             }
+            else if (scene_index == BUTTON_RECORD_SNAPSHOTS_TOGGLE)
+            {
+                string scene_label = "scene";
+                int names_count = scene_indices.size();
+                for (int b = 0; b < names_count; b++)
+                {
+                    if (scene_indices[b] == navigation_tests_system.current_scene_index)
+                    {
+                        scene_label = button_names[b];
+                        break;
+                    }
+                }
+                snapshot_recorder.toggle_recording(scene_label);
+            }
             else
             {
                 navigation_tests_system.set_scene_to_load(scene_index, navigation_system, godot_world, multimeshes_system);
             }
         }
+
+        snapshot_recorder.update(godot_screen_system, godot_world);
 
         update_button_visuals(
             ui_renderer,
@@ -232,7 +251,8 @@ namespace rts
             demo_interaction_system.is_paused,
             demo_interaction_system.control_selected_agents,
             demo_interaction_system.show_paths,
-            demo_interaction_system.show_nav_mesh);
+            demo_interaction_system.show_nav_mesh,
+            snapshot_recorder.is_recording);
     }
 
     void NavigationTestsUISystem::update_button_visuals(
@@ -241,14 +261,16 @@ namespace rts
         bool is_paused,
         bool control_selected_agents,
         bool show_paths,
-        bool show_nav_mesh)
+        bool show_nav_mesh,
+        bool is_recording)
     {
         if (highlights_initialized &&
             last_highlighted_scene_index == current_scene_index &&
             last_highlighted_paused == is_paused &&
             last_highlighted_control_agents == control_selected_agents &&
             last_highlighted_show_paths == show_paths &&
-            last_highlighted_show_nav_mesh == show_nav_mesh)
+            last_highlighted_show_nav_mesh == show_nav_mesh &&
+            last_highlighted_recording == is_recording)
         {
             return;
         }
@@ -259,6 +281,7 @@ namespace rts
         Rgba control_agents_color = Rgba(0.82f, 0.72f, 0.98f, 1.0f);
         Rgba paths_on_color = Rgba(0.62f, 0.9f, 0.72f, 1.0f);
         Rgba navmesh_on_color = Rgba(0.62f, 0.88f, 0.92f, 1.0f);
+        Rgba recording_on_color = Rgba(0.96f, 0.52f, 0.52f, 1.0f);
 
         for (int i = 0; i < number_of_buttons; i++)
         {
@@ -287,6 +310,12 @@ namespace rts
                 string label = show_nav_mesh ? "[center]Hide NavMesh[/center]" : "[center]Show NavMesh[/center]";
                 button_texts.set_text(ui_renderer, label, i);
             }
+            else if (button_id == BUTTON_RECORD_SNAPSHOTS_TOGGLE)
+            {
+                button_colors.ui_elements[i].set_color(ui_renderer, is_recording ? recording_on_color : default_color);
+                string label = is_recording ? "[center]Stop Recording[/center]" : "[center]Record[/center]";
+                button_texts.set_text(ui_renderer, label, i);
+            }
             else if (button_id == current_scene_index)
             {
                 button_colors.ui_elements[i].set_color(ui_renderer, active_scene_color);
@@ -302,6 +331,7 @@ namespace rts
         last_highlighted_control_agents = control_selected_agents;
         last_highlighted_show_paths = show_paths;
         last_highlighted_show_nav_mesh = show_nav_mesh;
+        last_highlighted_recording = is_recording;
         highlights_initialized = true;
     }
 
@@ -362,6 +392,10 @@ namespace rts
         {
             highlights_initialized = false;
             update_buttons_size(ui_renderer, godot_screen_system);
+        }
+        else if (snapshot_recorder.is_recording)
+        {
+            snapshot_recorder.stop_recording();
         }
     }
 

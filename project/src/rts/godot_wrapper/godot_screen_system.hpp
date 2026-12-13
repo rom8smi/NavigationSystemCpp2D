@@ -28,6 +28,7 @@ namespace rts
             Float3 &position,
             Float3 &camera_position,
             Float3 &camera_look_direction);
+        bool save_screenshot(GodotWorld &godot_world, const string &file_path);
     };
 }
 
