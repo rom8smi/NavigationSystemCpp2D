@@ -82,6 +82,7 @@ Run the Godot project to open the interactive demo driven dynamically by `MainCo
 
 - 14 simulation scenes (`BlockedDestination` through `Spiral`, plus `ManualAgentController` and `PathsRendering`)
 - `Pause` / `Resume` simulation toggle
+- `Speed` slider (`0.1x` to `10.0x` across 15 discrete logarithmic steps, `1.0x` default at midpoint)
 - `Control: Camera` / `Control: Agents` keyboard control mode toggle
 - `Show Paths` / `Hide Paths` toggle
 - `Hide NavMesh` / `Show NavMesh` toggle

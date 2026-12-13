@@ -19,6 +19,7 @@ namespace rts
     struct DemoInteractionSystem
     {
         int quad_mesh_index;
+        int circle_mesh_index;
         int selection_marks_multimesh_index;
         int paths_multimesh_index;
         int target_capsule_mesh_index;
@@ -95,6 +96,7 @@ namespace rts
             const Float3 &scale,
             float rotation_y,
             const Rgba &color);
+        static Mesh create_unit_circle_mesh_xz(int segments);
     };
 }
 

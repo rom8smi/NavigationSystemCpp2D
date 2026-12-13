@@ -8,12 +8,14 @@ namespace rts
     MainSystem::MainSystem()
     {
         is_headless = false;
+        game_speed = 1.0f;
     }
 
     MainSystem::MainSystem(GodotWorld p_godot_world)
     {
         godot_world = p_godot_world;
         is_headless = false;
+        game_speed = 1.0f;
         Debug::clear();
     }
 
@@ -103,11 +105,29 @@ namespace rts
 
         if (!demo_interaction_system.is_paused)
         {
-            navigation_system.process(delta);
-            navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, delta);
-            if (navigation_tests_system.had_agent_removals)
+            float effective_speed = MathUtils::max(0.0001f, game_speed);
+            int substeps = 1;
+            if (effective_speed > 1.0f)
             {
-                demo_interaction_system.remap_selected_agents(navigation_tests_system.last_agent_removals_new_indices);
+                substeps = MathUtils::floor(effective_speed);
+                if (effective_speed > (float)substeps)
+                {
+                    substeps++;
+                }
+                if (substeps > 16)
+                {
+                    substeps = 16;
+                }
+            }
+            float step_delta = (delta * effective_speed) / (float)substeps;
+            for (int s = 0; s < substeps; s++)
+            {
+                navigation_system.process(step_delta);
+                navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, step_delta);
+                if (navigation_tests_system.had_agent_removals)
+                {
+                    demo_interaction_system.remap_selected_agents(navigation_tests_system.last_agent_removals_new_indices);
+                }
             }
         }
         else
@@ -140,6 +160,7 @@ namespace rts
             demo_interaction_system.control_selected_agents,
             demo_interaction_system.show_paths,
             demo_interaction_system.show_nav_mesh,
+            game_speed,
             delta);
 
         if (navigation_tests_system.scene_just_loaded)

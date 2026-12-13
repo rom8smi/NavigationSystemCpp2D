@@ -8,6 +8,7 @@ namespace rts
     DemoInteractionSystem::DemoInteractionSystem()
     {
         quad_mesh_index = -1;
+        circle_mesh_index = -1;
         selection_marks_multimesh_index = -1;
         paths_multimesh_index = -1;
         target_capsule_mesh_index = -1;
@@ -35,6 +36,8 @@ namespace rts
     void DemoInteractionSystem::ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
     {
         quad_mesh_index = godot_world.create_quad_mesh_xz(1.0f, 1.0f, true);
+        Mesh circle_mesh = create_unit_circle_mesh_xz(24);
+        circle_mesh_index = godot_world.create_rts_mesh(circle_mesh);
 
         int vertex_color_material = godot_world.create_standard_material(
             Rgba(1.0f, 1.0f, 1.0f, 1.0f),
@@ -46,7 +49,7 @@ namespace rts
 
         selection_marks_multimesh_index = multimeshes_system.create_multimesh(
             godot_world,
-            quad_mesh_index,
+            circle_mesh_index,
             true,
             false,
             10,
@@ -690,5 +693,31 @@ namespace rts
         }
         multimeshes_system.multimeshes[multimesh_index].update_instance_position_basis(instance_index, position, basis);
         multimeshes_system.multimeshes[multimesh_index].update_instance_color(instance_index, color);
+    }
+
+    Mesh DemoInteractionSystem::create_unit_circle_mesh_xz(int segments)
+    {
+        Mesh mesh;
+        mesh.vertices.push_back(Float3(0.0f, 0.0f, 0.0f));
+        mesh.uvs.push_back(Float2(0.5f, 0.5f));
+
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = 2.0f * MathUtils::PI * (float)i / (float)segments;
+            float cos_a = MathUtils::cos(angle);
+            float sin_a = MathUtils::sin(angle);
+            mesh.vertices.push_back(Float3(0.5f * cos_a, 0.0f, 0.5f * sin_a));
+            mesh.uvs.push_back(Float2(0.5f + 0.5f * cos_a, 0.5f + 0.5f * sin_a));
+        }
+
+        for (int i = 0; i < segments; i++)
+        {
+            int next = (i + 1) % segments;
+            mesh.triangles.push_back(0);
+            mesh.triangles.push_back(1 + i);
+            mesh.triangles.push_back(1 + next);
+        }
+
+        return mesh;
     }
 }

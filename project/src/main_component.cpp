@@ -25,19 +25,8 @@ void MainComponent::_process(double delta)
 {
 	if (Engine::get_singleton()->is_editor_hint() == false)
 	{
-		f_updates += updates_per_frame;
-
-		if (f_updates >= 1.0f)
-		{
-			int i_updates = (int)f_updates;
-
-			for (int i = 0; i < i_updates; i++)
-			{
-				process_inner(delta);
-			}
-
-			f_updates -= i_updates;
-		}
+		process_inner(delta);
+		updates_per_frame = main_system.game_speed;
 	}
 }
 

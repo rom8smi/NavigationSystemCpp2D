@@ -8,12 +8,17 @@
 #include "color_rect_ui_directional_group.hpp"
 #include "text_ui_directional_group.hpp"
 #include "button_ui_directional_group.hpp"
+#include "ui_slider.hpp"
 
 namespace rts
 {
     struct NavigationTestsUISystem
     {
         static constexpr int SCENE_BUTTONS_COUNT = 14;
+        static constexpr int SLIDER_AFTER_BUTTON_INDEX = 14;
+        static constexpr int GAME_SPEED_MIN_STEP = 0;
+        static constexpr int GAME_SPEED_MAX_STEP = 14;
+        static constexpr int GAME_SPEED_DEFAULT_STEP = 7;
         static constexpr int BUTTON_PAUSE_TOGGLE = -10;
         static constexpr int BUTTON_PATHS_TOGGLE = -11;
         static constexpr int BUTTON_CONTROL_MODE_TOGGLE = -12;
@@ -22,6 +27,7 @@ namespace rts
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;
         ButtonUIDirectionalGroup buttons;
+        UISlider game_speed_slider;
 
         int number_of_buttons;
         vector<string> button_names;
@@ -53,7 +59,10 @@ namespace rts
             bool &is_paused,
             bool &control_selected_agents,
             bool &show_paths,
-            bool &show_nav_mesh);
+            bool &show_nav_mesh,
+            float &game_speed);
+        static float compute_game_speed_from_step(int step);
+        static string format_game_speed_label(int step, float speed);
         void update_button_visuals(
             GodotUIRenderer &ui_renderer,
             int current_scene_index,

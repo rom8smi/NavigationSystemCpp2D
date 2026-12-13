@@ -28,6 +28,7 @@ namespace rts
         bool &control_selected_agents,
         bool &show_paths,
         bool &show_nav_mesh,
+        float &game_speed,
         float delta)
     {
         fps_counter_ui_system.process(ui_renderer, delta);
@@ -43,7 +44,8 @@ namespace rts
             is_paused,
             control_selected_agents,
             show_paths,
-            show_nav_mesh);
+            show_nav_mesh,
+            game_speed);
     }
 
     void UISystem::apply_scene(

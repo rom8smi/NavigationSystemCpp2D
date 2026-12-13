@@ -72,6 +72,38 @@ namespace rts
         number_of_buttons = scene_indices.size();
     }
 
+    float NavigationTestsUISystem::compute_game_speed_from_step(int step)
+    {
+        const float speeds[15] = {
+            0.1f, 0.15f, 0.2f, 0.25f, 0.35f, 0.5f, 0.75f,
+            1.0f,
+            1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 7.5f, 10.0f};
+        int clamped_step = MathUtils::clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
+        return speeds[clamped_step];
+    }
+
+    string NavigationTestsUISystem::format_game_speed_label(int step, float speed)
+    {
+        const char *labels[15] = {
+            "[center]Speed: 0.1x[/center]",
+            "[center]Speed: 0.15x[/center]",
+            "[center]Speed: 0.2x[/center]",
+            "[center]Speed: 0.25x[/center]",
+            "[center]Speed: 0.35x[/center]",
+            "[center]Speed: 0.5x[/center]",
+            "[center]Speed: 0.75x[/center]",
+            "[center]Speed: 1.0x[/center]",
+            "[center]Speed: 1.5x[/center]",
+            "[center]Speed: 2.0x[/center]",
+            "[center]Speed: 3.0x[/center]",
+            "[center]Speed: 4.0x[/center]",
+            "[center]Speed: 5.0x[/center]",
+            "[center]Speed: 7.5x[/center]",
+            "[center]Speed: 10.0x[/center]"};
+        int clamped_step = MathUtils::clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
+        return string(labels[clamped_step]);
+    }
+
     void NavigationTestsUISystem::create_buttons(
         GodotUIRenderer &ui_renderer,
         GodotScreenSystem &godot_screen_system)
@@ -79,6 +111,15 @@ namespace rts
         button_colors.create(ui_renderer, number_of_buttons);
         button_texts.create(ui_renderer, number_of_buttons);
         buttons.create(number_of_buttons);
+
+        game_speed_slider.create(
+            ui_renderer,
+            GAME_SPEED_MIN_STEP,
+            GAME_SPEED_MAX_STEP,
+            GAME_SPEED_DEFAULT_STEP);
+        float initial_speed = compute_game_speed_from_step(GAME_SPEED_DEFAULT_STEP);
+        game_speed_slider.set_label(ui_renderer, format_game_speed_label(GAME_SPEED_DEFAULT_STEP, initial_speed));
+
         update_buttons_size(ui_renderer, godot_screen_system);
 
         Rgba button_color = Rgba(0.8f, 0.8f, 0.8f, 1.0f);
@@ -109,7 +150,8 @@ namespace rts
         bool &is_paused,
         bool &control_selected_agents,
         bool &show_paths,
-        bool &show_nav_mesh)
+        bool &show_nav_mesh,
+        float &game_speed)
     {
         if (MathUtils::abs(last_window_width - godot_screen_system.window_width) > 0.01f ||
             MathUtils::abs(last_window_height - godot_screen_system.window_height) > 0.01f)
@@ -119,9 +161,20 @@ namespace rts
             last_window_height = godot_screen_system.window_height;
         }
 
-        int press_mode;
-        int index;
-        buttons.process(mouse_motion, press_mode, index);
+        if (game_speed_slider.process(ui_renderer, mouse_motion))
+        {
+            game_speed = compute_game_speed_from_step(game_speed_slider.current_step);
+            game_speed_slider.set_label(
+                ui_renderer,
+                format_game_speed_label(game_speed_slider.current_step, game_speed));
+        }
+
+        int press_mode = UIButtonPressMode::UNPRESSED;
+        int index = -1;
+        if (!game_speed_slider.is_dragging)
+        {
+            buttons.process(mouse_motion, press_mode, index);
+        }
 
         if (index != -1 && press_mode == UIButtonPressMode::PRESSED_DOWN)
         {
@@ -235,30 +288,46 @@ namespace rts
     void NavigationTestsUISystem::update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system)
     {
         float button_width = godot_screen_system.to_absolute_width(0.2f);
-        float button_height = godot_screen_system.to_absolute_height(0.034f);
+        float button_height = godot_screen_system.to_absolute_height(0.032f);
         float button_gap = godot_screen_system.to_absolute_height(0.004f);
-        float section_gap = godot_screen_system.to_absolute_height(0.024f);
-        float step = button_height + button_gap;
+        float section_gap = godot_screen_system.to_absolute_height(0.020f);
+        float slider_height = godot_screen_system.to_absolute_height(0.052f);
+        int font_size = MathUtils::max(10, MathUtils::round_to_int(button_height * 0.5f));
         float total_height =
             number_of_buttons * button_height +
-            (number_of_buttons - 1) * button_gap +
-            section_gap;
+            number_of_buttons * button_gap +
+            section_gap +
+            slider_height;
 
         float begin_x = godot_screen_system.to_absolute_width(1.0f) - button_width;
-        float begin_y = godot_screen_system.to_absolute_height(0.5f) - 0.5f * total_height;
+        float cursor_y = godot_screen_system.to_absolute_height(0.5f) - 0.5f * total_height;
 
         for (int i = 0; i < number_of_buttons; i++)
         {
-            float extra_y = i >= SCENE_BUTTONS_COUNT ? section_gap : 0.0f;
-            Float2 elem_begin = Float2(begin_x, begin_y + i * step + extra_y);
+            if (i == SCENE_BUTTONS_COUNT)
+            {
+                cursor_y += section_gap;
+            }
+
+            Float2 elem_begin = Float2(begin_x, cursor_y);
             Float2 elem_end = elem_begin + Float2(button_width, button_height);
 
             button_colors.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
             button_texts.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
             buttons.ui_elements[i].set_bounds(elem_begin, elem_end);
+
+            cursor_y += button_height + button_gap;
+
+            if (i == SLIDER_AFTER_BUTTON_INDEX)
+            {
+                Float2 slider_begin = Float2(begin_x, cursor_y);
+                Float2 slider_end = slider_begin + Float2(button_width, slider_height);
+                game_speed_slider.set_bounds(ui_renderer, slider_begin, slider_end, font_size);
+                cursor_y += slider_height + button_gap;
+            }
         }
 
-        button_texts.set_font_size(ui_renderer, button_height * 0.5f);
+        button_texts.set_font_size(ui_renderer, font_size);
     }
 
     void NavigationTestsUISystem::set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system)
@@ -266,6 +335,7 @@ namespace rts
         button_colors.set_visible(ui_renderer, visible);
         button_texts.set_visible(ui_renderer, visible);
         buttons.set_visible(visible);
+        game_speed_slider.set_visible(ui_renderer, visible);
 
         if (visible)
         {
@@ -275,6 +345,7 @@ namespace rts
 
     bool NavigationTestsUISystem::is_pointer_over_ui(const Float2 &screen_position)
     {
-        return buttons.is_any_button_hovered(screen_position);
+        return buttons.is_any_button_hovered(screen_position) ||
+               game_speed_slider.is_interacting(screen_position);
     }
 }

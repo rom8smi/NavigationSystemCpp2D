@@ -27,6 +27,7 @@ namespace rts
         MouseMotion mouse_motion;
         InputState input_state;
         bool is_headless;
+        float game_speed;
 
 		MainSystem();
 		MainSystem(GodotWorld p_godot_world);
