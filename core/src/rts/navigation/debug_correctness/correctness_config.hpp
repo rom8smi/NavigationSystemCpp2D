@@ -10,6 +10,10 @@ namespace rts
     struct CorrectnessConfig
     {
         int time_series_sample_interval;
+        int agent_analysis_step_interval;
+        int nav_mesh_reanalysis_min_steps;
+        int live_path_check_step_interval;
+        int static_probes_on_rebuild;
         int max_anomalies_per_category;
         int max_static_path_probes;
         int max_live_path_checks_per_scene;

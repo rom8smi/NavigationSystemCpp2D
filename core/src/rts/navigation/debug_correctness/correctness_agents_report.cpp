@@ -37,5 +37,11 @@ namespace rts
         repath_failure_triggers = 0;
         agents_in_unwalkable_triangle_steps = 0;
         agents_outside_world_bounds_steps = 0;
+        corner_stuck_agent_steps = 0;
+        corner_stuck_agent_step_fraction = 0.0f;
+        corner_stuck_episodes = 0;
+        corner_stuck_duration_mean_steps = 0.0f;
+        corner_stuck_duration_max_steps = 0;
+        corner_stuck_resolved_by_repath = 0;
     }
 }

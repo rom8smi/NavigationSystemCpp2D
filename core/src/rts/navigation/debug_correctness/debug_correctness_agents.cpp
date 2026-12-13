@@ -59,6 +59,12 @@ namespace rts
         agents_in_unwalkable_triangle_steps = 0;
         agents_outside_world_bounds_steps = 0;
 
+        corner_stuck_agent_steps = 0;
+        corner_stuck_episodes = 0;
+        corner_stuck_duration_sum_steps = 0;
+        corner_stuck_duration_max_steps = 0;
+        corner_stuck_resolved_by_repath = 0;
+
         steps_observed = 0;
         max_dynamic_agents = 0;
         final_dynamic_agents = 0;
@@ -93,9 +99,12 @@ namespace rts
 
     void DebugCorrectnessAgents::build_spatial_hash(
         vector<Float2> &agent_positions,
+        vector<Agent> &agents,
+        vector<AgentType> &agent_types,
         float cell_size)
     {
         int count = agent_positions.size();
+        int types_count = agent_types.size();
         spatial_cell_size = cell_size > 0.5f ? cell_size : 1.0f;
         spatial_inverse_cell_size = 1.0f / spatial_cell_size;
 
@@ -132,19 +141,91 @@ namespace rts
 
         for (int i = 0; i < count; i++)
         {
-            int cell_x = MathUtils::floor(agent_positions[i].x * spatial_inverse_cell_size);
-            int cell_y = MathUtils::floor(agent_positions[i].y * spatial_inverse_cell_size);
-            spatial_agent_cell_x[i] = cell_x;
-            spatial_agent_cell_y[i] = cell_y;
-
-            int bucket = hash_cell(cell_x, cell_y, spatial_bucket_mask);
-            if (spatial_cell_heads[bucket] == -1)
+            int type_i = agents[i].agentTypeIndex;
+            bool skip_soft_static = (type_i >= 0 && type_i < types_count) &&
+                                    agent_types[type_i].isStatic &&
+                                    agent_types[type_i].softLocalAvoidance;
+            if (!skip_soft_static)
             {
-                spatial_touched_buckets.push_back(bucket);
+                int cell_x = MathUtils::floor(agent_positions[i].x * spatial_inverse_cell_size);
+                int cell_y = MathUtils::floor(agent_positions[i].y * spatial_inverse_cell_size);
+                spatial_agent_cell_x[i] = cell_x;
+                spatial_agent_cell_y[i] = cell_y;
+
+                int bucket = hash_cell(cell_x, cell_y, spatial_bucket_mask);
+                if (spatial_cell_heads[bucket] == -1)
+                {
+                    spatial_touched_buckets.push_back(bucket);
+                }
+                spatial_agent_next[i] = spatial_cell_heads[bucket];
+                spatial_cell_heads[bucket] = i;
             }
-            spatial_agent_next[i] = spatial_cell_heads[bucket];
-            spatial_cell_heads[bucket] = i;
+            else
+            {
+                spatial_agent_next[i] = -1;
+                spatial_agent_cell_x[i] = 0;
+                spatial_agent_cell_y[i] = 0;
+            }
         }
+    }
+
+    void DebugCorrectnessAgents::close_corner_stuck_episode(
+        int agent_index,
+        const Agent &agent,
+        Float2 pos,
+        Float2 wp,
+        int cur_repath_failures,
+        int step,
+        int step_stride,
+        const string &scene_name,
+        vector<CorrectnessAnomaly> &anomalies)
+    {
+        if (!trackers[agent_index].in_corner_stuck)
+        {
+            return;
+        }
+
+        int stride = step_stride > 0 ? step_stride : 1;
+        int dur_steps = trackers[agent_index].corner_stuck_streak * stride;
+        if (dur_steps >= 5)
+        {
+            corner_stuck_episodes++;
+            corner_stuck_duration_sum_steps += dur_steps;
+            if (dur_steps > corner_stuck_duration_max_steps)
+            {
+                corner_stuck_duration_max_steps = dur_steps;
+            }
+
+            bool repath_resolved = trackers[agent_index].corner_stuck_repath_observed ||
+                                   (trackers[agent_index].previous_repath_failures >= 10 && cur_repath_failures == 0) ||
+                                   (agent.currentWaypointIndex == 0 &&
+                                    (wp - trackers[agent_index].corner_stuck_waypoint).length_squared() > 0.25f);
+            if (repath_resolved)
+            {
+                corner_stuck_resolved_by_repath++;
+            }
+
+            CorrectnessAnomaly anomaly;
+            anomaly.category = "agent_corner_stuck";
+            anomaly.scene_name = scene_name;
+            anomaly.step = step;
+            anomaly.severity = (float)dur_steps;
+            anomaly.detail = "agent=" + to_string(agent_index) +
+                             " unit=" + to_string(agent.unitIndex) +
+                             " duration_steps=" + to_string(dur_steps) +
+                             " repath_resolved=" + to_string(repath_resolved ? 1 : 0) +
+                             " repath_failures=" + to_string(cur_repath_failures) +
+                             " density=" + to_string(agent.density) +
+                             " pos=(" + to_string(pos.x) + "," + to_string(pos.y) +
+                             ") wp=(" + to_string(trackers[agent_index].corner_stuck_waypoint.x) + "," +
+                             to_string(trackers[agent_index].corner_stuck_waypoint.y) + ")";
+            anomalies.push_back(anomaly);
+        }
+
+        trackers[agent_index].in_corner_stuck = false;
+        trackers[agent_index].corner_stuck_streak = 0;
+        trackers[agent_index].corner_stuck_start_step = -1;
+        trackers[agent_index].corner_stuck_repath_observed = false;
     }
 
     void DebugCorrectnessAgents::sample_step(
@@ -153,6 +234,7 @@ namespace rts
         const CorrectnessConfig &config,
         const string &scene_name,
         int step,
+        int step_stride,
         float delta,
         CorrectnessPathfindingReport &pathfinding_report,
         vector<CorrectnessAnomaly> &anomalies,
@@ -173,6 +255,9 @@ namespace rts
                 for (int i = previous_count; i < agents_count; i++)
                 {
                     trackers[i] = CorrectnessAgentTracker();
+                    trackers[i].tracked_unit_index = navigation_system.agents[i].unitIndex;
+                    trackers[i].tracked_destination = navigation_system.agents[i].destination;
+                    trackers[i].has_tracked_destination = true;
                     trackers[i].window_positions.resize(window_cap, Float2(0.0f, 0.0f));
                     trackers[i].window_velocities.resize(window_cap, Float2(0.0f, 0.0f));
                 }
@@ -189,6 +274,54 @@ namespace rts
                     trackers[i].window_head = 0;
                     trackers[i].window_count = 0;
                 }
+            }
+        }
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            int cur_unit_idx = navigation_system.agents[i].unitIndex;
+            if (trackers[i].has_previous &&
+                cur_unit_idx != -1 &&
+                trackers[i].tracked_unit_index != -1 &&
+                trackers[i].tracked_unit_index != cur_unit_idx)
+            {
+                close_corner_stuck_episode(
+                    i,
+                    navigation_system.agents[i],
+                    navigation_system.agentPositions[i],
+                    trackers[i].corner_stuck_waypoint,
+                    navigation_system.agents[i].pathMovementFailuresCount,
+                    step,
+                    step_stride,
+                    scene_name,
+                    anomalies);
+                trackers[i] = CorrectnessAgentTracker();
+                trackers[i].tracked_unit_index = cur_unit_idx;
+                trackers[i].tracked_destination = navigation_system.agents[i].destination;
+                trackers[i].has_tracked_destination = true;
+                trackers[i].window_positions.resize(window_cap, Float2(0.0f, 0.0f));
+                trackers[i].window_velocities.resize(window_cap, Float2(0.0f, 0.0f));
+            }
+            else if (trackers[i].has_tracked_destination &&
+                     (navigation_system.agents[i].destination - trackers[i].tracked_destination).length_squared() > 0.25f)
+            {
+                if (navigation_system.agents[i].followingPath || navigation_system.agents[i].destinationUpdateNeeded)
+                {
+                    close_corner_stuck_episode(
+                        i,
+                        navigation_system.agents[i],
+                        navigation_system.agentPositions[i],
+                        trackers[i].corner_stuck_waypoint,
+                        navigation_system.agents[i].pathMovementFailuresCount,
+                        step,
+                        step_stride,
+                        scene_name,
+                        anomalies);
+                    trackers[i].arrived = false;
+                    trackers[i].window_head = 0;
+                    trackers[i].window_count = 0;
+                }
+                trackers[i].tracked_destination = navigation_system.agents[i].destination;
             }
         }
 
@@ -218,12 +351,15 @@ namespace rts
         if (agents_count >= 2)
         {
             float cell_size = MathUtils::max(1.0f, 3.0f * (navigation_system.largestAgentRadius + max_any_radius));
-            build_spatial_hash(navigation_system.agentPositions, cell_size);
+            build_spatial_hash(navigation_system.agentPositions, navigation_system.agents, navigation_system.agentTypes, cell_size);
 
             for (int i = 0; i < agents_count; i++)
             {
                 int type_i = navigation_system.agents[i].agentTypeIndex;
                 bool static_i = (type_i >= 0 && type_i < types_count) ? navigation_system.agentTypes[type_i].isStatic : true;
+                bool soft_i = (type_i >= 0 && type_i < types_count) ? navigation_system.agentTypes[type_i].softLocalAvoidance : false;
+                if (!(static_i && soft_i))
+                {
                 float radius_i = (type_i >= 0 && type_i < types_count) ? navigation_system.agentTypes[type_i].radius : 0.5f;
                 Float2 pos_i = navigation_system.agentPositions[i];
                 Float2 vel_i = navigation_system.agents[i].finalVelocity;
@@ -249,7 +385,8 @@ namespace rts
                             {
                                 int type_j = navigation_system.agents[j].agentTypeIndex;
                                 bool static_j = (type_j >= 0 && type_j < types_count) ? navigation_system.agentTypes[type_j].isStatic : true;
-                                if (!static_i || !static_j)
+                                bool soft_j = (type_j >= 0 && type_j < types_count) ? navigation_system.agentTypes[type_j].softLocalAvoidance : false;
+                                if ((!static_i || !static_j) && !(static_j && soft_j))
                                 {
                                     float radius_j = (type_j >= 0 && type_j < types_count) ? navigation_system.agentTypes[type_j].radius : 0.5f;
                                     float radii_sum = radius_i + radius_j;
@@ -371,6 +508,7 @@ namespace rts
                         }
                     }
                 }
+                }
             }
 
             // Expire pairs no longer within 3 * (r_a + r_b)
@@ -465,10 +603,89 @@ namespace rts
                 {
                     repath_failure_triggers += (cur_repath_failures - trackers[i].previous_repath_failures);
                 }
+
+                // Area 5: Obstacle-corner snagging check (current waypoint LOS blocked + low forward progress)
+                if (navigation_system.agents[i].followingPath &&
+                    !trackers[i].arrived &&
+                    navigation_system.agents[i].currentWaypointIndex >= 0 &&
+                    navigation_system.agents[i].currentWaypointIndex < (int)navigation_system.agents[i].waypoints.size())
+                {
+                    Float2 wp = navigation_system.agents[i].waypoints[navigation_system.agents[i].currentWaypointIndex];
+                    Float2 to_wp = wp - pos;
+                    float dist_to_wp = to_wp.length();
+                    float forward_toward_wp = dist_to_wp > 1e-4f
+                                                  ? vel.dot(Float2(to_wp.x / dist_to_wp, to_wp.y / dist_to_wp))
+                                                  : expected_step_dist;
+
+                    if (trackers[i].in_corner_stuck &&
+                        ((cur_repath_failures < trackers[i].previous_repath_failures && trackers[i].previous_repath_failures >= 5) ||
+                         (wp - trackers[i].corner_stuck_waypoint).length_squared() > 0.25f))
+                    {
+                        trackers[i].corner_stuck_repath_observed = true;
+                    }
+
+                    bool candidate_for_los = dist_to_wp > 1.0f &&
+                                             (forward_toward_wp < 0.35f * expected_step_dist ||
+                                              cur_repath_failures > 0 ||
+                                              trackers[i].in_corner_stuck);
+                    bool currently_snagged = false;
+                    if (candidate_for_los)
+                    {
+                        Float2 dir_to_wp = Float2(to_wp.x / dist_to_wp, to_wp.y / dist_to_wp);
+                        Float2 wp_pulled = wp - dir_to_wp * 0.05f;
+                        bool los_blocked = !navigation_system.navMesh.CanPointsBeReachedInStraightLine(pos, wp_pulled);
+                        if (los_blocked && (forward_toward_wp < 0.45f * expected_step_dist || cur_repath_failures > 0))
+                        {
+                            currently_snagged = true;
+                        }
+                    }
+
+                    if (currently_snagged)
+                    {
+                        corner_stuck_agent_steps++;
+                        if (!trackers[i].in_corner_stuck)
+                        {
+                            trackers[i].in_corner_stuck = true;
+                            trackers[i].corner_stuck_start_step = step;
+                            trackers[i].corner_stuck_waypoint = wp;
+                            trackers[i].corner_stuck_repath_observed = false;
+                        }
+                        trackers[i].corner_stuck_streak++;
+                    }
+                    else if (trackers[i].in_corner_stuck)
+                    {
+                        close_corner_stuck_episode(
+                            i,
+                            navigation_system.agents[i],
+                            pos,
+                            wp,
+                            cur_repath_failures,
+                            step,
+                            step_stride,
+                            scene_name,
+                            anomalies);
+                    }
+                }
+                else if (trackers[i].in_corner_stuck)
+                {
+                    close_corner_stuck_episode(
+                        i,
+                        navigation_system.agents[i],
+                        pos,
+                        navigation_system.agents[i].destination,
+                        cur_repath_failures,
+                        step,
+                        step_stride,
+                        scene_name,
+                        anomalies);
+                }
+
                 trackers[i].previous_repath_failures = cur_repath_failures;
 
-                // Live path suboptimality check when path updates (capped per scene)
-                if (live_paths_checked_this_scene < config.max_live_path_checks_per_scene &&
+                // Live path suboptimality check when path updates (capped per scene and interval-gated)
+                int live_interval = config.live_path_check_step_interval > 0 ? config.live_path_check_step_interval : 1;
+                if ((step == 1 || (step % live_interval) == 0) &&
+                    live_paths_checked_this_scene < config.max_live_path_checks_per_scene &&
                     navigation_system.agents[i].followingPath &&
                     navigation_system.agents[i].waypoints.size() > 0)
                 {
@@ -585,7 +802,8 @@ namespace rts
                         }
                     }
 
-                    float expected_window_disp = (float)(window_cap - 1) * expected_step_dist;
+                    int stride = step_stride > 0 ? step_stride : 1;
+                    float expected_window_disp = (float)(window_cap - 1) * expected_step_dist * (float)stride;
                     float disp_eff = path_len > 1e-4f ? MathUtils::clamp(net_disp / path_len, 0.0f, 1.0f) : 1.0f;
                     if (path_len > 0.1f * expected_window_disp)
                     {
@@ -679,8 +897,31 @@ namespace rts
     void DebugCorrectnessAgents::finalize_report(
         NavigationSystem &navigation_system,
         const CorrectnessConfig &config,
+        const string &scene_name,
+        int final_step,
+        int step_stride,
+        vector<CorrectnessAnomaly> &anomalies,
         CorrectnessAgentsReport &report)
     {
+        int trackers_count = trackers.size();
+        int nav_agents_count = navigation_system.agents.size();
+        for (int i = 0; i < trackers_count; i++)
+        {
+            if (trackers[i].in_corner_stuck && i < nav_agents_count)
+            {
+                close_corner_stuck_episode(
+                    i,
+                    navigation_system.agents[i],
+                    navigation_system.agentPositions[i],
+                    trackers[i].corner_stuck_waypoint,
+                    navigation_system.agents[i].pathMovementFailuresCount,
+                    final_step,
+                    step_stride,
+                    scene_name,
+                    anomalies);
+            }
+        }
+
         report = CorrectnessAgentsReport();
         report.steps_observed = steps_observed;
         report.max_dynamic_agents = max_dynamic_agents;
@@ -763,5 +1004,16 @@ namespace rts
         report.repath_failure_triggers = repath_failure_triggers;
         report.agents_in_unwalkable_triangle_steps = agents_in_unwalkable_triangle_steps;
         report.agents_outside_world_bounds_steps = agents_outside_world_bounds_steps;
+
+        report.corner_stuck_agent_steps = corner_stuck_agent_steps;
+        report.corner_stuck_agent_step_fraction = total_agent_step_samples > 0
+                                                      ? (float)corner_stuck_agent_steps / (float)total_agent_step_samples
+                                                      : 0.0f;
+        report.corner_stuck_episodes = corner_stuck_episodes;
+        report.corner_stuck_duration_mean_steps = corner_stuck_episodes > 0
+                                                      ? (float)corner_stuck_duration_sum_steps / (float)corner_stuck_episodes
+                                                      : 0.0f;
+        report.corner_stuck_duration_max_steps = corner_stuck_duration_max_steps;
+        report.corner_stuck_resolved_by_repath = corner_stuck_resolved_by_repath;
     }
 }

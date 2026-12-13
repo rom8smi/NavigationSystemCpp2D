@@ -5,6 +5,10 @@ namespace rts
     CorrectnessConfig::CorrectnessConfig()
     {
         time_series_sample_interval = 10;
+        agent_analysis_step_interval = 1;
+        nav_mesh_reanalysis_min_steps = 1;
+        live_path_check_step_interval = 1;
+        static_probes_on_rebuild = 0;
         max_anomalies_per_category = 20;
         max_static_path_probes = 64;
         max_live_path_checks_per_scene = 200;

@@ -76,6 +76,12 @@ namespace rts
         int64_t agents_in_unwalkable_triangle_steps;
         int64_t agents_outside_world_bounds_steps;
 
+        int64_t corner_stuck_agent_steps;
+        int64_t corner_stuck_episodes;
+        int64_t corner_stuck_duration_sum_steps;
+        int corner_stuck_duration_max_steps;
+        int64_t corner_stuck_resolved_by_repath;
+
         int steps_observed;
         int max_dynamic_agents;
         int final_dynamic_agents;
@@ -93,13 +99,26 @@ namespace rts
         static int hash_cell(int cell_x, int cell_y, int bucket_mask);
         void build_spatial_hash(
             vector<Float2> &agent_positions,
+            vector<Agent> &agents,
+            vector<AgentType> &agent_types,
             float cell_size);
+        void close_corner_stuck_episode(
+            int agent_index,
+            const Agent &agent,
+            Float2 pos,
+            Float2 wp,
+            int cur_repath_failures,
+            int step,
+            int step_stride,
+            const string &scene_name,
+            vector<CorrectnessAnomaly> &anomalies);
         void sample_step(
             NavigationSystem &navigation_system,
             DebugCorrectnessPathfinding &pathfinding_analyzer,
             const CorrectnessConfig &config,
             const string &scene_name,
             int step,
+            int step_stride,
             float delta,
             CorrectnessPathfindingReport &pathfinding_report,
             vector<CorrectnessAnomaly> &anomalies,
@@ -107,6 +126,10 @@ namespace rts
         void finalize_report(
             NavigationSystem &navigation_system,
             const CorrectnessConfig &config,
+            const string &scene_name,
+            int final_step,
+            int step_stride,
+            vector<CorrectnessAnomaly> &anomalies,
             CorrectnessAgentsReport &report);
     };
 }

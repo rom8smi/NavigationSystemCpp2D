@@ -42,6 +42,10 @@ namespace rts
         button_names.push_back("Spiral");
         button_names.push_back("ManualAgentController");
         button_names.push_back("PathsRendering");
+        button_names.push_back("HeadOnPair");
+        button_names.push_back("OpposingCorridor");
+        button_names.push_back("BuildingDetour");
+        button_names.push_back("DenseCrowdCrossing");
         button_names.push_back("Pause");
         button_names.push_back("Control: Camera");
         button_names.push_back("Show Paths");
@@ -63,6 +67,10 @@ namespace rts
         scene_indices.push_back(NavigationTestsSceneIndices::SPIRAL);
         scene_indices.push_back(NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER);
         scene_indices.push_back(NavigationTestsSceneIndices::PATHS_RENDERING);
+        scene_indices.push_back(NavigationTestsSceneIndices::HEAD_ON_PAIR);
+        scene_indices.push_back(NavigationTestsSceneIndices::OPPOSING_CORRIDOR);
+        scene_indices.push_back(NavigationTestsSceneIndices::BUILDING_DETOUR);
+        scene_indices.push_back(NavigationTestsSceneIndices::DENSE_CROWD_CROSSING);
         scene_indices.push_back(BUTTON_PAUSE_TOGGLE);
         scene_indices.push_back(BUTTON_CONTROL_MODE_TOGGLE);
         scene_indices.push_back(BUTTON_PATHS_TOGGLE);
@@ -300,10 +308,10 @@ namespace rts
     void NavigationTestsUISystem::update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system)
     {
         float button_width = godot_screen_system.to_absolute_width(0.2f);
-        float button_height = godot_screen_system.to_absolute_height(0.032f);
-        float button_gap = godot_screen_system.to_absolute_height(0.004f);
-        float section_gap = godot_screen_system.to_absolute_height(0.020f);
-        float slider_height = godot_screen_system.to_absolute_height(0.052f);
+        float button_height = godot_screen_system.to_absolute_height(0.029f);
+        float button_gap = godot_screen_system.to_absolute_height(0.003f);
+        float section_gap = godot_screen_system.to_absolute_height(0.016f);
+        float slider_height = godot_screen_system.to_absolute_height(0.048f);
         int font_size = MathUtils::max(10, MathUtils::round_to_int(button_height * 0.5f));
         float total_height =
             number_of_buttons * button_height +

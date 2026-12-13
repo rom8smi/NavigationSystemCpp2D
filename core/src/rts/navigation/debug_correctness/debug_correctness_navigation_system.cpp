@@ -11,6 +11,8 @@ namespace rts
     {
         config = CorrectnessConfig::create_default();
         last_observed_nav_mesh_build_count = 0;
+        last_analyzed_nav_mesh_step = 0;
+        last_step_number = 0;
         is_time_series_open = false;
     }
 
@@ -19,6 +21,18 @@ namespace rts
         int p_initial_nav_mesh_build_count)
     {
         config = p_config;
+        if (config.agent_analysis_step_interval <= 0)
+        {
+            config.agent_analysis_step_interval = 1;
+        }
+        if (config.nav_mesh_reanalysis_min_steps <= 0)
+        {
+            config.nav_mesh_reanalysis_min_steps = 1;
+        }
+        if (config.live_path_check_step_interval <= 0)
+        {
+            config.live_path_check_step_interval = 1;
+        }
         if (config.time_series_sample_interval <= 0)
         {
             config.time_series_sample_interval = 10;
@@ -51,6 +65,8 @@ namespace rts
         pathfinding_analyzer.reset_scene_samples();
         agents_analyzer.reset_scene();
         last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
+        last_analyzed_nav_mesh_step = 0;
+        last_step_number = 0;
 
         DebugCorrectnessNavMesh::analyze(
             navigation_system.navMesh,
@@ -81,9 +97,12 @@ namespace rts
         int step,
         float delta)
     {
-        if (navigation_system.nav_mesh_build_count != last_observed_nav_mesh_build_count)
+        last_step_number = step;
+        if (navigation_system.nav_mesh_build_count != last_observed_nav_mesh_build_count &&
+            (step - last_analyzed_nav_mesh_step) >= config.nav_mesh_reanalysis_min_steps)
         {
             last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
+            last_analyzed_nav_mesh_step = step;
             DebugCorrectnessNavMesh::analyze(
                 navigation_system.navMesh,
                 navigation_system.obstacles,
@@ -97,6 +116,26 @@ namespace rts
                 current_scene_result.nav_mesh,
                 scene_anomalies);
             pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh);
+            if (config.static_probes_on_rebuild > 0)
+            {
+                CorrectnessConfig probe_config = config;
+                probe_config.max_static_path_probes = config.static_probes_on_rebuild;
+                pathfinding_analyzer.run_static_probes(
+                    navigation_system.navMesh,
+                    current_scene_result.nav_mesh,
+                    probe_config,
+                    current_scene_result.scene_name,
+                    step,
+                    current_scene_result.pathfinding,
+                    scene_anomalies);
+            }
+        }
+
+        int step_stride = config.agent_analysis_step_interval > 0 ? config.agent_analysis_step_interval : 1;
+        bool should_sample_agents = (step == 1 || (step % step_stride) == 0);
+        if (!should_sample_agents)
+        {
+            return;
         }
 
         CorrectnessStepSnapshot snapshot;
@@ -106,6 +145,7 @@ namespace rts
             config,
             current_scene_result.scene_name,
             step,
+            step_stride,
             delta,
             current_scene_result.pathfinding,
             scene_anomalies,
@@ -143,8 +183,47 @@ namespace rts
 
     void DebugCorrectnessNavigationSystem::on_scene_finished(NavigationSystem &navigation_system)
     {
+        if (navigation_system.nav_mesh_build_count != last_observed_nav_mesh_build_count)
+        {
+            last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
+            DebugCorrectnessNavMesh::analyze(
+                navigation_system.navMesh,
+                navigation_system.obstacles,
+                navigation_system.agents,
+                navigation_system.agentPositions,
+                navigation_system.agentTypes,
+                config,
+                current_scene_result.scene_name,
+                last_step_number,
+                true,
+                current_scene_result.nav_mesh,
+                scene_anomalies);
+            pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh);
+            if (config.static_probes_on_rebuild > 0)
+            {
+                CorrectnessConfig probe_config = config;
+                probe_config.max_static_path_probes = config.static_probes_on_rebuild;
+                pathfinding_analyzer.run_static_probes(
+                    navigation_system.navMesh,
+                    current_scene_result.nav_mesh,
+                    probe_config,
+                    current_scene_result.scene_name,
+                    last_step_number,
+                    current_scene_result.pathfinding,
+                    scene_anomalies);
+            }
+        }
+
+        int step_stride = config.agent_analysis_step_interval > 0 ? config.agent_analysis_step_interval : 1;
         pathfinding_analyzer.finalize_report(current_scene_result.pathfinding);
-        agents_analyzer.finalize_report(navigation_system, config, current_scene_result.agents);
+        agents_analyzer.finalize_report(
+            navigation_system,
+            config,
+            current_scene_result.scene_name,
+            last_step_number,
+            step_stride,
+            scene_anomalies,
+            current_scene_result.agents);
 
         vector<CorrectnessAnomaly> trimmed;
         trim_top_anomalies_by_category(scene_anomalies, config.max_anomalies_per_category, trimmed);
@@ -327,7 +406,13 @@ namespace rts
             json << "        \"steps_to_90_percent_arrived\": " << scene_results[i].agents.steps_to_90_percent_arrived << ",\n";
             json << "        \"repath_failure_triggers\": " << scene_results[i].agents.repath_failure_triggers << ",\n";
             json << "        \"agents_in_unwalkable_triangle_steps\": " << scene_results[i].agents.agents_in_unwalkable_triangle_steps << ",\n";
-            json << "        \"agents_outside_world_bounds_steps\": " << scene_results[i].agents.agents_outside_world_bounds_steps << "\n";
+            json << "        \"agents_outside_world_bounds_steps\": " << scene_results[i].agents.agents_outside_world_bounds_steps << ",\n";
+            json << "        \"corner_stuck_agent_steps\": " << scene_results[i].agents.corner_stuck_agent_steps << ",\n";
+            json << "        \"corner_stuck_agent_step_fraction\": " << scene_results[i].agents.corner_stuck_agent_step_fraction << ",\n";
+            json << "        \"corner_stuck_episodes\": " << scene_results[i].agents.corner_stuck_episodes << ",\n";
+            json << "        \"corner_stuck_duration_mean_steps\": " << scene_results[i].agents.corner_stuck_duration_mean_steps << ",\n";
+            json << "        \"corner_stuck_duration_max_steps\": " << scene_results[i].agents.corner_stuck_duration_max_steps << ",\n";
+            json << "        \"corner_stuck_resolved_by_repath\": " << scene_results[i].agents.corner_stuck_resolved_by_repath << "\n";
             json << "      }\n";
             json << "    }";
         }
@@ -365,14 +450,14 @@ namespace rts
     void DebugCorrectnessNavigationSystem::print_summary_table()
     {
         printf("\n=== Navigation Correctness Summary ===\n");
-        printf("%-35s %5s %5s %6s %7s %7s %7s %7s %7s %7s %7s\n",
-               "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "OvlpFr", "ClsSpd", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk");
-        printf("-------------------------------------------------------------------------------------------------------------\n");
+        printf("%-35s %5s %5s %6s %7s %7s %7s %7s %7s %7s %7s %6s\n",
+               "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "OvlpFr", "ClsSpd", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk", "CrnrSt");
+        printf("--------------------------------------------------------------------------------------------------------------------\n");
 
         int scenes_count = scene_results.size();
         for (int i = 0; i < scenes_count; i++)
         {
-            printf("%-35s %5d %5d %6.2f %7.2f %7.3f %7.3f %7.3f %7.3f %7.3f %7lld\n",
+            printf("%-35s %5d %5d %6.2f %7.2f %7.3f %7.3f %7.3f %7.3f %7.3f %7lld %6lld\n",
                    scene_results[i].scene_name.c_str(),
                    scene_results[i].nav_mesh.failed_constrained_edges_count,
                    scene_results[i].nav_mesh.enclosed_pockets_count,
@@ -383,7 +468,8 @@ namespace rts
                    scene_results[i].agents.shaking_agent_step_fraction,
                    scene_results[i].agents.frozen_agent_step_fraction,
                    scene_results[i].agents.arrival_fraction,
-                   (long long)scene_results[i].agents.agents_in_unwalkable_triangle_steps);
+                   (long long)scene_results[i].agents.agents_in_unwalkable_triangle_steps,
+                   (long long)scene_results[i].agents.corner_stuck_episodes);
         }
         fflush(stdout);
     }

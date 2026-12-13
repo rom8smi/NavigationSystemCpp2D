@@ -26,6 +26,8 @@ namespace rts
         vector<CorrectnessAnomaly> scene_anomalies;
         vector<CorrectnessAnomaly> all_top_anomalies;
         int last_observed_nav_mesh_build_count;
+        int last_analyzed_nav_mesh_step;
+        int last_step_number;
         File time_series_file;
         bool is_time_series_open;
 

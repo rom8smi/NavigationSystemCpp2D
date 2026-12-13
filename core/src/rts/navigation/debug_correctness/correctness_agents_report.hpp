@@ -44,6 +44,13 @@ namespace rts
         int64_t agents_in_unwalkable_triangle_steps;
         int64_t agents_outside_world_bounds_steps;
 
+        int64_t corner_stuck_agent_steps;
+        float corner_stuck_agent_step_fraction;
+        int64_t corner_stuck_episodes;
+        float corner_stuck_duration_mean_steps;
+        int corner_stuck_duration_max_steps;
+        int64_t corner_stuck_resolved_by_repath;
+
         CorrectnessAgentsReport();
     };
 }

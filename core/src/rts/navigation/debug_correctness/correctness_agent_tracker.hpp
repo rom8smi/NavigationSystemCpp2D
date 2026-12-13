@@ -27,6 +27,14 @@ namespace rts
         int steps_tracked;
         int shaking_steps;
         int frozen_steps;
+        int tracked_unit_index;
+        Float2 tracked_destination;
+        bool has_tracked_destination;
+        bool in_corner_stuck;
+        int corner_stuck_streak;
+        int corner_stuck_start_step;
+        Float2 corner_stuck_waypoint;
+        bool corner_stuck_repath_observed;
 
         CorrectnessAgentTracker();
     };

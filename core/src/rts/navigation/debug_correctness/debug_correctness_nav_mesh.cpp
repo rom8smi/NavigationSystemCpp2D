@@ -122,6 +122,7 @@ namespace rts
     bool DebugCorrectnessNavMesh::is_point_ground_truth_walkable(
         Float2 point,
         vector<Obstacle> &obstacles,
+        const vector<Aabb> &obstacle_aabbs,
         float boundary_epsilon,
         bool &out_near_boundary)
     {
@@ -133,29 +134,41 @@ namespace rts
         int obstacles_count = obstacles.size();
         for (int i = 0; i < obstacles_count; i++)
         {
-            int corners_count = obstacles[i].obstacleCorners.size();
-            if (corners_count >= 3)
+            if (point.x >= obstacle_aabbs[i].minX - boundary_epsilon &&
+                point.x <= obstacle_aabbs[i].maxX + boundary_epsilon &&
+                point.y >= obstacle_aabbs[i].minY - boundary_epsilon &&
+                point.y <= obstacle_aabbs[i].maxY + boundary_epsilon)
             {
-                int prev = corners_count - 1;
-                for (int c = 0; c < corners_count; c++)
+                int corners_count = obstacles[i].obstacleCorners.size();
+                if (corners_count >= 3)
                 {
-                    Float2 nearest = VectorUtils::FindNearestPointOnLineSegment(
-                        obstacles[i].obstacleCorners[prev],
-                        obstacles[i].obstacleCorners[c],
-                        point);
-                    if ((nearest - point).length_squared() <= eps_sqr)
+                    int prev = corners_count - 1;
+                    for (int c = 0; c < corners_count; c++)
                     {
-                        out_near_boundary = true;
+                        Float2 nearest = VectorUtils::FindNearestPointOnLineSegment(
+                            obstacles[i].obstacleCorners[prev],
+                            obstacles[i].obstacleCorners[c],
+                            point);
+                        if ((nearest - point).length_squared() <= eps_sqr)
+                        {
+                            out_near_boundary = true;
+                        }
+                        prev = c;
                     }
-                    prev = c;
-                }
 
-                if (VectorUtils::IsPointInPolygon(point, obstacles[i].obstacleCorners))
-                {
-                    inside_any_obstacle = true;
-                    if (obstacles[i].isWalkable)
+                    if (VectorUtils::IsPointInPolygonWithAabb(
+                            point,
+                            obstacles[i].obstacleCorners,
+                            obstacle_aabbs[i].minX,
+                            obstacle_aabbs[i].maxX,
+                            obstacle_aabbs[i].minY,
+                            obstacle_aabbs[i].maxY))
                     {
-                        inside_walkable_obstacle = true;
+                        inside_any_obstacle = true;
+                        if (obstacles[i].isWalkable)
+                        {
+                            inside_walkable_obstacle = true;
+                        }
                     }
                 }
             }
@@ -358,8 +371,36 @@ namespace rts
         report.sliver_triangles_count = sliver_triangles;
         report.min_triangle_angle_degrees = min_angle_deg;
 
-        // Overlapping obstacle pairs (unordered i < j)
+        // Precompute obstacle AABBs once for overlap, interior edge, and walkability queries
         int obstacles_count = obstacles.size();
+        vector<Aabb> obstacle_aabbs;
+        obstacle_aabbs.resize(obstacles_count);
+        for (int i = 0; i < obstacles_count; i++)
+        {
+            int c_count = obstacles[i].obstacleCorners.size();
+            if (c_count > 0)
+            {
+                float min_x = obstacles[i].obstacleCorners[0].x;
+                float max_x = min_x;
+                float min_y = obstacles[i].obstacleCorners[0].y;
+                float max_y = min_y;
+                for (int c = 1; c < c_count; c++)
+                {
+                    Float2 pt = obstacles[i].obstacleCorners[c];
+                    min_x = MathUtils::min(min_x, pt.x);
+                    max_x = MathUtils::max(max_x, pt.x);
+                    min_y = MathUtils::min(min_y, pt.y);
+                    max_y = MathUtils::max(max_y, pt.y);
+                }
+                obstacle_aabbs[i] = Aabb{.minX = min_x, .maxX = max_x, .minY = min_y, .maxY = max_y};
+            }
+            else
+            {
+                obstacle_aabbs[i] = Aabb{.minX = 0.0f, .maxX = -1.0f, .minY = 0.0f, .maxY = -1.0f};
+            }
+        }
+
+        // Overlapping obstacle pairs (unordered i < j)
         int overlapping_pairs = 0;
         if (obstacles_count > 1)
         {
@@ -388,33 +429,6 @@ namespace rts
             }
 
             // Containment check (one obstacle strictly inside another without edge intersection)
-            vector<Aabb> obstacle_aabbs;
-            obstacle_aabbs.resize(obstacles_count);
-            for (int i = 0; i < obstacles_count; i++)
-            {
-                int c_count = obstacles[i].obstacleCorners.size();
-                if (c_count > 0)
-                {
-                    float min_x = obstacles[i].obstacleCorners[0].x;
-                    float max_x = min_x;
-                    float min_y = obstacles[i].obstacleCorners[0].y;
-                    float max_y = min_y;
-                    for (int c = 1; c < c_count; c++)
-                    {
-                        Float2 pt = obstacles[i].obstacleCorners[c];
-                        min_x = MathUtils::min(min_x, pt.x);
-                        max_x = MathUtils::max(max_x, pt.x);
-                        min_y = MathUtils::min(min_y, pt.y);
-                        max_y = MathUtils::max(max_y, pt.y);
-                    }
-                    obstacle_aabbs[i] = Aabb{.minX = min_x, .maxX = max_x, .minY = min_y, .maxY = max_y};
-                }
-                else
-                {
-                    obstacle_aabbs[i] = Aabb{.minX = 0.0f, .maxX = -1.0f, .minY = 0.0f, .maxY = -1.0f};
-                }
-            }
-
             for (int i = 0; i < obstacles_count; i++)
             {
                 if (obstacles[i].obstacleCorners.size() >= 3)
@@ -457,9 +471,20 @@ namespace rts
                 bool inside_walkable_bridge = false;
                 for (int o = 0; o < obstacles_count; o++)
                 {
-                    if (obstacles[o].isWalkable && obstacles[o].obstacleCorners.size() >= 3)
+                    if (obstacles[o].isWalkable &&
+                        obstacles[o].obstacleCorners.size() >= 3 &&
+                        mid.x >= obstacle_aabbs[o].minX &&
+                        mid.x <= obstacle_aabbs[o].maxX &&
+                        mid.y >= obstacle_aabbs[o].minY &&
+                        mid.y <= obstacle_aabbs[o].maxY)
                     {
-                        if (VectorUtils::IsPointInPolygon(mid, obstacles[o].obstacleCorners))
+                        if (VectorUtils::IsPointInPolygonWithAabb(
+                                mid,
+                                obstacles[o].obstacleCorners,
+                                obstacle_aabbs[o].minX,
+                                obstacle_aabbs[o].maxX,
+                                obstacle_aabbs[o].minY,
+                                obstacle_aabbs[o].maxY))
                         {
                             inside_walkable_bridge = true;
                             break;
@@ -471,6 +496,10 @@ namespace rts
                     for (int o = 0; o < obstacles_count; o++)
                     {
                         if (!obstacles[o].isWalkable &&
+                            mid.x >= obstacle_aabbs[o].minX &&
+                            mid.x <= obstacle_aabbs[o].maxX &&
+                            mid.y >= obstacle_aabbs[o].minY &&
+                            mid.y <= obstacle_aabbs[o].maxY &&
                             is_point_strictly_inside_obstacle(mid, obstacles[o].obstacleCorners, 1e-3f))
                         {
                             interior_obstacle_edges++;
@@ -488,7 +517,7 @@ namespace rts
         {
             Float2 centroid = nav_mesh.allTriangleCentroids[t];
             bool near_boundary = false;
-            bool gt_walkable = is_point_ground_truth_walkable(centroid, obstacles, 1e-4f, near_boundary);
+            bool gt_walkable = is_point_ground_truth_walkable(centroid, obstacles, obstacle_aabbs, 1e-4f, near_boundary);
             bool nav_walkable = (nav_mesh.trianglesWalkability[t] == -1);
             if (!near_boundary && gt_walkable != nav_walkable)
             {

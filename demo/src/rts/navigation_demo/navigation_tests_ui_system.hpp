@@ -15,8 +15,8 @@ namespace rts
 {
     struct NavigationTestsUISystem
     {
-        static constexpr int SCENE_BUTTONS_COUNT = 14;
-        static constexpr int SLIDER_AFTER_BUTTON_INDEX = 14;
+        static constexpr int SCENE_BUTTONS_COUNT = 18;
+        static constexpr int SLIDER_AFTER_BUTTON_INDEX = 18;
         static constexpr int GAME_SPEED_MIN_STEP = 0;
         static constexpr int GAME_SPEED_MAX_STEP = 14;
         static constexpr int GAME_SPEED_DEFAULT_STEP = 7;

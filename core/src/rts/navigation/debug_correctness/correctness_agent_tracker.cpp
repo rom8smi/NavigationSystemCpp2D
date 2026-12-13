@@ -19,5 +19,13 @@ namespace rts
         steps_tracked = 0;
         shaking_steps = 0;
         frozen_steps = 0;
+        tracked_unit_index = -1;
+        tracked_destination = Float2(0.0f, 0.0f);
+        has_tracked_destination = false;
+        in_corner_stuck = false;
+        corner_stuck_streak = 0;
+        corner_stuck_start_step = -1;
+        corner_stuck_waypoint = Float2(0.0f, 0.0f);
+        corner_stuck_repath_observed = false;
     }
 }

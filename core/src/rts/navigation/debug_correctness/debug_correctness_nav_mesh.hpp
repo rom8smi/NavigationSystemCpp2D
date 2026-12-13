@@ -34,6 +34,7 @@ namespace rts
         static bool is_point_ground_truth_walkable(
             Float2 point,
             vector<Obstacle> &obstacles,
+            const vector<Aabb> &obstacle_aabbs,
             float boundary_epsilon,
             bool &out_near_boundary);
         static void analyze(
