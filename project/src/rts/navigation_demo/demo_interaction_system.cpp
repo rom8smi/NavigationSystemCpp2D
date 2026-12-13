@@ -33,7 +33,7 @@ namespace rts
         drag_threshold_px = 6.0f;
     }
 
-    void DemoInteractionSystem::ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
+    void DemoInteractionSystem::start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
     {
         quad_mesh_index = godot_world.create_quad_mesh_xz(1.0f, 1.0f, true);
         Mesh circle_mesh = create_unit_circle_mesh_xz(24);

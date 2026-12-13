@@ -17,7 +17,7 @@ void MainComponent::_ready()
 		f_updates = 0.0f;
 		updates_per_frame = 1.0f;
 
-		main_system.ready();
+		main_system.start();
 	}
 }
 
@@ -32,7 +32,7 @@ void MainComponent::_process(double delta)
 
 void MainComponent::process_inner(double delta)
 {
-	main_system.process(delta);
+	main_system.update(delta);
 }
 
 void MainComponent::_input(const Ref<InputEvent> &event)

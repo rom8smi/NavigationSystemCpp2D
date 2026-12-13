@@ -1,11 +1,11 @@
 #include "debug_nav_mesh.hpp"
 #include "rts/math/math_utils.hpp"
 #include <chrono>
-#include "constrainautor/constrainautor_tests.hpp"
+#include "constrainautor/constrainautor_edge_validator.hpp"
 
 namespace rts
 {
-    void DebugNavMesh::ready(bool p_run_tests)
+    void DebugNavMesh::start(bool p_run_tests)
     {
         run_edges_constrained_test = p_run_tests;
         failed_edges_constrained_tests_count = 0;
@@ -62,7 +62,7 @@ namespace rts
 
         if (run_edges_constrained_test)
         {
-            failed_edges_constrained_tests_count += ConstrainautorTests::edges_constrained_test("edges_constrained_test", nav_mesh.delaunator, constraint_edges);
+            failed_edges_constrained_tests_count += ConstrainautorEdgeValidator::edges_constrained_test("edges_constrained_test", nav_mesh.delaunator, constraint_edges);
         }
 
         nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);

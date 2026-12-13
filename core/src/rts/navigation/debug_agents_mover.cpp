@@ -4,7 +4,7 @@
 
 namespace rts
 {
-    void DebugAgentsMover::ready()
+    void DebugAgentsMover::start()
     {
         debug_count = 3;
         debug_count_passed = 0;
@@ -16,7 +16,7 @@ namespace rts
         file.write("# time repath calculate_path_velocities find_neighbours calculate_velocities_from_neighbours \n");
     }
 
-    void DebugAgentsMover::process(
+    void DebugAgentsMover::update(
         AgentsMover &system,
         vector<Agent> &agents,
         vector<Float2> &agentPositions,

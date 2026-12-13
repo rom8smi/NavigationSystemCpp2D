@@ -38,7 +38,7 @@ namespace rts
         godot_world.set_camera_size(camera_size);
     }
 
-    void DemoCameraController::process(
+    void DemoCameraController::update(
         GodotWorld &godot_world,
         const MouseMotion &mouse_motion,
         const InputState &input_state,

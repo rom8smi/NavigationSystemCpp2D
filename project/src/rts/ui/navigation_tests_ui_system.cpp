@@ -139,7 +139,7 @@ namespace rts
         button_texts.set_text_color(ui_renderer, text_color);
     }
 
-    void NavigationTestsUISystem::process(
+    void NavigationTestsUISystem::update(
         GodotUIRenderer &ui_renderer,
         NavigationTestsSystem &navigation_tests_system,
         GodotScreenSystem &godot_screen_system,
@@ -161,7 +161,7 @@ namespace rts
             last_window_height = godot_screen_system.window_height;
         }
 
-        if (game_speed_slider.process(ui_renderer, mouse_motion))
+        if (game_speed_slider.update(ui_renderer, mouse_motion))
         {
             game_speed = compute_game_speed_from_step(game_speed_slider.current_step);
             game_speed_slider.set_label(
@@ -173,7 +173,7 @@ namespace rts
         int index = -1;
         if (!game_speed_slider.is_dragging)
         {
-            buttons.process(mouse_motion, press_mode, index);
+            buttons.update(mouse_motion, press_mode, index);
         }
 
         if (index != -1 && press_mode == UIButtonPressMode::PRESSED_DOWN)

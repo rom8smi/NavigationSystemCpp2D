@@ -47,7 +47,7 @@ namespace rts
         float drag_threshold_px;
 
         DemoInteractionSystem();
-        void ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system);
+        void start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system);
         void create_selection_rect_ui(GodotUIRenderer &ui_renderer);
         void on_scene_loaded(
             const NavigationTestsSystem &navigation_tests_system,

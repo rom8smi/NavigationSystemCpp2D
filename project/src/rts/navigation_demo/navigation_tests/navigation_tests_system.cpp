@@ -6,7 +6,7 @@
 
 namespace rts
 {
-    void NavigationTestsSystem::ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
+    void NavigationTestsSystem::start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system)
     {
         run_navigation_tests = false;
         plane_mesh_instance_index = -1;
@@ -51,7 +51,7 @@ namespace rts
         return global_multimesh_index;
     }
 
-    void NavigationTestsSystem::process(
+    void NavigationTestsSystem::update(
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
         MultimeshesSystem &multimeshes_system,

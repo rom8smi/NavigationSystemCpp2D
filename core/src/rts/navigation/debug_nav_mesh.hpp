@@ -11,7 +11,7 @@ namespace rts
         bool run_edges_constrained_test;
         int failed_edges_constrained_tests_count;
 
-        void ready(bool p_run_tests);
+        void start(bool p_run_tests);
         void Create(
             NavMesh &nav_mesh,
             vector<Obstacle> &obstacles,

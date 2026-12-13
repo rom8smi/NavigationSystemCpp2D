@@ -48,7 +48,7 @@ namespace rts
         void create_buttons(
             GodotUIRenderer &ui_renderer,
             GodotScreenSystem &godot_screen_system);
-        void process(
+        void update(
             GodotUIRenderer &ui_renderer,
             NavigationTestsSystem &navigation_tests_system,
             GodotScreenSystem &godot_screen_system,

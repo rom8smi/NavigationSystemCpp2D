@@ -11,7 +11,7 @@ namespace rts
         UIRichTextLabel fps_counter_label;
         
         void create(GodotUIRenderer &ui_renderer);
-        void process(GodotUIRenderer &ui_renderer, float delta);
+        void update(GodotUIRenderer &ui_renderer, float delta);
     };
 }
 

@@ -16,7 +16,7 @@ namespace rts
         fps_counter_label.set_font_size(ui_renderer, 32);
     }
 
-    void FPSCounterUISystem::process(GodotUIRenderer &ui_renderer, float delta)
+    void FPSCounterUISystem::update(GodotUIRenderer &ui_renderer, float delta)
     {
         float fps = 1.0f / delta;
         int fps_int = fps;

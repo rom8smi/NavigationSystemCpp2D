@@ -1,9 +1,9 @@
-#include "constrainautor_tests.hpp"
+#include "constrainautor_edge_validator.hpp"
 #include "rts/debug/debug.hpp"
 
 namespace rts
 {
-    int ConstrainautorTests::edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges)
+    int ConstrainautorEdgeValidator::edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges)
     {
         int points_count = delaunator.coords.size() / 2;
         vector<vector<int>> points_connections_map;

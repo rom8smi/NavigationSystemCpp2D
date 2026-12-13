@@ -159,7 +159,7 @@ namespace rts
         auto startup_begin = std::chrono::steady_clock::now();
         main_system = MainSystem(GodotWorld());
         main_system.is_headless = true;
-        main_system.ready();
+        main_system.start();
         double startup_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startup_begin).count();
         printf("Engine ready    : %.2f ms\n", startup_ms);
         fflush(stdout);
@@ -169,7 +169,7 @@ namespace rts
         if (config.export_debug_agents_mover)
         {
             main_system.navigation_system.use_debug_agents_mover = true;
-            main_system.navigation_system.debug_agents_mover.ready();
+            main_system.navigation_system.debug_agents_mover.start();
             main_system.navigation_system.debug_agents_mover.debug_count = config.debug_agents_mover_interval;
             main_system.navigation_system.debug_agents_mover.number_of_debug_steps_to_finish =
                 (total_requested_steps / config.debug_agents_mover_interval) + 2;
@@ -187,7 +187,7 @@ namespace rts
 #ifdef DEBUG_ENABLED
             run_constrained_tests = true;
 #endif
-            main_system.navigation_system.debug_nav_mesh.ready(run_constrained_tests);
+            main_system.navigation_system.debug_nav_mesh.start(run_constrained_tests);
         }
         else
         {
@@ -278,7 +278,7 @@ namespace rts
                 }
 
                 auto tick_begin = std::chrono::steady_clock::now();
-                main_system.process(config.delta);
+                main_system.update(config.delta);
                 auto tick_end = std::chrono::steady_clock::now();
 
                 double tick_ms = std::chrono::duration<double, std::milli>(tick_end - tick_begin).count();

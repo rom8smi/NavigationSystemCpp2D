@@ -2,12 +2,12 @@
 
 namespace rts
 {
-    void GodotScreenSystem::ready(GodotWorld &godot_world)
+    void GodotScreenSystem::start(GodotWorld &godot_world)
     {
         update_screen_size(godot_world);
     }
 
-    void GodotScreenSystem::process(GodotWorld &godot_world)
+    void GodotScreenSystem::update(GodotWorld &godot_world)
     {
         update_screen_size(godot_world);
     }

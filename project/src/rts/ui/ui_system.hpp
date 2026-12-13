@@ -17,7 +17,7 @@ namespace rts
             GodotNodeWrapper &p_main_component,
             GodotScreenSystem &godot_screen_system,
             GodotWorld &godot_world);
-        void process(
+        void update(
             GodotScreenSystem &godot_screen_system,
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,

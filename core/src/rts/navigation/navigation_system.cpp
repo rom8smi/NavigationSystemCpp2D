@@ -3,7 +3,7 @@
 
 namespace rts
 {
-    void NavigationSystem::ready(const vector<AgentType> &p_agent_types, bool p_run_tests)
+    void NavigationSystem::start(const vector<AgentType> &p_agent_types, bool p_run_tests)
     {
         use_debug_agents_mover = false;
         use_debug_nav_mesh = false;
@@ -22,12 +22,12 @@ namespace rts
 
         if (use_debug_agents_mover)
         {
-            debug_agents_mover.ready();
+            debug_agents_mover.start();
         }
 
         if (use_debug_nav_mesh)
         {
-            debug_nav_mesh.ready(p_run_tests);
+            debug_nav_mesh.start(p_run_tests);
         }
     }
 
@@ -76,13 +76,13 @@ namespace rts
         }
     }
 
-    void NavigationSystem::process(float delta)
+    void NavigationSystem::update(float delta)
     {
         rebuild_nav_mesh_if_needed();
 
         if (use_debug_agents_mover)
         {
-            debug_agents_mover.process(
+            debug_agents_mover.update(
                 agentsMover,
                 agents,
                 agentPositions,

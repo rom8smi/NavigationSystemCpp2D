@@ -52,7 +52,7 @@ namespace rts
         void set_visible(GodotUIRenderer &ui_renderer, bool visible);
         bool is_hovered(const Float2 &mouse_position);
         bool is_interacting(const Float2 &mouse_position);
-        bool process(GodotUIRenderer &ui_renderer, const MouseMotion &mouse_motion);
+        bool update(GodotUIRenderer &ui_renderer, const MouseMotion &mouse_motion);
         void update_handle_visuals(GodotUIRenderer &ui_renderer);
     };
 }

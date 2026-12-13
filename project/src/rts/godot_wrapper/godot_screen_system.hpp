@@ -14,8 +14,8 @@ namespace rts
         float window_width;
         float window_height;
 
-        void ready(GodotWorld &godot_world);
-        void process(GodotWorld &godot_world);
+        void start(GodotWorld &godot_world);
+        void update(GodotWorld &godot_world);
         void update_screen_size(GodotWorld &godot_world);
         float to_absolute_width(float relative_width);
         float to_absolute_height(float relative_height);

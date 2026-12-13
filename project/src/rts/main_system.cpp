@@ -19,13 +19,13 @@ namespace rts
         Debug::clear();
     }
 
-    void MainSystem::ready()
+    void MainSystem::start()
     {
         scene_system.load_navigation_tests_scene();
 
-        godot_screen_system.ready(godot_world);
+        godot_screen_system.start(godot_world);
         godot_world.create_world();
-        multimeshes_system.ready();
+        multimeshes_system.start();
 
         vector<AgentType> agent_types{
             // 0 Small dynamic agent
@@ -54,33 +54,33 @@ namespace rts
                 .softLocalAvoidance = false}};
 
 #ifdef DEBUG_ENABLED
-        navigation_system.ready(agent_types, true);
+        navigation_system.start(agent_types, true);
 #else
-        navigation_system.ready(agent_types, false);
+        navigation_system.start(agent_types, false);
 #endif
 
         ui_system.create(
             godot_world.main_component,
             godot_screen_system,
             godot_world);
-        navigation_tests_system.ready(godot_world, multimeshes_system);
+        navigation_tests_system.start(godot_world, multimeshes_system);
         if (!is_headless)
         {
-            demo_interaction_system.ready(godot_world, multimeshes_system);
+            demo_interaction_system.start(godot_world, multimeshes_system);
             demo_interaction_system.create_selection_rect_ui(ui_system.ui_renderer);
         }
 
         set_from_loaded_scene();
     }
 
-    void MainSystem::process(float delta)
+    void MainSystem::update(float delta)
     {
-        godot_screen_system.process(godot_world);
+        godot_screen_system.update(godot_world);
 
         if (is_headless)
         {
-            navigation_system.process(delta);
-            navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, delta);
+            navigation_system.update(delta);
+            navigation_tests_system.update(navigation_system, godot_world, multimeshes_system, delta);
             mouse_motion.clear_wheel_delta();
             return;
         }
@@ -95,7 +95,7 @@ namespace rts
 
         bool pointer_over_ui = ui_system.is_pointer_over_ui(mouse_motion.screen_position);
 
-        demo_camera_controller.process(
+        demo_camera_controller.update(
             godot_world,
             mouse_motion,
             input_state,
@@ -122,8 +122,8 @@ namespace rts
             float step_delta = (delta * effective_speed) / (float)substeps;
             for (int s = 0; s < substeps; s++)
             {
-                navigation_system.process(step_delta);
-                navigation_tests_system.process(navigation_system, godot_world, multimeshes_system, step_delta);
+                navigation_system.update(step_delta);
+                navigation_tests_system.update(navigation_system, godot_world, multimeshes_system, step_delta);
                 if (navigation_tests_system.had_agent_removals)
                 {
                     demo_interaction_system.remap_selected_agents(navigation_tests_system.last_agent_removals_new_indices);
@@ -149,7 +149,7 @@ namespace rts
 
         navigation_tests_system.sync_agents_to_multimesh(navigation_system, multimeshes_system);
 
-        ui_system.process(
+        ui_system.update(
             godot_screen_system,
             navigation_system,
             godot_world,

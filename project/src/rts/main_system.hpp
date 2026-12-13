@@ -32,8 +32,8 @@ namespace rts
 		MainSystem();
 		MainSystem(GodotWorld p_godot_world);
 
-		void ready();
-		void process(float delta);
+		void start();
+		void update(float delta);
         void input_mouse_position(const Float2 &position);
         void input_left_mouse_button(bool pressed);
         void input_right_mouse_button(bool pressed);

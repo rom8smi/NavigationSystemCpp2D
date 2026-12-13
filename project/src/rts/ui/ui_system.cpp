@@ -17,7 +17,7 @@ namespace rts
         navigation_tests_ui_system.create(ui_renderer, godot_screen_system);
     }
 
-    void UISystem::process(
+    void UISystem::update(
         GodotScreenSystem &godot_screen_system,
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
@@ -31,9 +31,9 @@ namespace rts
         float &game_speed,
         float delta)
     {
-        fps_counter_ui_system.process(ui_renderer, delta);
+        fps_counter_ui_system.update(ui_renderer, delta);
 
-        navigation_tests_ui_system.process(
+        navigation_tests_ui_system.update(
             ui_renderer,
             navigation_tests_system,
             godot_screen_system,

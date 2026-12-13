@@ -15,8 +15,8 @@ namespace rts
         int number_of_debug_steps_to_finish;
         File file;
 
-        void ready();
-        void process(
+        void start();
+        void update(
             AgentsMover &system,
             vector<Agent> &agents,
             vector<Float2> &agentPositions,

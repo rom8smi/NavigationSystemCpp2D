@@ -1,5 +1,5 @@
-#ifndef RTS_CONSTRAINAUTOR_TESTS_HPP
-#define RTS_CONSTRAINAUTOR_TESTS_HPP
+#ifndef RTS_CONSTRAINAUTOR_EDGE_VALIDATOR_HPP
+#define RTS_CONSTRAINAUTOR_EDGE_VALIDATOR_HPP
 
 #include <vector>
 #include "rts/navigation/delaunator/delaunator.hpp"
@@ -9,7 +9,7 @@ using namespace std;
 
 namespace rts
 {
-    struct ConstrainautorTests
+    struct ConstrainautorEdgeValidator
     {
         static int edges_constrained_test(const string &key, Delaunator &delaunator, vector<ConstraintEdge> &constraint_edges);
     };

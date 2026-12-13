@@ -28,7 +28,7 @@ namespace rts
 
         DemoCameraController();
         void reset(GodotWorld &godot_world, const Scene &scene);
-        void process(
+        void update(
             GodotWorld &godot_world,
             const MouseMotion &mouse_motion,
             const InputState &input_state,

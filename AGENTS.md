@@ -6,7 +6,7 @@
 - Do not cache local references such as `const vector<Value> &values = system.values;`. Access array elements directly.
 - Use `Definition` instead of the abbreviation `Def` in type and variable names.
 - Store each `struct` in its own header file. Do not define multiple structs in one header.
-- Do not initialize data members in headers. Initialize them in constructors or `ready()`.
+- Do not initialize data members in headers. Initialize them in constructors or `start()`.
 - Use full names instead of abbreviations, for example `notification_type` instead of `notif_type`.
 - Compare vector sizes directly instead of using `.empty()`, for example `values.size() == 0` or `values.size() > 0`.
 - Prefer nested `if` statements over `continue` statements.

@@ -33,12 +33,12 @@ namespace rts
         bool had_agent_removals;
         vector<int> last_agent_removals_new_indices;
 
-        void ready(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system);
+        void start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system);
         int create_standard_multimesh(
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,
             int mesh_index);
-        void process(
+        void update(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,

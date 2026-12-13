@@ -149,7 +149,7 @@ namespace rts
         return is_dragging || is_hovered(mouse_position);
     }
 
-    bool UISlider::process(GodotUIRenderer &ui_renderer, const MouseMotion &mouse_motion)
+    bool UISlider::update(GodotUIRenderer &ui_renderer, const MouseMotion &mouse_motion)
     {
         if (!is_visible)
         {
