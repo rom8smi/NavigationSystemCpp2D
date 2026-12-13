@@ -7,7 +7,6 @@ namespace rts
 {
     ObstaclesKdTree::ObstaclesKdTree()
     {
-        centers = PositionsKd(2);
         largest_corners_distance = 0.0f;
     }
 
@@ -21,11 +20,11 @@ namespace rts
         for (int i = 0; i < obstacles_count; i++)
         {
             Float2 center = obstacles[i].center;            
-            centers.set_float2(i, center);
+            centers[i] = center;
             largest_corners_distance = MathUtils::max(largest_corners_distance, obstacles[i].largest_corner_distance);
         }
 
-        kd_tree.make_from_positions(centers);
+        kd_tree.make_from_points_2d(centers);
     }
 
     bool ObstaclesKdTree::intersects(Obstacle &obstacle, vector<Obstacle> &obstacles)

@@ -4,7 +4,6 @@
 #include <vector>
 #include "float2.hpp"
 #include "float3.hpp"
-#include "positions_kd.hpp"
 #include "kd_tree_node.hpp"
 #include "kd_tree_neighbour_result.hpp"
 
@@ -28,7 +27,6 @@ namespace rts
         vector<float> max_bounds_buffer;
 
         KdTree();
-        void make_from_positions(const PositionsKd &positions);
         void make_from_coordinates(const vector<float> &coordinates, int point_dimensions);
         void make_from_points_2d(const vector<Float2> &points);
         void make_from_points_3d(const vector<Float3> &points);

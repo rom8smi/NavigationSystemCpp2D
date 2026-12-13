@@ -12,11 +12,6 @@ namespace rts
         leaf_size = 16;
     }
 
-    void KdTree::make_from_positions(const PositionsKd &positions)
-    {
-        make_from_coordinates(positions.coordinates, positions.dimensions);
-    }
-
     void KdTree::make_from_points_2d(const vector<Float2> &points)
     {
         int points_count = points.size();

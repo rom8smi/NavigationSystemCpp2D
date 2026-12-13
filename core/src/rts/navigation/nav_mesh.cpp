@@ -6,7 +6,6 @@
 #include "rts/math/duplicate_utils.hpp"
 #include "rts/math/collections_utils.hpp"
 #include "rts/math/kd_tree.hpp"
-#include "rts/math/positions_kd.hpp"
 
 namespace rts
 {
@@ -1266,7 +1265,7 @@ namespace rts
             int constraintEdgesCount = constraintEdges.size();
             anyEdgesAdded = false;
             anyEdgesAddedCount++;
-            PositionsKd constrainedEdgeCenters(2);
+            vector<Float2> constrainedEdgeCenters;
             vector<float> constrainedEdgeRadii;
             vector<bool> affectedSegments;
             constrainedEdgeCenters.resize(constraintEdgesCount);
@@ -1287,7 +1286,7 @@ namespace rts
                 Float2 center = (newPoints[p] + newPoints[q]) * 0.5f;
                 float radius = (center - newPoints[p]).length();
 
-                constrainedEdgeCenters.set_float2(i, center);
+                constrainedEdgeCenters[i] = center;
                 constrainedEdgeRadii[i] = radius;
                 affectedSegments[i] = false;
 
@@ -1298,7 +1297,7 @@ namespace rts
             }
 
             KdTree constrainedEdgeCentersKdTree;
-            constrainedEdgeCentersKdTree.make_from_positions(constrainedEdgeCenters);
+            constrainedEdgeCentersKdTree.make_from_points_2d(constrainedEdgeCenters);
 
             vector<int> neighbours;
 
@@ -1309,7 +1308,7 @@ namespace rts
                     float searchDistance = constrainedEdgeMaxRadius + constrainedEdgeRadii[i] + 6.0f * epsilon;
 
                     neighbours.clear();
-                    constrainedEdgeCentersKdTree.find_nearests_ball(constrainedEdgeCenters.get_float2(i), searchDistance, neighbours);
+                    constrainedEdgeCentersKdTree.find_nearests_ball(constrainedEdgeCenters[i], searchDistance, neighbours);
                     int neighboursCount = neighbours.size();
 
                     for (int j = 0; j < neighboursCount; j++)
