@@ -121,7 +121,11 @@ namespace rts
 
         if ((int)spatial_cell_heads.size() < target_buckets)
         {
-            spatial_cell_heads.resize(target_buckets, -1);
+            spatial_cell_heads.resize(target_buckets);
+            for (int i = 0; i < target_buckets; i++)
+            {
+                spatial_cell_heads[i] = -1;
+            }
             spatial_touched_buckets.clear();
         }
         else
@@ -376,9 +380,15 @@ namespace rts
                         int target_cy = cell_y + dy;
                         int bucket = hash_cell(target_cx, target_cy, spatial_bucket_mask);
                         int j = spatial_cell_heads[bucket];
+                        int chain_steps = 0;
 
                         while (j != -1)
                         {
+                            chain_steps++;
+                            if (chain_steps > agents_count)
+                            {
+                                break;
+                            }
                             if (j > i &&
                                 spatial_agent_cell_x[j] == target_cx &&
                                 spatial_agent_cell_y[j] == target_cy)
@@ -684,12 +694,15 @@ namespace rts
 
                 // Live path suboptimality check when path updates (capped per scene and interval-gated)
                 int live_interval = config.live_path_check_step_interval > 0 ? config.live_path_check_step_interval : 1;
+                int wp_count = navigation_system.agents[i].waypoints.size();
+                int current_wp_idx = navigation_system.agents[i].currentWaypointIndex;
                 if ((step == 1 || (step % live_interval) == 0) &&
                     live_paths_checked_this_scene < config.max_live_path_checks_per_scene &&
                     navigation_system.agents[i].followingPath &&
-                    navigation_system.agents[i].waypoints.size() > 0)
+                    wp_count > 0 &&
+                    current_wp_idx >= 0 &&
+                    current_wp_idx < wp_count)
                 {
-                    int wp_count = navigation_system.agents[i].waypoints.size();
                     Float2 first_wp = navigation_system.agents[i].waypoints[0];
                     bool changed = !trackers[i].has_checked_path ||
                                    trackers[i].last_checked_waypoint_count != wp_count ||
@@ -703,12 +716,18 @@ namespace rts
                         trackers[i].last_checked_first_waypoint = first_wp;
                         live_paths_checked_this_scene++;
 
+                        vector<Float2> remaining_waypoints;
+                        for (int k = current_wp_idx; k < wp_count; k++)
+                        {
+                            remaining_waypoints.push_back(navigation_system.agents[i].waypoints[k]);
+                        }
+
                         pathfinding_analyzer.evaluate_query(
                             pos,
                             navigation_system.agents[i].destination,
                             true,
                             i,
-                            &navigation_system.agents[i].waypoints,
+                            &remaining_waypoints,
                             navigation_system.navMesh,
                             navigation_system.nav_mesh_build_count,
                             config,
