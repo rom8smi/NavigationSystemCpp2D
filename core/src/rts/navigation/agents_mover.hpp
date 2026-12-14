@@ -7,6 +7,7 @@
 #include "agent_type.hpp"
 #include "nav_mesh.hpp"
 #include "pathfinding.hpp"
+#include "crowd_solver_mode.hpp"
 
 using namespace std;
 
@@ -20,6 +21,11 @@ namespace rts
         float velocitySmoothingMin;
         float velocitySmoothingMax;
         int localAvoidancePowerFactor;
+        int crowd_solver_mode;
+        int pbd_iterations;
+        float pbd_hard_stiffness;
+        float pbd_soft_stiffness;
+        float pbd_opposing_slip;
 
         float grid_cell_size;
         float grid_inverse_cell_size;
@@ -33,6 +39,13 @@ namespace rts
         vector<float> grid_agent_vel_y;
         vector<float> grid_agent_radius;
         vector<unsigned char> grid_agent_is_soft;
+        vector<unsigned char> grid_agent_is_static;
+        vector<float> pbd_pred_x;
+        vector<float> pbd_pred_y;
+        vector<float> pbd_corr_x;
+        vector<float> pbd_corr_y;
+        vector<int> pbd_overlap_count;
+        vector<int> pbd_last_overlap_count;
         bool force_walkable_check_next_step;
 
         AgentsMover();
@@ -81,6 +94,20 @@ namespace rts
             Float2 &soft_avoidance_velocity,
             bool &has_soft_avoidance,
             float &power_factor_sum);
+        static void AccumulateDampedOverlapAvoidance(
+            const Float2 &relative,
+            float distance_square,
+            float radii_sum,
+            bool is_soft_avoidance,
+            bool is_opposing_flow,
+            const Float2 &right_dir,
+            float epsilon,
+            int agent_index,
+            int neighbour_index,
+            Float2 &avoidance_velocity,
+            Float2 &soft_avoidance_velocity,
+            bool &has_soft_avoidance,
+            float &power_factor_sum);
         void CalculateVelocitiesDirect(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
@@ -93,7 +120,32 @@ namespace rts
             vector<AgentType> &agentTypes,
             NavMesh &navMesh,
             float deltaTime);
+        void CalculateVelocitiesDampedDirect(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
+            NavMesh &navMesh,
+            float deltaTime);
+        void CalculateVelocitiesDampedWithSpatialGrid(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
+            NavMesh &navMesh,
+            float deltaTime);
+        void CalculateVelocitiesPbd(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
+            NavMesh &navMesh,
+            float deltaTime,
+            bool use_spatial_grid);
         void CalculateFinalVelocities(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            NavMesh &navMesh,
+            float deltaTime,
+            int i);
+        void CalculateDampedFinalVelocities(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
             NavMesh &navMesh,

@@ -11,6 +11,7 @@
 #include "rts/navigation/debug_performance/debug_performance_navigation_system.hpp"
 #include "rts/navigation/debug_correctness/debug_correctness_navigation_system.hpp"
 #include "rts/navigation/debug_correctness/debug_correctness_nav_mesh.hpp"
+#include "rts/navigation/crowd_solver_mode.hpp"
 #include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 
 #ifndef _WIN32
@@ -187,6 +188,7 @@ namespace rts
         }
         printf("Output dir      : %s\n", absolute_output_directory.string().c_str());
         printf("Mode            : %s\n", config.measurement_mode.c_str());
+        printf("Crowd solver    : %s\n", config.crowd_solver.c_str());
         printf("Scene           : %s (%zu scene%s)\n",
                config.scene_name.c_str(),
                scene_indices.size(),
@@ -222,6 +224,18 @@ namespace rts
         main_system = MainSystem(GodotWorld());
         main_system.is_headless = true;
         main_system.start();
+        if (config.crowd_solver == "damped")
+        {
+            main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::DAMPED_FORCE;
+        }
+        else if (config.crowd_solver == "pbd")
+        {
+            main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::PBD_CPA;
+        }
+        else
+        {
+            main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::LEGACY_FORCE;
+        }
         double startup_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startup_begin).count();
         printf("Engine ready    : %.2f ms\n", startup_ms);
         fflush(stdout);

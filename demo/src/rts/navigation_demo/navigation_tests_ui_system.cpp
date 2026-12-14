@@ -3,6 +3,7 @@
 #include "rts/godot_wrapper/godot_utils.hpp"
 #include "rts/math/rgba_presets.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
+#include "rts/navigation/crowd_solver_mode.hpp"
 #include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 #include "rts/math/math_utils.hpp"
 
@@ -23,6 +24,7 @@ namespace rts
         last_highlighted_show_paths = false;
         last_highlighted_show_nav_mesh = true;
         last_highlighted_recording = false;
+        last_highlighted_crowd_solver_mode = -1;
         highlights_initialized = false;
         is_visible = true;
     }
@@ -49,6 +51,7 @@ namespace rts
         button_names.push_back("DenseCrowdCrossing");
         button_names.push_back("Pause");
         button_names.push_back("Control: Camera");
+        button_names.push_back("Solver: Legacy");
         button_names.push_back("Show Paths");
         button_names.push_back("Hide NavMesh");
         button_names.push_back("Record");
@@ -76,6 +79,7 @@ namespace rts
         scene_indices.push_back(NavigationTestsSceneIndices::DENSE_CROWD_CROSSING);
         scene_indices.push_back(BUTTON_PAUSE_TOGGLE);
         scene_indices.push_back(BUTTON_CONTROL_MODE_TOGGLE);
+        scene_indices.push_back(BUTTON_CROWD_SOLVER_TOGGLE);
         scene_indices.push_back(BUTTON_PATHS_TOGGLE);
         scene_indices.push_back(BUTTON_NAVMESH_TOGGLE);
         scene_indices.push_back(BUTTON_RECORD_SNAPSHOTS_TOGGLE);
@@ -216,6 +220,11 @@ namespace rts
             {
                 demo_interaction_system.control_selected_agents = !demo_interaction_system.control_selected_agents;
             }
+            else if (scene_index == BUTTON_CROWD_SOLVER_TOGGLE)
+            {
+                navigation_system.agentsMover.crowd_solver_mode =
+                    (navigation_system.agentsMover.crowd_solver_mode + 1) % CrowdSolverMode::COUNT;
+            }
             else if (scene_index == BUTTON_PATHS_TOGGLE)
             {
                 demo_interaction_system.show_paths = !demo_interaction_system.show_paths;
@@ -258,7 +267,8 @@ namespace rts
             demo_interaction_system.control_selected_agents,
             demo_interaction_system.show_paths,
             demo_interaction_system.show_nav_mesh,
-            snapshot_recorder.is_recording);
+            snapshot_recorder.is_recording,
+            navigation_system.agentsMover.crowd_solver_mode);
     }
 
     void NavigationTestsUISystem::update_button_visuals(
@@ -268,7 +278,8 @@ namespace rts
         bool control_selected_agents,
         bool show_paths,
         bool show_nav_mesh,
-        bool is_recording)
+        bool is_recording,
+        int crowd_solver_mode)
     {
         if (highlights_initialized &&
             last_highlighted_scene_index == current_scene_index &&
@@ -276,7 +287,8 @@ namespace rts
             last_highlighted_control_agents == control_selected_agents &&
             last_highlighted_show_paths == show_paths &&
             last_highlighted_show_nav_mesh == show_nav_mesh &&
-            last_highlighted_recording == is_recording)
+            last_highlighted_recording == is_recording &&
+            last_highlighted_crowd_solver_mode == crowd_solver_mode)
         {
             return;
         }
@@ -285,6 +297,8 @@ namespace rts
         Rgba active_scene_color = Rgba(0.65f, 0.82f, 1.0f, 1.0f);
         Rgba paused_color = Rgba(0.95f, 0.72f, 0.4f, 1.0f);
         Rgba control_agents_color = Rgba(0.82f, 0.72f, 0.98f, 1.0f);
+        Rgba solver_damped_color = Rgba(0.88f, 0.90f, 0.58f, 1.0f);
+        Rgba solver_pbd_color = Rgba(0.55f, 0.85f, 0.98f, 1.0f);
         Rgba paths_on_color = Rgba(0.62f, 0.9f, 0.72f, 1.0f);
         Rgba navmesh_on_color = Rgba(0.62f, 0.88f, 0.92f, 1.0f);
         Rgba recording_on_color = Rgba(0.96f, 0.52f, 0.52f, 1.0f);
@@ -303,6 +317,24 @@ namespace rts
                 button_colors.ui_elements[i].set_color(ui_renderer, control_selected_agents ? control_agents_color : default_color);
                 string label = control_selected_agents ? "[center]Control: Agents[/center]" : "[center]Control: Camera[/center]";
                 button_texts.set_text(ui_renderer, label, i);
+            }
+            else if (button_id == BUTTON_CROWD_SOLVER_TOGGLE)
+            {
+                if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, solver_pbd_color);
+                    button_texts.set_text(ui_renderer, "[center]Solver: PBD[/center]", i);
+                }
+                else if (crowd_solver_mode == CrowdSolverMode::DAMPED_FORCE)
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, solver_damped_color);
+                    button_texts.set_text(ui_renderer, "[center]Solver: Damped[/center]", i);
+                }
+                else
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, default_color);
+                    button_texts.set_text(ui_renderer, "[center]Solver: Legacy[/center]", i);
+                }
             }
             else if (button_id == BUTTON_PATHS_TOGGLE)
             {
@@ -338,6 +370,7 @@ namespace rts
         last_highlighted_show_paths = show_paths;
         last_highlighted_show_nav_mesh = show_nav_mesh;
         last_highlighted_recording = is_recording;
+        last_highlighted_crowd_solver_mode = crowd_solver_mode;
         highlights_initialized = true;
     }
 

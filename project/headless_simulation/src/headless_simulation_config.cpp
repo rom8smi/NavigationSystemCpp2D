@@ -23,6 +23,7 @@ namespace rts
         config.debug_agents_mover_interval = 3;
         config.export_debug_nav_mesh = true;
         config.measurement_mode = "performance";
+        config.crowd_solver = "legacy";
         config.correctness_sample_interval = 10;
         config.report_interval_seconds = 1.0f;
         config.cpu_budget = 1.0f;
@@ -150,6 +151,10 @@ namespace rts
         if (document.try_get_string(root, "measurement_mode", string_value))
         {
             config.measurement_mode = string_value;
+        }
+        if (document.try_get_string(root, "crowd_solver", string_value))
+        {
+            config.crowd_solver = string_value;
         }
         if (document.try_get_int(root, "correctness_sample_interval", integer_value))
         {
@@ -350,6 +355,16 @@ namespace rts
                 index++;
                 config.measurement_mode = argv[index];
             }
+            else if (argument == "--crowd-solver")
+            {
+                if (index + 1 >= argc)
+                {
+                    out_error = "Missing value for --crowd-solver";
+                    return false;
+                }
+                index++;
+                config.crowd_solver = argv[index];
+            }
             else if (argument == "--correctness-sample-interval")
             {
                 if (index + 1 >= argc)
@@ -463,6 +478,13 @@ namespace rts
             out_error = "Invalid --mode (expected performance, correctness, or none): " + config.measurement_mode;
             return false;
         }
+        if (config.crowd_solver != "legacy" &&
+            config.crowd_solver != "damped" &&
+            config.crowd_solver != "pbd")
+        {
+            out_error = "Invalid --crowd-solver (expected legacy, damped, or pbd): " + config.crowd_solver;
+            return false;
+        }
 
         return true;
     }
@@ -483,6 +505,7 @@ namespace rts
         printf("                                    Diagnostics: head_on_pair, opposing_corridor,\n");
         printf("                                      building_detour, dense_crowd_crossing\n");
         printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
+        printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd (default: legacy)\n");
         printf("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)\n");
         printf("  --steps <count>                   Number of simulation steps per scene (default: 1000)\n");
         printf("  --sim-seconds <seconds>           Simulated seconds per scene (converted using delta)\n");
