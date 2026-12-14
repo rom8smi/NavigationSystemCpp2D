@@ -54,6 +54,8 @@ namespace rts
         vector<float> pbd_block_strength;
         vector<float> pbd_block_accum_x;
         vector<float> pbd_block_accum_y;
+        vector<float> pbd_crowd_arrive_time;
+        vector<unsigned char> pbd_blocked_by_arrived;
         bool force_walkable_check_next_step;
 
         AgentsMover();
