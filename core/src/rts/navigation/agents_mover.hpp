@@ -46,6 +46,11 @@ namespace rts
         vector<float> pbd_corr_y;
         vector<int> pbd_overlap_count;
         vector<int> pbd_last_overlap_count;
+        vector<int> pbd_pair_a;
+        vector<int> pbd_pair_b;
+        vector<float> pbd_block_nx;
+        vector<float> pbd_block_ny;
+        vector<float> pbd_block_strength;
         bool force_walkable_check_next_step;
 
         AgentsMover();
@@ -132,6 +137,12 @@ namespace rts
             vector<AgentType> &agentTypes,
             NavMesh &navMesh,
             float deltaTime);
+        void ResolvePbdPair(
+            int i,
+            int j,
+            int iter,
+            bool collect_pair,
+            vector<Agent> &agents);
         void CalculateVelocitiesPbd(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,

@@ -13,8 +13,8 @@ namespace rts
         velocitySmoothingMax = 0.97f;
         localAvoidancePowerFactor = 5;
         crowd_solver_mode = CrowdSolverMode::LEGACY_FORCE;
-        pbd_iterations = 2;
-        pbd_hard_stiffness = 0.72f;
+        pbd_iterations = 3;
+        pbd_hard_stiffness = 0.92f;
         pbd_soft_stiffness = 0.20f;
         pbd_opposing_slip = 0.28f;
         grid_cell_size = 1.0f;
@@ -1567,6 +1567,117 @@ namespace rts
         force_walkable_check_next_step = false;
     }
 
+    void AgentsMover::ResolvePbdPair(
+        int i,
+        int j,
+        int iter,
+        bool collect_pair,
+        vector<Agent> &agents)
+    {
+        bool is_static_i = grid_agent_is_static[i] != 0;
+        bool is_static_j = grid_agent_is_static[j] != 0;
+        if (is_static_i && is_static_j)
+        {
+            return;
+        }
+
+        float diff_x = pbd_pred_x[i] - pbd_pred_x[j];
+        float diff_y = pbd_pred_y[i] - pbd_pred_y[j];
+        float dist_sqr = diff_x * diff_x + diff_y * diff_y;
+        float radii_sum = grid_agent_radius[i] + grid_agent_radius[j];
+
+        if (collect_pair)
+        {
+            float collect_dist = 1.20f * radii_sum;
+            if (dist_sqr < collect_dist * collect_dist)
+            {
+                pbd_pair_a.push_back(i);
+                pbd_pair_b.push_back(j);
+            }
+        }
+
+        if (dist_sqr < radii_sum * radii_sum)
+        {
+            float nx = 0.0f;
+            float ny = 0.0f;
+            float dist = 0.0f;
+            if (dist_sqr < 1e-8f)
+            {
+                nx = 1.0f;
+                ny = 0.0f;
+            }
+            else
+            {
+                dist = MathUtils::sqrt(dist_sqr);
+                float inv_dist = 1.0f / dist;
+                nx = diff_x * inv_dist;
+                ny = diff_y * inv_dist;
+            }
+
+            float pen = radii_sum - dist;
+            float overlap_ratio = pen / radii_sum;
+            float w_i = is_static_i ? 0.0f : 1.0f;
+            float w_j = is_static_j ? 0.0f : 1.0f;
+            float w_sum = w_i + w_j;
+            float share_i = w_i / w_sum;
+            float share_j = w_j / w_sum;
+
+            bool soft_pair = (grid_agent_is_soft[i] != 0) || (grid_agent_is_soft[j] != 0);
+            float stiffness = soft_pair
+                ? pbd_soft_stiffness
+                : MathUtils::interpolate_clamped(overlap_ratio, 0.12f, 0.28f, 0.55f, pbd_hard_stiffness);
+            float push = pen * stiffness;
+
+            if (!is_static_i)
+            {
+                pbd_corr_x[i] += nx * (push * share_i);
+                pbd_corr_y[i] += ny * (push * share_i);
+                pbd_overlap_count[i]++;
+            }
+            if (!is_static_j)
+            {
+                pbd_corr_x[j] -= nx * (push * share_j);
+                pbd_corr_y[j] -= ny * (push * share_j);
+                pbd_overlap_count[j]++;
+            }
+
+            if (iter == 0 &&
+                !soft_pair &&
+                !is_static_i &&
+                !is_static_j &&
+                agents[i].followingPath &&
+                agents[j].followingPath)
+            {
+                Float2 path_dir_i = agents[i].pathVelocity;
+                float path_dot = path_dir_i.x * agents[j].pathVelocity.x +
+                                 path_dir_i.y * agents[j].pathVelocity.y;
+                if (path_dot < -0.2f)
+                {
+                    Float2 right_i = Float2(path_dir_i.y, -path_dir_i.x);
+                    float lateral = diff_x * right_i.x + diff_y * right_i.y;
+                    float side_sign = 0.0f;
+                    if (lateral > 0.05f * radii_sum)
+                    {
+                        side_sign = 1.0f;
+                    }
+                    else if (lateral < -0.05f * radii_sum)
+                    {
+                        side_sign = -1.0f;
+                    }
+                    else
+                    {
+                        side_sign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
+                    }
+                    float slip = pen * pbd_opposing_slip * side_sign;
+                    pbd_corr_x[i] += right_i.x * (slip * share_i);
+                    pbd_corr_y[i] += right_i.y * (slip * share_i);
+                    pbd_corr_x[j] -= right_i.x * (slip * share_j);
+                    pbd_corr_y[j] -= right_i.y * (slip * share_j);
+                }
+            }
+        }
+    }
+
     void AgentsMover::CalculateVelocitiesPbd(
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
@@ -1585,6 +1696,17 @@ namespace rts
         pbd_corr_y.resize(agents_count);
         pbd_overlap_count.resize(agents_count);
         pbd_last_overlap_count.resize(agents_count);
+
+        int prev_block_count = pbd_block_strength.size();
+        pbd_block_nx.resize(agents_count);
+        pbd_block_ny.resize(agents_count);
+        pbd_block_strength.resize(agents_count);
+        for (int b = prev_block_count; b < agents_count; b++)
+        {
+            pbd_block_nx[b] = 0.0f;
+            pbd_block_ny[b] = 0.0f;
+            pbd_block_strength[b] = 0.0f;
+        }
 
         for (int i = 0; i < agents_count; i++)
         {
@@ -1798,6 +1920,21 @@ namespace rts
                     target_step = steer_dir.normalized() * speed_delta_time;
                 }
 
+                if (agents[i].powerFactorSum > 0.0f &&
+                    pbd_block_strength[i] > 0.0f &&
+                    target_step.length_squared() > 1e-12f)
+                {
+                    float bnx = pbd_block_nx[i];
+                    float bny = pbd_block_ny[i];
+                    float inward = -(target_step.x * bnx + target_step.y * bny);
+                    if (inward > 0.0f)
+                    {
+                        float block_damp = MathUtils::clamp(pbd_block_strength[i] * 0.75f, 0.0f, 0.75f);
+                        target_step.x += bnx * (inward * block_damp);
+                        target_step.y += bny * (inward * block_damp);
+                    }
+                }
+
                 float intent_smooth = 0.45f;
                 Float2 predicted_step = agents[i].finalVelocity * intent_smooth + target_step * (1.0f - intent_smooth);
                 if (target_step.length_squared() == 0.0f && predicted_step.length_squared() < 1e-8f)
@@ -1815,6 +1952,9 @@ namespace rts
             }
         }
 
+        pbd_pair_a.clear();
+        pbd_pair_b.clear();
+
         for (int iter = 0; iter < pbd_iterations; iter++)
         {
             for (int i = 0; i < agents_count; i++)
@@ -1824,17 +1964,11 @@ namespace rts
                 pbd_overlap_count[i] = 0;
             }
 
-            for (int i = 0; i < agents_count; i++)
+            if (iter == 0)
             {
-                if (grid_agent_is_static[i] == 0)
+                if (use_spatial_grid)
                 {
-                    float pred_x_i = pbd_pred_x[i];
-                    float pred_y_i = pbd_pred_y[i];
-                    float radius_i = grid_agent_radius[i];
-                    Float2 path_dir_i = agents[i].pathVelocity;
-                    bool following_i = agents[i].followingPath;
-
-                    if (use_spatial_grid)
+                    for (int i = 0; i < agents_count; i++)
                     {
                         int cell_x = grid_agent_cell_x[i];
                         int cell_y = grid_agent_cell_y[i];
@@ -1850,73 +1984,11 @@ namespace rts
 
                                 while (neighbour != -1)
                                 {
-                                    if (neighbour != i &&
+                                    if (neighbour > i &&
                                         grid_agent_cell_x[neighbour] == target_cell_x &&
                                         grid_agent_cell_y[neighbour] == target_cell_y)
                                     {
-                                        float diff_x = pred_x_i - pbd_pred_x[neighbour];
-                                        float diff_y = pred_y_i - pbd_pred_y[neighbour];
-                                        float dist_sqr = diff_x * diff_x + diff_y * diff_y;
-                                        float radii_sum = radius_i + grid_agent_radius[neighbour];
-                                        if (dist_sqr < radii_sum * radii_sum)
-                                        {
-                                            float nx = 0.0f;
-                                            float ny = 0.0f;
-                                            float dist = 0.0f;
-                                            if (dist_sqr < 1e-8f)
-                                            {
-                                                nx = i < neighbour ? 1.0f : -1.0f;
-                                                ny = 0.0f;
-                                            }
-                                            else
-                                            {
-                                                dist = MathUtils::sqrt(dist_sqr);
-                                                float inv_dist = 1.0f / dist;
-                                                nx = diff_x * inv_dist;
-                                                ny = diff_y * inv_dist;
-                                            }
-
-                                            float pen = radii_sum - dist;
-                                            float w_share = grid_agent_is_static[neighbour] != 0 ? 1.0f : 0.5f;
-
-                                            float stiffness = grid_agent_is_soft[neighbour] != 0 ? pbd_soft_stiffness : pbd_hard_stiffness;
-                                            float push = pen * w_share * stiffness;
-
-                                            pbd_corr_x[i] += nx * push;
-                                            pbd_corr_y[i] += ny * push;
-                                            pbd_overlap_count[i]++;
-
-                                            if (iter == 0 &&
-                                                grid_agent_is_static[neighbour] == 0 &&
-                                                grid_agent_is_soft[neighbour] == 0 &&
-                                                following_i &&
-                                                agents[neighbour].followingPath)
-                                            {
-                                                float path_dot = path_dir_i.x * agents[neighbour].pathVelocity.x +
-                                                                 path_dir_i.y * agents[neighbour].pathVelocity.y;
-                                                if (path_dot < -0.2f)
-                                                {
-                                                    Float2 right_i = Float2(path_dir_i.y, -path_dir_i.x);
-                                                    float lateral = diff_x * right_i.x + diff_y * right_i.y;
-                                                    float side_sign = 0.0f;
-                                                    if (lateral > 0.05f * radii_sum)
-                                                    {
-                                                        side_sign = 1.0f;
-                                                    }
-                                                    else if (lateral < -0.05f * radii_sum)
-                                                    {
-                                                        side_sign = -1.0f;
-                                                    }
-                                                    else
-                                                    {
-                                                        side_sign = (((i + neighbour) & 1) == 0) ? 1.0f : -1.0f;
-                                                    }
-                                                    float slip = pen * pbd_opposing_slip * side_sign;
-                                                    pbd_corr_x[i] += right_i.x * slip;
-                                                    pbd_corr_y[i] += right_i.y * slip;
-                                                }
-                                            }
-                                        }
+                                        ResolvePbdPair(i, neighbour, 0, true, agents);
                                     }
 
                                     neighbour = grid_agent_next[neighbour];
@@ -1924,78 +1996,24 @@ namespace rts
                             }
                         }
                     }
-                    else
+                }
+                else
+                {
+                    for (int i = 0; i < agents_count; i++)
                     {
-                        for (int j = 0; j < agents_count; j++)
+                        for (int j = i + 1; j < agents_count; j++)
                         {
-                            if (j != i)
-                            {
-                                float diff_x = pred_x_i - pbd_pred_x[j];
-                                float diff_y = pred_y_i - pbd_pred_y[j];
-                                float dist_sqr = diff_x * diff_x + diff_y * diff_y;
-                                float radii_sum = radius_i + grid_agent_radius[j];
-                                if (dist_sqr < radii_sum * radii_sum)
-                                {
-                                    float nx = 0.0f;
-                                    float ny = 0.0f;
-                                    float dist = 0.0f;
-                                    if (dist_sqr < 1e-8f)
-                                    {
-                                        nx = i < j ? 1.0f : -1.0f;
-                                        ny = 0.0f;
-                                    }
-                                    else
-                                    {
-                                        dist = MathUtils::sqrt(dist_sqr);
-                                        float inv_dist = 1.0f / dist;
-                                        nx = diff_x * inv_dist;
-                                        ny = diff_y * inv_dist;
-                                    }
-
-                                    float pen = radii_sum - dist;
-                                    float w_share = grid_agent_is_static[j] != 0 ? 1.0f : 0.5f;
-
-                                    float stiffness = grid_agent_is_soft[j] != 0 ? pbd_soft_stiffness : pbd_hard_stiffness;
-                                    float push = pen * w_share * stiffness;
-
-                                    pbd_corr_x[i] += nx * push;
-                                    pbd_corr_y[i] += ny * push;
-                                    pbd_overlap_count[i]++;
-
-                                    if (iter == 0 &&
-                                        grid_agent_is_static[j] == 0 &&
-                                        grid_agent_is_soft[j] == 0 &&
-                                        following_i &&
-                                        agents[j].followingPath)
-                                    {
-                                        float path_dot = path_dir_i.x * agents[j].pathVelocity.x +
-                                                         path_dir_i.y * agents[j].pathVelocity.y;
-                                        if (path_dot < -0.2f)
-                                        {
-                                            Float2 right_i = Float2(path_dir_i.y, -path_dir_i.x);
-                                            float lateral = diff_x * right_i.x + diff_y * right_i.y;
-                                            float side_sign = 0.0f;
-                                            if (lateral > 0.05f * radii_sum)
-                                            {
-                                                side_sign = 1.0f;
-                                            }
-                                            else if (lateral < -0.05f * radii_sum)
-                                            {
-                                                side_sign = -1.0f;
-                                            }
-                                            else
-                                            {
-                                                side_sign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
-                                            }
-                                            float slip = pen * pbd_opposing_slip * side_sign;
-                                            pbd_corr_x[i] += right_i.x * slip;
-                                            pbd_corr_y[i] += right_i.y * slip;
-                                        }
-                                    }
-                                }
-                            }
+                            ResolvePbdPair(i, j, 0, true, agents);
                         }
                     }
+                }
+            }
+            else
+            {
+                int pairs_count = pbd_pair_a.size();
+                for (int p = 0; p < pairs_count; p++)
+                {
+                    ResolvePbdPair(pbd_pair_a[p], pbd_pair_b[p], iter, false, agents);
                 }
             }
 
@@ -2003,6 +2021,29 @@ namespace rts
             {
                 if (grid_agent_is_static[i] == 0)
                 {
+                    if (iter == 0)
+                    {
+                        if (pbd_overlap_count[i] > 0)
+                        {
+                            float sep_sqr = pbd_corr_x[i] * pbd_corr_x[i] + pbd_corr_y[i] * pbd_corr_y[i];
+                            if (sep_sqr > 1e-12f)
+                            {
+                                float sep_len = MathUtils::sqrt(sep_sqr);
+                                pbd_block_nx[i] = pbd_corr_x[i] / sep_len;
+                                pbd_block_ny[i] = pbd_corr_y[i] / sep_len;
+                                pbd_block_strength[i] = MathUtils::clamp01(sep_len / (0.15f * grid_agent_radius[i]));
+                            }
+                            else
+                            {
+                                pbd_block_strength[i] = 0.0f;
+                            }
+                        }
+                        else
+                        {
+                            pbd_block_strength[i] = 0.0f;
+                        }
+                    }
+
                     if (pbd_overlap_count[i] > 0)
                     {
                         float divisor = 1.0f + 0.30f * (float)(pbd_overlap_count[i] - 1);
@@ -2024,7 +2065,7 @@ namespace rts
 
                     pbd_last_overlap_count[i] = MathUtils::max(pbd_last_overlap_count[i], pbd_overlap_count[i]);
 
-                    if (agents[i].wall_contact_steps > 0)
+                    if (iter + 1 < pbd_iterations && agents[i].wall_contact_steps > 0)
                     {
                         Float2 wall_pos = Float2(pbd_pred_x[i], pbd_pred_y[i]);
                         GetNearestWalkablePositionResult wall_res = navMesh.TryMoveToWalkableArea(wall_pos);
