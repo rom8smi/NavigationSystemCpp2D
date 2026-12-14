@@ -26,6 +26,7 @@ namespace rts
         static constexpr int BUTTON_CONTROL_MODE_TOGGLE = -12;
         static constexpr int BUTTON_NAVMESH_TOGGLE = -13;
         static constexpr int BUTTON_RECORD_SNAPSHOTS_TOGGLE = -14;
+        static constexpr int BUTTON_CLEAR_RECORDINGS = -15;
 
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;

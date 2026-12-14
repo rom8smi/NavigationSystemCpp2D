@@ -52,6 +52,7 @@ namespace rts
         button_names.push_back("Show Paths");
         button_names.push_back("Hide NavMesh");
         button_names.push_back("Record");
+        button_names.push_back("Clear Recordings");
         button_names.push_back("FileSave");
         button_names.push_back("FileLoad");
 
@@ -78,6 +79,7 @@ namespace rts
         scene_indices.push_back(BUTTON_PATHS_TOGGLE);
         scene_indices.push_back(BUTTON_NAVMESH_TOGGLE);
         scene_indices.push_back(BUTTON_RECORD_SNAPSHOTS_TOGGLE);
+        scene_indices.push_back(BUTTON_CLEAR_RECORDINGS);
         scene_indices.push_back(NavigationTestsSceneIndices::FILE_SAVE);
         scene_indices.push_back(NavigationTestsSceneIndices::FILE_LOAD);
 
@@ -236,6 +238,10 @@ namespace rts
                     }
                 }
                 snapshot_recorder.toggle_recording(scene_label);
+            }
+            else if (scene_index == BUTTON_CLEAR_RECORDINGS)
+            {
+                snapshot_recorder.clear_recordings();
             }
             else
             {

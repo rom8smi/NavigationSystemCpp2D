@@ -1,5 +1,6 @@
 #include "snapshot_recorder.hpp"
 #include "rts/godot_wrapper/godot_utils.hpp"
+#include <cstdint>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -61,6 +62,30 @@ namespace rts
                 current_folder_path +
                 ")");
         }
+    }
+
+    void SnapshotRecorder::clear_recordings()
+    {
+        if (is_recording)
+        {
+            stop_recording();
+        }
+
+        std::error_code error_code;
+        std::uintmax_t removed_count = std::filesystem::remove_all("recordings", error_code);
+        if (error_code)
+        {
+            GodotUtils::print("SnapshotRecorder: failed to clear recordings folder");
+            return;
+        }
+
+        recording_session_counter = 0;
+        frame_index = 0;
+        current_folder_path = "";
+        GodotUtils::print(
+            "SnapshotRecorder: cleared recordings folder (" +
+            to_string((unsigned long long)removed_count) +
+            " entries removed)");
     }
 
     void SnapshotRecorder::update(GodotScreenSystem &godot_screen_system, GodotWorld &godot_world)

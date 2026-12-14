@@ -22,6 +22,7 @@ namespace rts
         void toggle_recording(const string &scene_name);
         void start_recording(const string &scene_name);
         void stop_recording();
+        void clear_recordings();
         void update(GodotScreenSystem &godot_screen_system, GodotWorld &godot_world);
         static string create_recording_folder_path(const string &scene_name, int session_counter);
     };
