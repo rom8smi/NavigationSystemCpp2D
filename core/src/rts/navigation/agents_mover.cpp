@@ -165,13 +165,18 @@ namespace rts
         float distance_square,
         float radii_sum,
         const Float2 &right_dir,
+        float agent_speed,
+        float velocity_alignment,
+        float other_speed_sqr,
+        float other_approach_dot,
+        float forward_dot,
         float rel_vx,
         float rel_vy,
         float rel_dot_to_neighbour,
         float &predictive_lateral_steer)
     {
         float rel_vel_sqr = rel_vx * rel_vx + rel_vy * rel_vy;
-        if (rel_vel_sqr <= 1e-8f)
+        if (rel_vel_sqr <= 1e-8f || other_speed_sqr <= 1e-8f || agent_speed <= 1e-6f)
         {
             return;
         }
@@ -187,13 +192,43 @@ namespace rts
         }
 
         float dist = MathUtils::sqrt(distance_square);
+        float inverse_dist = 1.0f / dist;
+        float inverse_agent_speed = 1.0f / agent_speed;
+
+        float other_speed = MathUtils::sqrt(other_speed_sqr);
+        float cos_theta = velocity_alignment / (agent_speed * other_speed);
+        float oppose_factor = MathUtils::clamp01((0.10f - cos_theta) / 0.50f);
+
+        float other_approach_ratio = (other_approach_dot * inverse_dist) * inverse_agent_speed;
+        float approach_factor = MathUtils::clamp01((other_approach_ratio - 0.10f) / 0.40f);
+
+        float forward_cos = forward_dot * inverse_dist;
+        float forward_factor = MathUtils::clamp01((forward_cos - 0.10f) / 0.40f);
+
+        float closing_ratio = (rel_dot_to_neighbour * inverse_dist) * inverse_agent_speed;
+        float closing_factor = MathUtils::clamp01((closing_ratio - 0.20f) / 0.50f);
+
         float near_field_dist = 3.5f * radii_sum;
-        float lateral_cpa = closest_x * right_dir.x + closest_y * right_dir.y;
-        float side_sign = lateral_cpa < (-0.1f * radii_sum) ? -1.0f : 1.0f;
         float prox = MathUtils::clamp01((near_field_dist - dist) / (near_field_dist - radii_sum));
+        float prox_ramp = MathUtils::min(1.0f, prox * 2.5f);
+        float prox_smooth = prox_ramp * prox_ramp * (3.0f - 2.0f * prox_ramp);
+
         float severity = MathUtils::clamp01((clearance - MathUtils::sqrt(closest_dist_sqr)) / clearance);
-        float weight = MathUtils::min(1.0f, prox * 2.5f) * severity * 1.35f;
-        predictive_lateral_steer += side_sign * weight;
+
+        float collision_likelihood =
+            oppose_factor *
+            approach_factor *
+            forward_factor *
+            closing_factor *
+            prox_smooth *
+            severity;
+
+        if (collision_likelihood > 0.0f)
+        {
+            float lateral_cpa = closest_x * right_dir.x + closest_y * right_dir.y;
+            float side_sign = lateral_cpa < (-0.1f * radii_sum) ? -1.0f : 1.0f;
+            predictive_lateral_steer += side_sign * (collision_likelihood * 1.35f);
+        }
     }
 
     void AgentsMover::AccumulateOverlapAvoidance(
@@ -256,15 +291,16 @@ namespace rts
                 Float2 path_dir = agents[i].pathVelocity;
                 float agent_speed = agents[i].speed;
                 Float2 to_destination = agents[i].destination - agent_position;
-                float destination_cutoff_sqr = 16.0f * radius * radius;
+                float dist_to_dest_sqr = to_destination.length_squared();
+                float destination_min_sqr = 4.0f * radius * radius;
                 bool can_predict_avoidance =
                     agents[i].followingPath &&
                     agents[i].powerFactorSum == 0.0f &&
-                    agents[i].density < 0.05f &&
+                    agents[i].density < 0.15f &&
                     agents[i].wall_contact_steps == 0 &&
                     agent_speed > 0.001f &&
                     path_dir.length_squared() > 0.5f &&
-                    to_destination.length_squared() > destination_cutoff_sqr;
+                    dist_to_dest_sqr > destination_min_sqr;
 
                 Float2 avoidance_velocity = Float2(0.0f, 0.0f);
                 Float2 soft_avoidance_velocity = Float2(0.0f, 0.0f);
@@ -303,8 +339,18 @@ namespace rts
                     Float2 right_dir = Float2(path_dir.y, -path_dir.x);
                     float my_vx = path_dir.x * agent_speed;
                     float my_vy = path_dir.y * agent_speed;
-                    float min_closing_sqr = 0.0625f * agent_speed * agent_speed;
-                    float min_other_approach_sqr = 0.04f * agent_speed * agent_speed;
+                    float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
+                    float destination_factor = 1.0f;
+                    float destination_full_sqr = 25.0f * radius * radius;
+                    if (dist_to_dest_sqr < destination_full_sqr)
+                    {
+                        float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
+                        destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
+                    }
+                    float agent_predict_scale = density_factor * destination_factor;
+                    float agent_speed_sqr = agent_speed * agent_speed;
+                    float min_closing_sqr = 0.04f * agent_speed_sqr;
+                    float min_other_approach_sqr = 0.01f * agent_speed_sqr;
                     float predictive_lateral_steer = 0.0f;
 
                     for (int j = 0; j < agents_count; j++)
@@ -337,31 +383,41 @@ namespace rts
                             {
                                 float other_vx = grid_agent_vel_x[j];
                                 float other_vy = grid_agent_vel_y[j];
-                                float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
-                                if (velocity_alignment <= 0.0f)
+                                float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
+                                if (other_speed_sqr > 1e-8f)
                                 {
-                                    float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
-                                    if (other_approach_dot > 0.0f &&
-                                        other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
+                                    float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
+                                    if (velocity_alignment <= 0.0f ||
+                                        (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
                                     {
-                                        float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                        if (forward_dot > 0.0f && forward_dot * forward_dot > 0.04f * distance_square)
+                                        float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
+                                        if (other_approach_dot > 0.0f &&
+                                            other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
                                         {
-                                            float rel_vx = my_vx - other_vx;
-                                            float rel_vy = my_vy - other_vy;
-                                            float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
-                                            if (rel_dot_to_neighbour > 0.0f &&
-                                                rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                            float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
+                                            if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
                                             {
-                                                AccumulatePredictiveAvoidanceFromCpa(
-                                                    relative,
-                                                    distance_square,
-                                                    radii_sum,
-                                                    right_dir,
-                                                    rel_vx,
-                                                    rel_vy,
-                                                    rel_dot_to_neighbour,
-                                                    predictive_lateral_steer);
+                                                float rel_vx = my_vx - other_vx;
+                                                float rel_vy = my_vy - other_vy;
+                                                float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
+                                                if (rel_dot_to_neighbour > 0.0f &&
+                                                    rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                                {
+                                                    AccumulatePredictiveAvoidanceFromCpa(
+                                                        relative,
+                                                        distance_square,
+                                                        radii_sum,
+                                                        right_dir,
+                                                        agent_speed,
+                                                        velocity_alignment,
+                                                        other_speed_sqr,
+                                                        other_approach_dot,
+                                                        forward_dot,
+                                                        rel_vx,
+                                                        rel_vy,
+                                                        rel_dot_to_neighbour,
+                                                        predictive_lateral_steer);
+                                                }
                                             }
                                         }
                                     }
@@ -374,7 +430,7 @@ namespace rts
                         !has_soft_avoidance &&
                         predictive_lateral_steer != 0.0f)
                     {
-                        float clamped_steer = MathUtils::clamp(predictive_lateral_steer, -1.0f, 1.0f);
+                        float clamped_steer = MathUtils::clamp(predictive_lateral_steer * agent_predict_scale, -1.0f, 1.0f);
                         avoidance_velocity = right_dir * clamped_steer;
                     }
                 }
@@ -419,15 +475,16 @@ namespace rts
                 Float2 path_dir = agents[i].pathVelocity;
                 float agent_speed = agents[i].speed;
                 Float2 to_destination = agents[i].destination - agent_position;
-                float destination_cutoff_sqr = 16.0f * radius * radius;
+                float dist_to_dest_sqr = to_destination.length_squared();
+                float destination_min_sqr = 4.0f * radius * radius;
                 bool can_predict_avoidance =
                     agents[i].followingPath &&
                     agents[i].powerFactorSum == 0.0f &&
-                    agents[i].density < 0.05f &&
+                    agents[i].density < 0.15f &&
                     agents[i].wall_contact_steps == 0 &&
                     agent_speed > 0.001f &&
                     path_dir.length_squared() > 0.5f &&
-                    to_destination.length_squared() > destination_cutoff_sqr;
+                    dist_to_dest_sqr > destination_min_sqr;
 
                 Float2 avoidance_velocity = Float2(0.0f, 0.0f);
                 Float2 soft_avoidance_velocity = Float2(0.0f, 0.0f);
@@ -481,8 +538,18 @@ namespace rts
                     Float2 right_dir = Float2(path_dir.y, -path_dir.x);
                     float my_vx = path_dir.x * agent_speed;
                     float my_vy = path_dir.y * agent_speed;
-                    float min_closing_sqr = 0.0625f * agent_speed * agent_speed;
-                    float min_other_approach_sqr = 0.04f * agent_speed * agent_speed;
+                    float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
+                    float destination_factor = 1.0f;
+                    float destination_full_sqr = 25.0f * radius * radius;
+                    if (dist_to_dest_sqr < destination_full_sqr)
+                    {
+                        float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
+                        destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
+                    }
+                    float agent_predict_scale = density_factor * destination_factor;
+                    float agent_speed_sqr = agent_speed * agent_speed;
+                    float min_closing_sqr = 0.04f * agent_speed_sqr;
+                    float min_other_approach_sqr = 0.01f * agent_speed_sqr;
                     float predictive_lateral_steer = 0.0f;
 
                     for (int dx = -1; dx <= 1; dx++)
@@ -526,31 +593,41 @@ namespace rts
                                     {
                                         float other_vx = grid_agent_vel_x[neighbour];
                                         float other_vy = grid_agent_vel_y[neighbour];
-                                        float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
-                                        if (velocity_alignment <= 0.0f)
+                                        float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
+                                        if (other_speed_sqr > 1e-8f)
                                         {
-                                            float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
-                                            if (other_approach_dot > 0.0f &&
-                                                other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
+                                            float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
+                                            if (velocity_alignment <= 0.0f ||
+                                                (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
                                             {
-                                                float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                                if (forward_dot > 0.0f && forward_dot * forward_dot > 0.04f * distance_square)
+                                                float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
+                                                if (other_approach_dot > 0.0f &&
+                                                    other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
                                                 {
-                                                    float rel_vx = my_vx - other_vx;
-                                                    float rel_vy = my_vy - other_vy;
-                                                    float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
-                                                    if (rel_dot_to_neighbour > 0.0f &&
-                                                        rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                                    float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
+                                                    if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
                                                     {
-                                                        AccumulatePredictiveAvoidanceFromCpa(
-                                                            relative,
-                                                            distance_square,
-                                                            radii_sum,
-                                                            right_dir,
-                                                            rel_vx,
-                                                            rel_vy,
-                                                            rel_dot_to_neighbour,
-                                                            predictive_lateral_steer);
+                                                        float rel_vx = my_vx - other_vx;
+                                                        float rel_vy = my_vy - other_vy;
+                                                        float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
+                                                        if (rel_dot_to_neighbour > 0.0f &&
+                                                            rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                                        {
+                                                            AccumulatePredictiveAvoidanceFromCpa(
+                                                                relative,
+                                                                distance_square,
+                                                                radii_sum,
+                                                                right_dir,
+                                                                agent_speed,
+                                                                velocity_alignment,
+                                                                other_speed_sqr,
+                                                                other_approach_dot,
+                                                                forward_dot,
+                                                                rel_vx,
+                                                                rel_vy,
+                                                                rel_dot_to_neighbour,
+                                                                predictive_lateral_steer);
+                                                        }
                                                     }
                                                 }
                                             }
@@ -567,7 +644,7 @@ namespace rts
                         !has_soft_avoidance &&
                         predictive_lateral_steer != 0.0f)
                     {
-                        float clamped_steer = MathUtils::clamp(predictive_lateral_steer, -1.0f, 1.0f);
+                        float clamped_steer = MathUtils::clamp(predictive_lateral_steer * agent_predict_scale, -1.0f, 1.0f);
                         avoidance_velocity = right_dir * clamped_steer;
                     }
                 }
