@@ -29,6 +29,10 @@ namespace rts
         vector<int> grid_agent_next;
         vector<int> grid_agent_cell_x;
         vector<int> grid_agent_cell_y;
+        vector<float> grid_agent_vel_x;
+        vector<float> grid_agent_vel_y;
+        vector<float> grid_agent_radius;
+        vector<unsigned char> grid_agent_is_soft;
         bool force_walkable_check_next_step;
 
         AgentsMover();
@@ -48,13 +52,26 @@ namespace rts
         void BuildSpatialGrid(
             vector<Float2> &agentPositions,
             float largestAgentRadius);
-        void AccumulateNeighbourAvoidance(
-            int neighbour_index,
-            Float2 &agent_position,
-            float radius,
+        void PopulateAgentGridCache(
             vector<Agent> &agents,
-            vector<Float2> &agentPositions,
             vector<AgentType> &agentTypes,
+            float inverse_delta_time);
+        static void AccumulatePredictiveAvoidanceFromCpa(
+            const Float2 &relative,
+            float distance_square,
+            float radii_sum,
+            const Float2 &right_dir,
+            float rel_vx,
+            float rel_vy,
+            float rel_dot_to_neighbour,
+            float &predictive_lateral_steer);
+        static void AccumulateOverlapAvoidance(
+            const Float2 &relative,
+            float distance_square,
+            float radii_sum_square,
+            bool is_soft_avoidance,
+            float epsilon,
+            int local_avoidance_power_factor,
             Float2 &avoidance_velocity,
             Float2 &soft_avoidance_velocity,
             bool &has_soft_avoidance,
