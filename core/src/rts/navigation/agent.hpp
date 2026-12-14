@@ -25,6 +25,8 @@ namespace rts
         Float2 finalVelocity;
         float remainingPathDistance;
         int pathMovementFailuresCount;
+        int wall_contact_steps;
+        int corner_repath_cooldown;
         float density;
         bool externalSpeedFlag;
     };
