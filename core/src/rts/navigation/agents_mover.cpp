@@ -304,6 +304,7 @@ namespace rts
                     float my_vx = path_dir.x * agent_speed;
                     float my_vy = path_dir.y * agent_speed;
                     float min_closing_sqr = 0.0625f * agent_speed * agent_speed;
+                    float min_other_approach_sqr = 0.04f * agent_speed * agent_speed;
                     float predictive_lateral_steer = 0.0f;
 
                     for (int j = 0; j < agents_count; j++)
@@ -334,24 +335,35 @@ namespace rts
                                      distance_square < 12.25f * radii_sum_square &&
                                      grid_agent_is_soft[j] == 0)
                             {
-                                float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                if (forward_dot > 0.0f && forward_dot * forward_dot > 0.04f * distance_square)
+                                float other_vx = grid_agent_vel_x[j];
+                                float other_vy = grid_agent_vel_y[j];
+                                float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
+                                if (velocity_alignment <= 0.0f)
                                 {
-                                    float rel_vx = my_vx - grid_agent_vel_x[j];
-                                    float rel_vy = my_vy - grid_agent_vel_y[j];
-                                    float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
-                                    if (rel_dot_to_neighbour > 0.0f &&
-                                        rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                    float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
+                                    if (other_approach_dot > 0.0f &&
+                                        other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
                                     {
-                                        AccumulatePredictiveAvoidanceFromCpa(
-                                            relative,
-                                            distance_square,
-                                            radii_sum,
-                                            right_dir,
-                                            rel_vx,
-                                            rel_vy,
-                                            rel_dot_to_neighbour,
-                                            predictive_lateral_steer);
+                                        float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
+                                        if (forward_dot > 0.0f && forward_dot * forward_dot > 0.04f * distance_square)
+                                        {
+                                            float rel_vx = my_vx - other_vx;
+                                            float rel_vy = my_vy - other_vy;
+                                            float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
+                                            if (rel_dot_to_neighbour > 0.0f &&
+                                                rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                            {
+                                                AccumulatePredictiveAvoidanceFromCpa(
+                                                    relative,
+                                                    distance_square,
+                                                    radii_sum,
+                                                    right_dir,
+                                                    rel_vx,
+                                                    rel_vy,
+                                                    rel_dot_to_neighbour,
+                                                    predictive_lateral_steer);
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -470,6 +482,7 @@ namespace rts
                     float my_vx = path_dir.x * agent_speed;
                     float my_vy = path_dir.y * agent_speed;
                     float min_closing_sqr = 0.0625f * agent_speed * agent_speed;
+                    float min_other_approach_sqr = 0.04f * agent_speed * agent_speed;
                     float predictive_lateral_steer = 0.0f;
 
                     for (int dx = -1; dx <= 1; dx++)
@@ -511,24 +524,35 @@ namespace rts
                                              distance_square < 12.25f * radii_sum_square &&
                                              grid_agent_is_soft[neighbour] == 0)
                                     {
-                                        float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                        if (forward_dot > 0.0f && forward_dot * forward_dot > 0.04f * distance_square)
+                                        float other_vx = grid_agent_vel_x[neighbour];
+                                        float other_vy = grid_agent_vel_y[neighbour];
+                                        float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
+                                        if (velocity_alignment <= 0.0f)
                                         {
-                                            float rel_vx = my_vx - grid_agent_vel_x[neighbour];
-                                            float rel_vy = my_vy - grid_agent_vel_y[neighbour];
-                                            float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
-                                            if (rel_dot_to_neighbour > 0.0f &&
-                                                rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                            float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
+                                            if (other_approach_dot > 0.0f &&
+                                                other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
                                             {
-                                                AccumulatePredictiveAvoidanceFromCpa(
-                                                    relative,
-                                                    distance_square,
-                                                    radii_sum,
-                                                    right_dir,
-                                                    rel_vx,
-                                                    rel_vy,
-                                                    rel_dot_to_neighbour,
-                                                    predictive_lateral_steer);
+                                                float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
+                                                if (forward_dot > 0.0f && forward_dot * forward_dot > 0.04f * distance_square)
+                                                {
+                                                    float rel_vx = my_vx - other_vx;
+                                                    float rel_vy = my_vy - other_vy;
+                                                    float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
+                                                    if (rel_dot_to_neighbour > 0.0f &&
+                                                        rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                                    {
+                                                        AccumulatePredictiveAvoidanceFromCpa(
+                                                            relative,
+                                                            distance_square,
+                                                            radii_sum,
+                                                            right_dir,
+                                                            rel_vx,
+                                                            rel_vy,
+                                                            rel_dot_to_neighbour,
+                                                            predictive_lateral_steer);
+                                                    }
+                                                }
                                             }
                                         }
                                     }
