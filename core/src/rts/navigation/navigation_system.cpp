@@ -92,6 +92,7 @@ namespace rts
             .pathMovementFailuresCount = 0,
             .wall_contact_steps = 0,
             .corner_repath_cooldown = 0,
+            .waypoint_lookahead_cooldown = 0,
             .density = 0.0f,
             .externalSpeedFlag = false};
 
@@ -113,6 +114,7 @@ namespace rts
         agents[agentIndex].destination = destination;
         agents[agentIndex].wall_contact_steps = 0;
         agents[agentIndex].corner_repath_cooldown = 0;
+        agents[agentIndex].waypoint_lookahead_cooldown = 0;
     }
 
     void NavigationSystem::SetDestinationInstant(int agentIndex, Float2 destination)
@@ -139,6 +141,7 @@ namespace rts
         agents[agentIndex].pathMovementFailuresCount = 0;
         agents[agentIndex].wall_contact_steps = 0;
         agents[agentIndex].corner_repath_cooldown = 0;
+        agents[agentIndex].waypoint_lookahead_cooldown = 0;
     }
 
     void NavigationSystem::stop(int agent_index)
@@ -151,6 +154,7 @@ namespace rts
         agents[agent_index].pathMovementFailuresCount = 0;
         agents[agent_index].wall_contact_steps = 0;
         agents[agent_index].corner_repath_cooldown = 0;
+        agents[agent_index].waypoint_lookahead_cooldown = 0;
         agents[agent_index].remainingPathDistance = 0.0f;
         agents[agent_index].waypoints.clear();
     }

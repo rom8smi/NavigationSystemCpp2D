@@ -27,6 +27,7 @@ namespace rts
         int pathMovementFailuresCount;
         int wall_contact_steps;
         int corner_repath_cooldown;
+        int waypoint_lookahead_cooldown;
         float density;
         bool externalSpeedFlag;
     };

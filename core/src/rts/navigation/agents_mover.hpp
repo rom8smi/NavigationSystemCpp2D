@@ -78,6 +78,7 @@ namespace rts
             float deltaTime,
             int i);
         void Repath(vector<Agent> &agents, vector<Float2> &agentPositions, Pathfinding &pathfinding, NavMesh &navMesh);
+        static bool CanReachWaypointInStraightLine(const Float2 &position, const Float2 &targetWaypoint, NavMesh &navMesh);
         Float2 FollowPath(Float2 &position, Agent &agent, NavMesh &navMesh);
     };
 }
