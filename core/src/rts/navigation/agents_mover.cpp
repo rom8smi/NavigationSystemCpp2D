@@ -17,6 +17,7 @@ namespace rts
         pbd_hard_stiffness = 0.92f;
         pbd_soft_stiffness = 0.20f;
         pbd_opposing_slip = 0.28f;
+        pbd_last_delta_time = 0.0f;
         grid_cell_size = 1.0f;
         grid_inverse_cell_size = 1.0f;
         grid_bucket_mask = 0;
@@ -1572,6 +1573,10 @@ namespace rts
         int j,
         int iter,
         bool collect_pair,
+        float dt_scale,
+        float soft_stiffness_dt,
+        float hard_min_stiffness_dt,
+        float hard_max_stiffness_dt,
         vector<Agent> &agents)
     {
         bool is_static_i = grid_agent_is_static[i] != 0;
@@ -1616,45 +1621,148 @@ namespace rts
 
             float pen = radii_sum - dist;
             float overlap_ratio = pen / radii_sum;
+            bool moving_i = !is_static_i && agents[i].followingPath;
+            bool moving_j = !is_static_j && agents[j].followingPath;
             float w_i = is_static_i ? 0.0f : 1.0f;
             float w_j = is_static_j ? 0.0f : 1.0f;
+            if (moving_i && !is_static_j && !moving_j)
+            {
+                w_i = 0.30f;
+                w_j = 1.70f;
+            }
+            else if (moving_j && !is_static_i && !moving_i)
+            {
+                w_i = 1.70f;
+                w_j = 0.30f;
+            }
             float w_sum = w_i + w_j;
             float share_i = w_i / w_sum;
             float share_j = w_j / w_sum;
 
             bool soft_pair = (grid_agent_is_soft[i] != 0) || (grid_agent_is_soft[j] != 0);
             float stiffness = soft_pair
-                ? pbd_soft_stiffness
-                : MathUtils::interpolate_clamped(overlap_ratio, 0.12f, 0.28f, 0.55f, pbd_hard_stiffness);
+                ? soft_stiffness_dt
+                : MathUtils::interpolate_clamped(overlap_ratio, 0.06f, 0.24f, hard_min_stiffness_dt, hard_max_stiffness_dt);
             float push = pen * stiffness;
+
+            bool has_path_dot = false;
+            float path_dot = 0.0f;
+            if (iter == 0 && moving_i && moving_j)
+            {
+                has_path_dot = true;
+                path_dot = agents[i].pathVelocity.x * agents[j].pathVelocity.x +
+                           agents[i].pathVelocity.y * agents[j].pathVelocity.y;
+            }
+            bool same_direction_moving = has_path_dot && path_dot >= 0.2f;
 
             if (!is_static_i)
             {
-                pbd_corr_x[i] += nx * (push * share_i);
-                pbd_corr_y[i] += ny * (push * share_i);
+                float push_i = push * share_i;
+                pbd_corr_x[i] += nx * push_i;
+                pbd_corr_y[i] += ny * push_i;
                 pbd_overlap_count[i]++;
+                if (iter == 0 && (is_static_j || moving_j))
+                {
+                    float block_weight_i = 1.0f;
+                    if (same_direction_moving && agents[j].wall_contact_steps == 0)
+                    {
+                        block_weight_i = 0.30f;
+                    }
+                    pbd_block_accum_x[i] += nx * (push_i * block_weight_i);
+                    pbd_block_accum_y[i] += ny * (push_i * block_weight_i);
+                }
             }
             if (!is_static_j)
             {
-                pbd_corr_x[j] -= nx * (push * share_j);
-                pbd_corr_y[j] -= ny * (push * share_j);
+                float push_j = push * share_j;
+                pbd_corr_x[j] -= nx * push_j;
+                pbd_corr_y[j] -= ny * push_j;
                 pbd_overlap_count[j]++;
+                if (iter == 0 && (is_static_i || moving_i))
+                {
+                    float block_weight_j = 1.0f;
+                    if (same_direction_moving && agents[i].wall_contact_steps == 0)
+                    {
+                        block_weight_j = 0.30f;
+                    }
+                    pbd_block_accum_x[j] -= nx * (push_j * block_weight_j);
+                    pbd_block_accum_y[j] -= ny * (push_j * block_weight_j);
+                }
             }
 
-            if (iter == 0 &&
-                !soft_pair &&
-                !is_static_i &&
-                !is_static_j &&
-                agents[i].followingPath &&
-                agents[j].followingPath)
+            if (iter == 0 && !soft_pair && !is_static_i && !is_static_j)
             {
-                Float2 path_dir_i = agents[i].pathVelocity;
-                float path_dot = path_dir_i.x * agents[j].pathVelocity.x +
-                                 path_dir_i.y * agents[j].pathVelocity.y;
-                if (path_dot < -0.2f)
+                float slip_dt_ratio = dt_scale;
+                if (moving_i && moving_j)
                 {
-                    Float2 right_i = Float2(path_dir_i.y, -path_dir_i.x);
-                    float lateral = diff_x * right_i.x + diff_y * right_i.y;
+                    Float2 path_dir_i = agents[i].pathVelocity;
+                    if (path_dot < -0.2f)
+                    {
+                        Float2 right_i = Float2(path_dir_i.y, -path_dir_i.x);
+                        float lateral = diff_x * right_i.x + diff_y * right_i.y;
+                        float side_sign = 0.0f;
+                        if (lateral > 0.05f * radii_sum)
+                        {
+                            side_sign = 1.0f;
+                        }
+                        else if (lateral < -0.05f * radii_sum)
+                        {
+                            side_sign = -1.0f;
+                        }
+                        else
+                        {
+                            side_sign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
+                        }
+                        float slip = pen * pbd_opposing_slip * slip_dt_ratio * side_sign;
+                        pbd_corr_x[i] += right_i.x * (slip * share_i);
+                        pbd_corr_y[i] += right_i.y * (slip * share_i);
+                        pbd_corr_x[j] -= right_i.x * (slip * share_j);
+                        pbd_corr_y[j] -= right_i.y * (slip * share_j);
+                    }
+                    else if (path_dot >= 0.2f)
+                    {
+                        float vel_i_sqr = grid_agent_vel_x[i] * grid_agent_vel_x[i] +
+                                          grid_agent_vel_y[i] * grid_agent_vel_y[i];
+                        float vel_j_sqr = grid_agent_vel_x[j] * grid_agent_vel_x[j] +
+                                          grid_agent_vel_y[j] * grid_agent_vel_y[j];
+                        bool stalled_i = vel_i_sqr < 0.09f * agents[i].speed * agents[i].speed;
+                        bool stalled_j = vel_j_sqr < 0.09f * agents[j].speed * agents[j].speed;
+                        if (stalled_i || stalled_j)
+                        {
+                            Float2 right_i = Float2(path_dir_i.y, -path_dir_i.x);
+                            float lateral = diff_x * right_i.x + diff_y * right_i.y;
+                            float side_sign = 0.0f;
+                            if (lateral > 0.05f * radii_sum)
+                            {
+                                side_sign = 1.0f;
+                            }
+                            else if (lateral < -0.05f * radii_sum)
+                            {
+                                side_sign = -1.0f;
+                            }
+                            else
+                            {
+                                side_sign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
+                            }
+                            float slip = pen * (pbd_opposing_slip * 0.85f) * slip_dt_ratio * side_sign;
+                            pbd_corr_x[i] += right_i.x * (slip * share_i);
+                            pbd_corr_y[i] += right_i.y * (slip * share_i);
+                            pbd_corr_x[j] -= right_i.x * (slip * share_j);
+                            pbd_corr_y[j] -= right_i.y * (slip * share_j);
+                        }
+                    }
+                }
+                else if (moving_i != moving_j)
+                {
+                    int m = moving_i ? i : j;
+                    int idle = moving_i ? j : i;
+                    float diff_m_x = moving_i ? diff_x : -diff_x;
+                    float diff_m_y = moving_i ? diff_y : -diff_y;
+                    float share_m = moving_i ? share_i : share_j;
+                    float share_idle = moving_i ? share_j : share_i;
+
+                    Float2 right_m = Float2(agents[m].pathVelocity.y, -agents[m].pathVelocity.x);
+                    float lateral = diff_m_x * right_m.x + diff_m_y * right_m.y;
                     float side_sign = 0.0f;
                     if (lateral > 0.05f * radii_sum)
                     {
@@ -1668,11 +1776,11 @@ namespace rts
                     {
                         side_sign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
                     }
-                    float slip = pen * pbd_opposing_slip * side_sign;
-                    pbd_corr_x[i] += right_i.x * (slip * share_i);
-                    pbd_corr_y[i] += right_i.y * (slip * share_i);
-                    pbd_corr_x[j] -= right_i.x * (slip * share_j);
-                    pbd_corr_y[j] -= right_i.y * (slip * share_j);
+                    float slip = pen * (pbd_opposing_slip * 1.40f) * slip_dt_ratio * side_sign;
+                    pbd_corr_x[m] += right_m.x * (slip * share_m);
+                    pbd_corr_y[m] += right_m.y * (slip * share_m);
+                    pbd_corr_x[idle] -= right_m.x * (slip * share_idle);
+                    pbd_corr_y[idle] -= right_m.y * (slip * share_idle);
                 }
             }
         }
@@ -1686,9 +1794,53 @@ namespace rts
         float deltaTime,
         bool use_spatial_grid)
     {
+        int substeps = 1;
+        if (deltaTime > 0.022f)
+        {
+            float exact_substeps = deltaTime * 60.0f;
+            substeps = MathUtils::floor(exact_substeps);
+            if (exact_substeps > (float)substeps + 0.05f)
+            {
+                substeps++;
+            }
+            substeps = MathUtils::clamp(substeps, 2, 4);
+        }
+
+        float sub_delta_time = deltaTime / (float)substeps;
+        for (int step = 0; step < substeps; step++)
+        {
+            CalculateVelocitiesPbdStep(
+                agents,
+                agentPositions,
+                agentTypes,
+                navMesh,
+                sub_delta_time,
+                use_spatial_grid);
+        }
+    }
+
+    void AgentsMover::CalculateVelocitiesPbdStep(
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
+        NavMesh &navMesh,
+        float deltaTime,
+        bool use_spatial_grid)
+    {
         int agents_count = agents.size();
         float inverse_delta_time = deltaTime > 1e-6f ? (1.0f / deltaTime) : 0.0f;
-        PopulateAgentGridCache(agents, agentTypes, inverse_delta_time);
+        float prev_inverse_delta_time = pbd_last_delta_time > 1e-6f ? (1.0f / pbd_last_delta_time) : inverse_delta_time;
+        PopulateAgentGridCache(agents, agentTypes, prev_inverse_delta_time);
+        float prev_dt_ratio = pbd_last_delta_time > 1e-6f ? MathUtils::clamp(deltaTime / pbd_last_delta_time, 0.25f, 4.0f) : 1.0f;
+
+        float dt_scale = MathUtils::clamp(deltaTime * 60.0f, 0.20f, 1.40f);
+        float soft_stiffness_dt = MathUtils::clamp(pbd_soft_stiffness * dt_scale, 0.04f, 0.90f);
+        float hard_min_stiffness_dt = MathUtils::clamp(0.24f * dt_scale, 0.05f, 0.85f);
+        float hard_max_stiffness_dt = MathUtils::clamp(pbd_hard_stiffness * dt_scale, 0.18f, 0.95f);
+        float intent_smooth_dt = MathUtils::pow(0.45f, dt_scale);
+        float idle_coast_dt = MathUtils::pow(0.65f, dt_scale);
+        float vel_feedback_dt = MathUtils::pow(0.50f, dt_scale);
+        float density_decay_dt = MathUtils::pow(0.90f, dt_scale);
 
         pbd_pred_x.resize(agents_count);
         pbd_pred_y.resize(agents_count);
@@ -1696,6 +1848,8 @@ namespace rts
         pbd_corr_y.resize(agents_count);
         pbd_overlap_count.resize(agents_count);
         pbd_last_overlap_count.resize(agents_count);
+        pbd_block_accum_x.resize(agents_count);
+        pbd_block_accum_y.resize(agents_count);
 
         int prev_block_count = pbd_block_strength.size();
         pbd_block_nx.resize(agents_count);
@@ -1929,17 +2083,31 @@ namespace rts
                     float inward = -(target_step.x * bnx + target_step.y * bny);
                     if (inward > 0.0f)
                     {
-                        float block_damp = MathUtils::clamp(pbd_block_strength[i] * 0.75f, 0.0f, 0.75f);
+                        float block_damp = MathUtils::clamp(pbd_block_strength[i] * 0.35f, 0.0f, 0.35f);
                         target_step.x += bnx * (inward * block_damp);
                         target_step.y += bny * (inward * block_damp);
                     }
                 }
 
-                float intent_smooth = 0.45f;
-                Float2 predicted_step = agents[i].finalVelocity * intent_smooth + target_step * (1.0f - intent_smooth);
-                if (target_step.length_squared() == 0.0f && predicted_step.length_squared() < 1e-8f)
+                Float2 prev_step = agents[i].finalVelocity * prev_dt_ratio;
+                Float2 predicted_step = Float2(0.0f, 0.0f);
+                if (target_step.length_squared() > 1e-12f)
                 {
-                    predicted_step = Float2(0.0f, 0.0f);
+                    float prev_len_sqr = prev_step.length_squared();
+                    float speed_ratio = 0.0f;
+                    if (prev_len_sqr > 1e-12f && speed_delta_time > 1e-6f)
+                    {
+                        speed_ratio = MathUtils::clamp01(MathUtils::sqrt(prev_len_sqr) / speed_delta_time);
+                    }
+                    predicted_step = prev_step * intent_smooth_dt + target_step * (1.0f - speed_ratio * intent_smooth_dt);
+                }
+                else
+                {
+                    predicted_step = prev_step * idle_coast_dt;
+                    if (predicted_step.length_squared() < 1e-8f)
+                    {
+                        predicted_step = Float2(0.0f, 0.0f);
+                    }
                 }
                 if (predicted_step.length_squared() > speed_delta_time * speed_delta_time && speed_delta_time > 0.0f)
                 {
@@ -1962,6 +2130,11 @@ namespace rts
                 pbd_corr_x[i] = 0.0f;
                 pbd_corr_y[i] = 0.0f;
                 pbd_overlap_count[i] = 0;
+                if (iter == 0)
+                {
+                    pbd_block_accum_x[i] = 0.0f;
+                    pbd_block_accum_y[i] = 0.0f;
+                }
             }
 
             if (iter == 0)
@@ -1988,7 +2161,16 @@ namespace rts
                                         grid_agent_cell_x[neighbour] == target_cell_x &&
                                         grid_agent_cell_y[neighbour] == target_cell_y)
                                     {
-                                        ResolvePbdPair(i, neighbour, 0, true, agents);
+                                        ResolvePbdPair(
+                                            i,
+                                            neighbour,
+                                            0,
+                                            true,
+                                            dt_scale,
+                                            soft_stiffness_dt,
+                                            hard_min_stiffness_dt,
+                                            hard_max_stiffness_dt,
+                                            agents);
                                     }
 
                                     neighbour = grid_agent_next[neighbour];
@@ -2003,7 +2185,16 @@ namespace rts
                     {
                         for (int j = i + 1; j < agents_count; j++)
                         {
-                            ResolvePbdPair(i, j, 0, true, agents);
+                            ResolvePbdPair(
+                                i,
+                                j,
+                                0,
+                                true,
+                                dt_scale,
+                                soft_stiffness_dt,
+                                hard_min_stiffness_dt,
+                                hard_max_stiffness_dt,
+                                agents);
                         }
                     }
                 }
@@ -2013,7 +2204,16 @@ namespace rts
                 int pairs_count = pbd_pair_a.size();
                 for (int p = 0; p < pairs_count; p++)
                 {
-                    ResolvePbdPair(pbd_pair_a[p], pbd_pair_b[p], iter, false, agents);
+                    ResolvePbdPair(
+                        pbd_pair_a[p],
+                        pbd_pair_b[p],
+                        iter,
+                        false,
+                        dt_scale,
+                        soft_stiffness_dt,
+                        hard_min_stiffness_dt,
+                        hard_max_stiffness_dt,
+                        agents);
                 }
             }
 
@@ -2023,20 +2223,15 @@ namespace rts
                 {
                     if (iter == 0)
                     {
-                        if (pbd_overlap_count[i] > 0)
+                        float sep_sqr = pbd_block_accum_x[i] * pbd_block_accum_x[i] +
+                                        pbd_block_accum_y[i] * pbd_block_accum_y[i];
+                        if (sep_sqr > 1e-12f)
                         {
-                            float sep_sqr = pbd_corr_x[i] * pbd_corr_x[i] + pbd_corr_y[i] * pbd_corr_y[i];
-                            if (sep_sqr > 1e-12f)
-                            {
-                                float sep_len = MathUtils::sqrt(sep_sqr);
-                                pbd_block_nx[i] = pbd_corr_x[i] / sep_len;
-                                pbd_block_ny[i] = pbd_corr_y[i] / sep_len;
-                                pbd_block_strength[i] = MathUtils::clamp01(sep_len / (0.15f * grid_agent_radius[i]));
-                            }
-                            else
-                            {
-                                pbd_block_strength[i] = 0.0f;
-                            }
+                            float sep_len = MathUtils::sqrt(sep_sqr);
+                            pbd_block_nx[i] = pbd_block_accum_x[i] / sep_len;
+                            pbd_block_ny[i] = pbd_block_accum_y[i] / sep_len;
+                            float block_ref = 0.15f * grid_agent_radius[i] * dt_scale;
+                            pbd_block_strength[i] = block_ref > 1e-6f ? MathUtils::clamp01(sep_len / block_ref) : 0.0f;
                         }
                         else
                         {
@@ -2051,7 +2246,7 @@ namespace rts
                         float cy = pbd_corr_y[i] / divisor;
                         float max_corr = MathUtils::min(
                             0.25f * grid_agent_radius[i],
-                            MathUtils::max(agents[i].speed * deltaTime * 1.15f, 1e-4f));
+                            MathUtils::max(agents[i].speed * deltaTime * 1.45f, 1e-4f));
                         float corr_sqr = cx * cx + cy * cy;
                         if (corr_sqr > max_corr * max_corr && corr_sqr > 1e-12f)
                         {
@@ -2084,7 +2279,7 @@ namespace rts
             if (grid_agent_is_static[i] == 0)
             {
                 float raw_density = MathUtils::clamp01((float)pbd_last_overlap_count[i] / 3.0f);
-                agents[i].density = 0.9f * agents[i].density + 0.1f * raw_density;
+                agents[i].density = density_decay_dt * agents[i].density + (1.0f - density_decay_dt) * raw_density;
                 agents[i].powerFactorSum = (float)pbd_last_overlap_count[i];
 
                 Float2 current_position = agentPositions[i];
@@ -2121,12 +2316,13 @@ namespace rts
                         realized = realized.normalized() * speed_delta_time;
                     }
 
-                    agents[i].finalVelocity = agents[i].finalVelocity * 0.5f + realized * 0.5f;
+                    agents[i].finalVelocity = (agents[i].finalVelocity * prev_dt_ratio) * vel_feedback_dt + realized * (1.0f - vel_feedback_dt);
                     agentPositions[i] = current_position + realized;
                 }
             }
         }
 
         force_walkable_check_next_step = false;
+        pbd_last_delta_time = deltaTime;
     }
 }

@@ -26,6 +26,7 @@ namespace rts
         float pbd_hard_stiffness;
         float pbd_soft_stiffness;
         float pbd_opposing_slip;
+        float pbd_last_delta_time;
 
         float grid_cell_size;
         float grid_inverse_cell_size;
@@ -51,6 +52,8 @@ namespace rts
         vector<float> pbd_block_nx;
         vector<float> pbd_block_ny;
         vector<float> pbd_block_strength;
+        vector<float> pbd_block_accum_x;
+        vector<float> pbd_block_accum_y;
         bool force_walkable_check_next_step;
 
         AgentsMover();
@@ -142,7 +145,18 @@ namespace rts
             int j,
             int iter,
             bool collect_pair,
+            float dt_scale,
+            float soft_stiffness_dt,
+            float hard_min_stiffness_dt,
+            float hard_max_stiffness_dt,
             vector<Agent> &agents);
+        void CalculateVelocitiesPbdStep(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
+            NavMesh &navMesh,
+            float deltaTime,
+            bool use_spatial_grid);
         void CalculateVelocitiesPbd(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,
