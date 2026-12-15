@@ -38,7 +38,6 @@ namespace rts
             delaunator.ClearTemporaryLists();
 
             constrainautor.Create(delaunator, last_constraint_edges, reason);
-            constrainautor.ClearTemporaryLists();
 
             delaunator.GetTriangles(allTriangles);
             delaunator.GetEdges(allEdges);
@@ -49,10 +48,12 @@ namespace rts
 
             unwalkable_components_count = fixed_point_builder.ResolveWalkabilityAndComponents(
                 delaunator,
+                constrainautor.consd,
                 allPoints,
                 trianglesWalkability,
                 edgesWalkability,
                 triangle_walkable_region_ids);
+            constrainautor.ClearTemporaryLists();
 
             obstacleIntersections.resize(unwalkable_components_count);
             for (int c = 0; c < unwalkable_components_count; c++)

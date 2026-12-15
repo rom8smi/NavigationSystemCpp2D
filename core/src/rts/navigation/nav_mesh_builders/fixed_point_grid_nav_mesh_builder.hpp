@@ -37,6 +37,7 @@ namespace rts
         vector<int> segment_walkable_delta;
         vector<unsigned char> segment_is_world_bound;
         vector<unsigned char> segment_is_long;
+        vector<unsigned char> segment_is_dirty;
         vector<int64_t> segment_min_x;
         vector<int64_t> segment_max_x;
         vector<int64_t> segment_min_y;
@@ -77,6 +78,7 @@ namespace rts
         vector<int> canonical_edge_unwalkable_delta;
         vector<int> canonical_edge_walkable_delta;
         vector<unsigned char> canonical_edge_is_world_bound;
+        vector<unsigned char> canonical_edge_is_dirty;
         vector<int> edge_hash_table;
 
         vector<int> compacted_vertex_map;
@@ -84,7 +86,6 @@ namespace rts
         vector<int64_t> compacted_vertex_y;
         vector<unsigned char> vertex_on_obstacle;
 
-        vector<unsigned char> triangle_visited;
         vector<int> triangle_unwalkable_winding;
         vector<int> triangle_walkable_winding;
         vector<int> bfs_queue;
@@ -121,7 +122,8 @@ namespace rts
             int64_t by,
             int unwalkable_delta,
             int walkable_delta,
-            unsigned char is_world_bound);
+            unsigned char is_world_bound,
+            unsigned char is_dirty);
         void AddSplitPointToSegment(int segment_index, int64_t x, int64_t y);
         void CheckPointSnappedToSegment(
             int segment_index,
@@ -136,9 +138,7 @@ namespace rts
             int64_t min_y,
             int64_t max_y,
             int64_t dax,
-            int64_t day,
-            int64_t length_square,
-            int64_t max_axis);
+            int64_t day);
         void TestSegmentPair(int i, int j);
         int FindOrInsertVertex(int64_t x, int64_t y);
         void InsertCanonicalDirectedEdge(
@@ -146,7 +146,8 @@ namespace rts
             int q,
             int unwalkable_delta,
             int walkable_delta,
-            unsigned char is_world_bound);
+            unsigned char is_world_bound,
+            unsigned char is_dirty);
         void LookupCanonicalEdgeDelta(
             int p,
             int q,
@@ -162,6 +163,7 @@ namespace rts
 
         int ResolveWalkabilityAndComponents(
             Delaunator &delaunator,
+            BoolSet &constrained_edges,
             vector<Float2> &all_points,
             vector<int> &out_triangles_walkability,
             vector<bool> &out_edges_walkability,

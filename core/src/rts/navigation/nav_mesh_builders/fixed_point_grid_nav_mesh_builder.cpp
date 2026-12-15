@@ -190,7 +190,8 @@ namespace rts
         int64_t by,
         int unwalkable_delta,
         int walkable_delta,
-        unsigned char is_world_bound)
+        unsigned char is_world_bound,
+        unsigned char is_dirty)
     {
         if (ax == bx && ay == by)
         {
@@ -203,6 +204,7 @@ namespace rts
         segment_unwalkable_delta.push_back(unwalkable_delta);
         segment_walkable_delta.push_back(walkable_delta);
         segment_is_world_bound.push_back(is_world_bound);
+        segment_is_dirty.push_back(is_dirty);
     }
 
     void FixedPointGridNavMeshBuilder::AddSplitPointToSegment(int segment_index, int64_t x, int64_t y)
@@ -228,9 +230,7 @@ namespace rts
         int64_t min_y,
         int64_t max_y,
         int64_t dax,
-        int64_t day,
-        int64_t length_square,
-        int64_t max_axis)
+        int64_t day)
     {
         if ((px == ax && py == ay) || (px == bx && py == by))
         {
@@ -239,10 +239,12 @@ namespace rts
 
         if (px >= min_x - 1 && px <= max_x + 1 && py >= min_y - 1 && py <= max_y + 1)
         {
+            int64_t max_axis = MaxInt64(AbsInt64(dax), AbsInt64(day));
             int64_t cross = dax * (py - ay) - day * (px - ax);
             if (2 * AbsInt64(cross) <= max_axis)
             {
                 int64_t dot = dax * (px - ax) + day * (py - ay);
+                int64_t length_square = dax * dax + day * day;
                 if (dot > 0 && dot < length_square)
                 {
                     AddSplitPointToSegment(segment_index, px, py);
@@ -286,15 +288,10 @@ namespace rts
         int64_t dcx = dx - cx;
         int64_t dcy = dy - cy;
 
-        int64_t len_sqr_a = dax * dax + day * day;
-        int64_t len_sqr_c = dcx * dcx + dcy * dcy;
-        int64_t max_axis_a = MaxInt64(AbsInt64(dax), AbsInt64(day));
-        int64_t max_axis_c = MaxInt64(AbsInt64(dcx), AbsInt64(dcy));
-
-        CheckPointSnappedToSegment(i, cx, cy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day, len_sqr_a, max_axis_a);
-        CheckPointSnappedToSegment(i, dx, dy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day, len_sqr_a, max_axis_a);
-        CheckPointSnappedToSegment(j, ax, ay, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy, len_sqr_c, max_axis_c);
-        CheckPointSnappedToSegment(j, bx, by, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy, len_sqr_c, max_axis_c);
+        CheckPointSnappedToSegment(i, cx, cy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day);
+        CheckPointSnappedToSegment(i, dx, dy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day);
+        CheckPointSnappedToSegment(j, ax, ay, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy);
+        CheckPointSnappedToSegment(j, bx, by, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy);
 
         if ((ax == cx && ay == cy) || (ax == dx && ay == dy) || (bx == cx && by == cy) || (bx == dx && by == dy))
         {
@@ -362,7 +359,8 @@ namespace rts
         int q,
         int unwalkable_delta,
         int walkable_delta,
-        unsigned char is_world_bound)
+        unsigned char is_world_bound,
+        unsigned char is_dirty)
     {
         if (p == q)
         {
@@ -398,6 +396,7 @@ namespace rts
                 canonical_edge_unwalkable_delta.push_back(signed_unwalkable);
                 canonical_edge_walkable_delta.push_back(signed_walkable);
                 canonical_edge_is_world_bound.push_back(is_world_bound);
+                canonical_edge_is_dirty.push_back(is_dirty);
                 edge_hash_table[slot] = new_edge;
                 return;
             }
@@ -408,6 +407,10 @@ namespace rts
                 if (is_world_bound != 0)
                 {
                     canonical_edge_is_world_bound[existing] = 1;
+                }
+                if (is_dirty != 0)
+                {
+                    canonical_edge_is_dirty[existing] = 1;
                 }
                 return;
             }
@@ -505,11 +508,13 @@ namespace rts
         segment_unwalkable_delta.clear();
         segment_walkable_delta.clear();
         segment_is_world_bound.clear();
+        segment_is_dirty.clear();
 
         int64_t min_dist_bottom = bounds_height_fixed;
         int64_t min_dist_right = bounds_width_fixed;
         int64_t min_dist_top = bounds_height_fixed;
         int64_t min_dist_left = bounds_width_fixed;
+        bool any_obstacle_touches_world_bounds = false;
 
         int obstacles_count = obstacles.size();
         for (int i = 0; i < obstacles_count; i++)
@@ -527,6 +532,7 @@ namespace rts
                         corner.y > world_bounds.maxY)
                     {
                         all_corners_inside = false;
+                        any_obstacle_touches_world_bounds = true;
                         break;
                     }
                 }
@@ -606,6 +612,10 @@ namespace rts
 
                         int64_t vx = polygon_x[c];
                         int64_t vy = polygon_y[c];
+                        if (vx <= 1 || vx >= bounds_width_fixed - 1 || vy <= 1 || vy >= bounds_height_fixed - 1)
+                        {
+                            any_obstacle_touches_world_bounds = true;
+                        }
                         if (vy > 0 && vy < min_dist_bottom)
                         {
                             min_dist_bottom = vy;
@@ -654,7 +664,8 @@ namespace rts
                                 polygon_y[c],
                                 unwalkable_delta,
                                 walkable_delta,
-                                0);
+                                0,
+                                1);
                             prev_corner = c;
                         }
                     }
@@ -668,6 +679,7 @@ namespace rts
         int64_t boundary_end_y[4] = { 0, bounds_height_fixed, bounds_height_fixed, 0 };
         int64_t boundary_span[4] = { bounds_width_fixed, bounds_height_fixed, bounds_width_fixed, bounds_height_fixed };
         int64_t boundary_min_dist[4] = { min_dist_bottom, min_dist_right, min_dist_top, min_dist_left };
+        int boundary_subdivides[4] = { 0, 0, 0, 0 };
 
         for (int b = 0; b < 4; b++)
         {
@@ -680,19 +692,32 @@ namespace rts
                     subdivide_count = 5;
                 }
             }
+            boundary_subdivides[b] = subdivide_count;
 
-            int64_t previous_x = boundary_start_x[b];
-            int64_t previous_y = boundary_start_y[b];
-            for (int s = 0; s < subdivide_count; s++)
+            if (any_obstacle_touches_world_bounds)
             {
-                int64_t sub_x = boundary_start_x[b] + ((boundary_end_x[b] - boundary_start_x[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
-                int64_t sub_y = boundary_start_y[b] + ((boundary_end_y[b] - boundary_start_y[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
-                PushWorkingSegment(previous_x, previous_y, sub_x, sub_y, 0, 0, 1);
-                previous_x = sub_x;
-                previous_y = sub_y;
+                int64_t previous_x = boundary_start_x[b];
+                int64_t previous_y = boundary_start_y[b];
+                for (int s = 0; s < subdivide_count; s++)
+                {
+                    int64_t sub_x = boundary_start_x[b] + ((boundary_end_x[b] - boundary_start_x[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
+                    int64_t sub_y = boundary_start_y[b] + ((boundary_end_y[b] - boundary_start_y[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
+                    PushWorkingSegment(previous_x, previous_y, sub_x, sub_y, 0, 0, 1, 1);
+                    previous_x = sub_x;
+                    previous_y = sub_y;
+                }
+                PushWorkingSegment(previous_x, previous_y, boundary_end_x[b], boundary_end_y[b], 0, 0, 1, 1);
             }
-            PushWorkingSegment(previous_x, previous_y, boundary_end_x[b], boundary_end_y[b], 0, 0, 1);
         }
+
+        vertex_x.clear();
+        vertex_y.clear();
+        canonical_edge_u.clear();
+        canonical_edge_v.clear();
+        canonical_edge_unwalkable_delta.clear();
+        canonical_edge_walkable_delta.clear();
+        canonical_edge_is_world_bound.clear();
+        canonical_edge_is_dirty.clear();
 
         const int max_snap_passes = 4;
         const int max_cells_per_segment = 36;
@@ -703,6 +728,52 @@ namespace rts
             if (segments_count == 0)
             {
                 break;
+            }
+
+            bool filter_by_dirty = pass > 0;
+            int dirty_segments_count = 0;
+            int64_t dirty_min_x = bounds_width_fixed;
+            int64_t dirty_max_x = 0;
+            int64_t dirty_min_y = bounds_height_fixed;
+            int64_t dirty_max_y = 0;
+
+            if (filter_by_dirty)
+            {
+                for (int i = 0; i < segments_count; i++)
+                {
+                    if (segment_is_dirty[i] != 0)
+                    {
+                        dirty_segments_count++;
+                        int64_t s_min_x = MinInt64(segment_ax[i], segment_bx[i]);
+                        int64_t s_max_x = MaxInt64(segment_ax[i], segment_bx[i]);
+                        int64_t s_min_y = MinInt64(segment_ay[i], segment_by[i]);
+                        int64_t s_max_y = MaxInt64(segment_ay[i], segment_by[i]);
+                        if (s_min_x < dirty_min_x)
+                        {
+                            dirty_min_x = s_min_x;
+                        }
+                        if (s_max_x > dirty_max_x)
+                        {
+                            dirty_max_x = s_max_x;
+                        }
+                        if (s_min_y < dirty_min_y)
+                        {
+                            dirty_min_y = s_min_y;
+                        }
+                        if (s_max_y > dirty_max_y)
+                        {
+                            dirty_max_y = s_max_y;
+                        }
+                    }
+                }
+                if (dirty_segments_count == 0)
+                {
+                    break;
+                }
+                dirty_min_x -= 1;
+                dirty_max_x += 1;
+                dirty_min_y -= 1;
+                dirty_max_y += 1;
             }
 
             split_point_x.clear();
@@ -768,31 +839,43 @@ namespace rts
                 segment_min_y[i] = min_y;
                 segment_max_y[i] = max_y;
 
-                int cx0 = (int)(ClampInt64(min_x - 1, 0, bounds_width_fixed) / cell_size);
-                int cx1 = (int)(ClampInt64(max_x + 1, 0, bounds_width_fixed) / cell_size);
-                int cy0 = (int)(ClampInt64(min_y - 1, 0, bounds_height_fixed) / cell_size);
-                int cy1 = (int)(ClampInt64(max_y + 1, 0, bounds_height_fixed) / cell_size);
-
-                int64_t span_cells_x = (int64_t)(cx1 - cx0 + 1);
-                int64_t span_cells_y = (int64_t)(cy1 - cy0 + 1);
-                if (span_cells_x * span_cells_y <= max_cells_per_segment)
+                bool include_segment = true;
+                if (filter_by_dirty && segment_is_dirty[i] == 0)
                 {
-                    segment_cell_offsets[i] = grid_entry_segment.size();
-                    segment_cell_counts[i] = (int)(span_cells_x * span_cells_y);
-                    for (int cx = cx0; cx <= cx1; cx++)
+                    if (max_x < dirty_min_x || min_x > dirty_max_x || max_y < dirty_min_y || min_y > dirty_max_y)
                     {
-                        for (int cy = cy0; cy <= cy1; cy++)
-                        {
-                            grid_entry_cell_x.push_back(cx);
-                            grid_entry_cell_y.push_back(cy);
-                            grid_entry_segment.push_back(i);
-                        }
+                        include_segment = false;
                     }
                 }
-                else
+
+                if (include_segment)
                 {
-                    segment_is_long[i] = 1;
-                    long_segments.push_back(i);
+                    int cx0 = (int)(ClampInt64(min_x - 1, 0, bounds_width_fixed) / cell_size);
+                    int cx1 = (int)(ClampInt64(max_x + 1, 0, bounds_width_fixed) / cell_size);
+                    int cy0 = (int)(ClampInt64(min_y - 1, 0, bounds_height_fixed) / cell_size);
+                    int cy1 = (int)(ClampInt64(max_y + 1, 0, bounds_height_fixed) / cell_size);
+
+                    int64_t span_cells_x = (int64_t)(cx1 - cx0 + 1);
+                    int64_t span_cells_y = (int64_t)(cy1 - cy0 + 1);
+                    if (span_cells_x * span_cells_y <= max_cells_per_segment)
+                    {
+                        segment_cell_offsets[i] = grid_entry_segment.size();
+                        segment_cell_counts[i] = (int)(span_cells_x * span_cells_y);
+                        for (int cx = cx0; cx <= cx1; cx++)
+                        {
+                            for (int cy = cy0; cy <= cy1; cy++)
+                            {
+                                grid_entry_cell_x.push_back(cx);
+                                grid_entry_cell_y.push_back(cy);
+                                grid_entry_segment.push_back(i);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        segment_is_long[i] = 1;
+                        long_segments.push_back(i);
+                    }
                 }
             }
 
@@ -857,32 +940,69 @@ namespace rts
                     grid_sorted_cell_y[slot] = grid_entry_cell_y[e];
                 }
 
-                for (int i = 0; i < segments_count; i++)
+                if (!filter_by_dirty)
                 {
-                    if (segment_is_long[i] == 0)
+                    for (int i = 0; i < segments_count; i++)
                     {
-                        int stamp = i + 1;
-                        int offset = segment_cell_offsets[i];
-                        int cell_count = segment_cell_counts[i];
-                        for (int c = 0; c < cell_count; c++)
+                        if (segment_is_long[i] == 0)
                         {
-                            int entry_index = offset + c;
-                            int cell_x = grid_entry_cell_x[entry_index];
-                            int cell_y = grid_entry_cell_y[entry_index];
-                            int bucket = grid_entry_buckets[entry_index];
-
-                            int slot_start = grid_bucket_starts[bucket];
-                            int slot_end = grid_bucket_starts[bucket + 1];
-                            for (int slot = slot_start; slot < slot_end; slot++)
+                            int stamp = i + 1;
+                            int offset = segment_cell_offsets[i];
+                            int cell_count = segment_cell_counts[i];
+                            for (int c = 0; c < cell_count; c++)
                             {
-                                int j = grid_sorted_segment[slot];
-                                if (j > i &&
-                                    grid_sorted_cell_x[slot] == cell_x &&
-                                    grid_sorted_cell_y[slot] == cell_y &&
-                                    segment_visited_stamps[j] != stamp)
+                                int entry_index = offset + c;
+                                int cell_x = grid_entry_cell_x[entry_index];
+                                int cell_y = grid_entry_cell_y[entry_index];
+                                int bucket = grid_entry_buckets[entry_index];
+
+                                int slot_start = grid_bucket_starts[bucket];
+                                int slot_end = grid_bucket_starts[bucket + 1];
+                                for (int slot = slot_start; slot < slot_end; slot++)
                                 {
-                                    segment_visited_stamps[j] = stamp;
-                                    TestSegmentPair(i, j);
+                                    int j = grid_sorted_segment[slot];
+                                    if (j > i &&
+                                        grid_sorted_cell_x[slot] == cell_x &&
+                                        grid_sorted_cell_y[slot] == cell_y &&
+                                        segment_visited_stamps[j] != stamp)
+                                    {
+                                        segment_visited_stamps[j] = stamp;
+                                        TestSegmentPair(i, j);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < segments_count; i++)
+                    {
+                        if (segment_is_dirty[i] != 0 && segment_is_long[i] == 0)
+                        {
+                            int stamp = i + 1;
+                            int offset = segment_cell_offsets[i];
+                            int cell_count = segment_cell_counts[i];
+                            for (int c = 0; c < cell_count; c++)
+                            {
+                                int entry_index = offset + c;
+                                int cell_x = grid_entry_cell_x[entry_index];
+                                int cell_y = grid_entry_cell_y[entry_index];
+                                int bucket = grid_entry_buckets[entry_index];
+
+                                int slot_start = grid_bucket_starts[bucket];
+                                int slot_end = grid_bucket_starts[bucket + 1];
+                                for (int slot = slot_start; slot < slot_end; slot++)
+                                {
+                                    int j = grid_sorted_segment[slot];
+                                    if ((segment_is_dirty[j] == 0 || j > i) &&
+                                        grid_sorted_cell_x[slot] == cell_x &&
+                                        grid_sorted_cell_y[slot] == cell_y &&
+                                        segment_visited_stamps[j] != stamp)
+                                    {
+                                        segment_visited_stamps[j] = stamp;
+                                        TestSegmentPair(i, j);
+                                    }
                                 }
                             }
                         }
@@ -891,23 +1011,62 @@ namespace rts
             }
 
             int long_segments_count = long_segments.size();
-            for (int l = 0; l < long_segments_count; l++)
+            if (!filter_by_dirty)
             {
-                int long_segment = long_segments[l];
-                for (int j = 0; j < segments_count; j++)
+                for (int l = 0; l < long_segments_count; l++)
                 {
-                    if (j != long_segment)
+                    int long_segment = long_segments[l];
+                    for (int j = 0; j < segments_count; j++)
                     {
-                        bool already_tested_pair = segment_is_long[j] != 0 && j < long_segment;
-                        if (!already_tested_pair)
+                        if (j != long_segment)
                         {
-                            TestSegmentPair(long_segment, j);
+                            bool already_tested_pair = segment_is_long[j] != 0 && j < long_segment;
+                            if (!already_tested_pair)
+                            {
+                                TestSegmentPair(long_segment, j);
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                for (int l = 0; l < long_segments_count; l++)
+                {
+                    int long_segment = long_segments[l];
+                    if (segment_is_dirty[long_segment] != 0)
+                    {
+                        for (int j = 0; j < segments_count; j++)
+                        {
+                            if (j != long_segment)
+                            {
+                                bool already_tested_pair = segment_is_long[j] != 0 && segment_is_dirty[j] != 0 && j < long_segment;
+                                if (!already_tested_pair)
+                                {
+                                    TestSegmentPair(long_segment, j);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (int j = 0; j < segments_count; j++)
+                        {
+                            if (segment_is_dirty[j] != 0 && segment_is_long[j] == 0)
+                            {
+                                TestSegmentPair(long_segment, j);
+                            }
                         }
                     }
                 }
             }
 
             int total_splits = split_point_x.size();
+            if (filter_by_dirty && total_splits == 0)
+            {
+                break;
+            }
+
             int maximum_vertices = segments_count * 2 + total_splits + 8;
             int vertex_table_size = 64;
             const int max_hash_table_size = 1 << 23;
@@ -942,6 +1101,7 @@ namespace rts
             canonical_edge_unwalkable_delta.clear();
             canonical_edge_walkable_delta.clear();
             canonical_edge_is_world_bound.clear();
+            canonical_edge_is_dirty.clear();
             edge_hash_table.resize(edge_table_size);
             for (int h = 0; h < edge_table_size; h++)
             {
@@ -963,7 +1123,7 @@ namespace rts
                 {
                     int p = FindOrInsertVertex(ax, ay);
                     int q = FindOrInsertVertex(bx, by);
-                    InsertCanonicalDirectedEdge(p, q, unwalkable_delta, walkable_delta, is_world_bound);
+                    InsertCanonicalDirectedEdge(p, q, unwalkable_delta, walkable_delta, is_world_bound, 0);
                 }
                 else
                 {
@@ -1014,11 +1174,11 @@ namespace rts
                         int split_vertex = FindOrInsertVertex(temporary_split_x[order_index], temporary_split_y[order_index]);
                         if (split_vertex != previous_vertex && split_vertex != end_vertex)
                         {
-                            InsertCanonicalDirectedEdge(previous_vertex, split_vertex, unwalkable_delta, walkable_delta, is_world_bound);
+                            InsertCanonicalDirectedEdge(previous_vertex, split_vertex, unwalkable_delta, walkable_delta, is_world_bound, 1);
                             previous_vertex = split_vertex;
                         }
                     }
-                    InsertCanonicalDirectedEdge(previous_vertex, end_vertex, unwalkable_delta, walkable_delta, is_world_bound);
+                    InsertCanonicalDirectedEdge(previous_vertex, end_vertex, unwalkable_delta, walkable_delta, is_world_bound, 1);
                 }
             }
 
@@ -1036,6 +1196,7 @@ namespace rts
                 segment_unwalkable_delta.clear();
                 segment_walkable_delta.clear();
                 segment_is_world_bound.clear();
+                segment_is_dirty.clear();
 
                 int canonical_edges_count = canonical_edge_u.size();
                 for (int e = 0; e < canonical_edges_count; e++)
@@ -1053,7 +1214,8 @@ namespace rts
                             vertex_y[v],
                             canonical_edge_unwalkable_delta[e],
                             canonical_edge_walkable_delta[e],
-                            canonical_edge_is_world_bound[e]);
+                            canonical_edge_is_world_bound[e],
+                            canonical_edge_is_dirty[e]);
                     }
                 }
             }
@@ -1063,54 +1225,92 @@ namespace rts
         int canonical_edges_count = canonical_edge_u.size();
 
         compacted_vertex_map.resize(raw_vertices_count);
-        vertex_on_obstacle.resize(raw_vertices_count);
         for (int v = 0; v < raw_vertices_count; v++)
         {
             compacted_vertex_map[v] = -1;
-            vertex_on_obstacle[v] = 0;
-        }
-
-        for (int e = 0; e < canonical_edges_count; e++)
-        {
-            if (canonical_edge_unwalkable_delta[e] != 0 || canonical_edge_walkable_delta[e] != 0)
-            {
-                vertex_on_obstacle[canonical_edge_u[e]] = 1;
-                vertex_on_obstacle[canonical_edge_v[e]] = 1;
-            }
         }
 
         compacted_vertex_x.clear();
         compacted_vertex_y.clear();
+        out_constraint_edges.clear();
 
-        for (int e = 0; e < canonical_edges_count; e++)
+        if (!any_obstacle_touches_world_bounds)
         {
-            if (canonical_edge_is_world_bound[e] != 0)
+            for (int b = 0; b < 4; b++)
             {
-                int old_u = canonical_edge_u[e];
-                if (vertex_on_obstacle[old_u] == 0 && compacted_vertex_map[old_u] == -1)
-                {
-                    compacted_vertex_map[old_u] = compacted_vertex_x.size();
-                    compacted_vertex_x.push_back(vertex_x[old_u]);
-                    compacted_vertex_y.push_back(vertex_y[old_u]);
-                }
+                compacted_vertex_x.push_back(boundary_start_x[b]);
+                compacted_vertex_y.push_back(boundary_start_y[b]);
 
-                int old_v = canonical_edge_v[e];
-                if (vertex_on_obstacle[old_v] == 0 && compacted_vertex_map[old_v] == -1)
+                int subdivide_count = boundary_subdivides[b];
+                for (int s = 0; s < subdivide_count; s++)
                 {
-                    compacted_vertex_map[old_v] = compacted_vertex_x.size();
-                    compacted_vertex_x.push_back(vertex_x[old_v]);
-                    compacted_vertex_y.push_back(vertex_y[old_v]);
+                    int64_t sub_x = boundary_start_x[b] + ((boundary_end_x[b] - boundary_start_x[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
+                    int64_t sub_y = boundary_start_y[b] + ((boundary_end_y[b] - boundary_start_y[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
+                    compacted_vertex_x.push_back(sub_x);
+                    compacted_vertex_y.push_back(sub_y);
                 }
             }
+
+            out_world_bound_corners_count = compacted_vertex_x.size();
+            for (int b_v = 0; b_v < out_world_bound_corners_count; b_v++)
+            {
+                int next_v = b_v + 1;
+                if (next_v == out_world_bound_corners_count)
+                {
+                    next_v = 0;
+                }
+                out_constraint_edges.push_back(ConstraintEdge{
+                    .p = b_v,
+                    .q = next_v});
+            }
         }
-        out_world_bound_corners_count = compacted_vertex_x.size();
+        else
+        {
+            vertex_on_obstacle.resize(raw_vertices_count);
+            for (int v = 0; v < raw_vertices_count; v++)
+            {
+                vertex_on_obstacle[v] = 0;
+            }
+
+            for (int e = 0; e < canonical_edges_count; e++)
+            {
+                if (canonical_edge_unwalkable_delta[e] != 0 || canonical_edge_walkable_delta[e] != 0)
+                {
+                    vertex_on_obstacle[canonical_edge_u[e]] = 1;
+                    vertex_on_obstacle[canonical_edge_v[e]] = 1;
+                }
+            }
+
+            for (int e = 0; e < canonical_edges_count; e++)
+            {
+                if (canonical_edge_is_world_bound[e] != 0)
+                {
+                    int old_u = canonical_edge_u[e];
+                    if (vertex_on_obstacle[old_u] == 0 && compacted_vertex_map[old_u] == -1)
+                    {
+                        compacted_vertex_map[old_u] = compacted_vertex_x.size();
+                        compacted_vertex_x.push_back(vertex_x[old_u]);
+                        compacted_vertex_y.push_back(vertex_y[old_u]);
+                    }
+
+                    int old_v = canonical_edge_v[e];
+                    if (vertex_on_obstacle[old_v] == 0 && compacted_vertex_map[old_v] == -1)
+                    {
+                        compacted_vertex_map[old_v] = compacted_vertex_x.size();
+                        compacted_vertex_x.push_back(vertex_x[old_v]);
+                        compacted_vertex_y.push_back(vertex_y[old_v]);
+                    }
+                }
+            }
+            out_world_bound_corners_count = compacted_vertex_x.size();
+        }
 
         int kept_edges_write = 0;
+        int non_zero_delta_edges = 0;
         for (int e = 0; e < canonical_edges_count; e++)
         {
-            if (canonical_edge_unwalkable_delta[e] != 0 ||
-                canonical_edge_walkable_delta[e] != 0 ||
-                canonical_edge_is_world_bound[e] != 0)
+            bool has_delta = canonical_edge_unwalkable_delta[e] != 0 || canonical_edge_walkable_delta[e] != 0;
+            if (has_delta || (any_obstacle_touches_world_bounds && canonical_edge_is_world_bound[e] != 0))
             {
                 int old_u = canonical_edge_u[e];
                 int old_v = canonical_edge_v[e];
@@ -1148,6 +1348,15 @@ namespace rts
                 canonical_edge_walkable_delta[kept_edges_write] = canonical_edge_walkable_delta[e];
                 canonical_edge_is_world_bound[kept_edges_write] = canonical_edge_is_world_bound[e];
                 kept_edges_write++;
+
+                if (has_delta)
+                {
+                    non_zero_delta_edges++;
+                }
+
+                out_constraint_edges.push_back(ConstraintEdge{
+                    .p = new_u,
+                    .q = new_v});
             }
         }
 
@@ -1166,17 +1375,15 @@ namespace rts
             out_points[v] = Float2(px, py);
         }
 
-        out_constraint_edges.resize(kept_edges_write);
-        for (int e = 0; e < kept_edges_write; e++)
+        if (non_zero_delta_edges == 0)
         {
-            out_constraint_edges[e] = ConstraintEdge{
-                .p = canonical_edge_u[e],
-                .q = canonical_edge_v[e]};
+            edge_hash_table.clear();
+            return;
         }
 
         const int max_edge_table_size = 1 << 23;
         int final_edge_table_size = 64;
-        int target_final_edge_table = kept_edges_write > (max_edge_table_size / 2) ? max_edge_table_size : (kept_edges_write + 8) * 2;
+        int target_final_edge_table = non_zero_delta_edges > (max_edge_table_size / 2) ? max_edge_table_size : (non_zero_delta_edges + 8) * 2;
         int final_edge_power_steps = 0;
         while (final_edge_table_size < target_final_edge_table && final_edge_table_size < max_edge_table_size && final_edge_power_steps < 32)
         {
@@ -1192,23 +1399,27 @@ namespace rts
         int final_edge_mask = final_edge_table_size - 1;
         for (int e = 0; e < kept_edges_write; e++)
         {
-            int slot = (int)(HashEdgeKey(canonical_edge_u[e], canonical_edge_v[e]) & (uint64_t)final_edge_mask);
-            int probe_steps = 0;
-            while (probe_steps < final_edge_table_size)
+            if (canonical_edge_unwalkable_delta[e] != 0 || canonical_edge_walkable_delta[e] != 0)
             {
-                if (edge_hash_table[slot] == -1)
+                int slot = (int)(HashEdgeKey(canonical_edge_u[e], canonical_edge_v[e]) & (uint64_t)final_edge_mask);
+                int probe_steps = 0;
+                while (probe_steps < final_edge_table_size)
                 {
-                    edge_hash_table[slot] = e;
-                    break;
+                    if (edge_hash_table[slot] == -1)
+                    {
+                        edge_hash_table[slot] = e;
+                        break;
+                    }
+                    slot = (slot + 1) & final_edge_mask;
+                    probe_steps++;
                 }
-                slot = (slot + 1) & final_edge_mask;
-                probe_steps++;
             }
         }
     }
 
     int FixedPointGridNavMeshBuilder::ResolveWalkabilityAndComponents(
         Delaunator &delaunator,
+        BoolSet &constrained_edges,
         vector<Float2> &all_points,
         vector<int> &out_triangles_walkability,
         vector<bool> &out_edges_walkability,
@@ -1226,6 +1437,16 @@ namespace rts
 
         if (triangles_count == 0)
         {
+            return 0;
+        }
+
+        if (edge_hash_table.size() == 0)
+        {
+            for (int t = 0; t < triangles_count; t++)
+            {
+                out_triangles_walkability[t] = -1;
+                out_triangle_walkable_region_ids[t] = 0;
+            }
             return 0;
         }
 
@@ -1259,36 +1480,38 @@ namespace rts
                             ((double)bp1.y - (double)bp0.y) * ((double)bp2.x - (double)bp0.x);
         int triangle_orientation_sign = best_area2 < 0.0 ? 1 : -1;
 
-        triangle_visited.resize(triangles_count);
         triangle_unwalkable_winding.resize(triangles_count);
         triangle_walkable_winding.resize(triangles_count);
         for (int t = 0; t < triangles_count; t++)
         {
-            triangle_visited[t] = 0;
-            triangle_unwalkable_winding[t] = 0;
-            triangle_walkable_winding[t] = 0;
-            out_triangles_walkability[t] = -1;
+            out_triangles_walkability[t] = -2;
             out_triangle_walkable_region_ids[t] = -1;
         }
 
+        int constrained_edges_size = constrained_edges.bs.size();
         bfs_queue.clear();
         for (int e = 0; e < delaunator.trianglesLen; e++)
         {
             if (delaunator.halfedges[e] == -1)
             {
                 int triangle = Delaunator::TriangleOfEdge(e);
-                if (triangle_visited[triangle] == 0)
+                if (out_triangles_walkability[triangle] == -2)
                 {
-                    int next_e = Delaunator::NextHalfedge(e);
-                    int p = delaunator.triangles[e];
-                    int q = delaunator.triangles[next_e];
                     int delta_unwalkable = 0;
                     int delta_walkable = 0;
-                    LookupCanonicalEdgeDelta(p, q, delta_unwalkable, delta_walkable);
+                    if (e < constrained_edges_size && constrained_edges.Has(e))
+                    {
+                        int next_e = Delaunator::NextHalfedge(e);
+                        int p = delaunator.triangles[e];
+                        int q = delaunator.triangles[next_e];
+                        LookupCanonicalEdgeDelta(p, q, delta_unwalkable, delta_walkable);
+                    }
 
-                    triangle_visited[triangle] = 1;
-                    triangle_unwalkable_winding[triangle] = -triangle_orientation_sign * delta_unwalkable;
-                    triangle_walkable_winding[triangle] = -triangle_orientation_sign * delta_walkable;
+                    int initial_unwalkable = -triangle_orientation_sign * delta_unwalkable;
+                    int initial_walkable = -triangle_orientation_sign * delta_walkable;
+                    triangle_unwalkable_winding[triangle] = initial_unwalkable;
+                    triangle_walkable_winding[triangle] = initial_walkable;
+                    out_triangles_walkability[triangle] = (initial_unwalkable <= 0 || initial_walkable > 0) ? -1 : -3;
                     bfs_queue.push_back(triangle);
                 }
             }
@@ -1318,34 +1541,41 @@ namespace rts
                 if (opposite >= 0)
                 {
                     int adjacent_triangle = Delaunator::TriangleOfEdge(opposite);
-                    if (triangle_visited[adjacent_triangle] == 0)
+                    if (out_triangles_walkability[adjacent_triangle] == -2)
                     {
-                        int next_e = Delaunator::NextHalfedge(e);
-                        int p = delaunator.triangles[e];
-                        int q = delaunator.triangles[next_e];
                         int delta_unwalkable = 0;
                         int delta_walkable = 0;
-                        LookupCanonicalEdgeDelta(p, q, delta_unwalkable, delta_walkable);
+                        if (e < constrained_edges_size && constrained_edges.Has(e))
+                        {
+                            int next_e = Delaunator::NextHalfedge(e);
+                            int p = delaunator.triangles[e];
+                            int q = delaunator.triangles[next_e];
+                            LookupCanonicalEdgeDelta(p, q, delta_unwalkable, delta_walkable);
+                        }
 
-                        triangle_visited[adjacent_triangle] = 1;
-                        triangle_unwalkable_winding[adjacent_triangle] = current_unwalkable + triangle_orientation_sign * delta_unwalkable;
-                        triangle_walkable_winding[adjacent_triangle] = current_walkable + triangle_orientation_sign * delta_walkable;
+                        int adjacent_unwalkable = current_unwalkable + triangle_orientation_sign * delta_unwalkable;
+                        int adjacent_walkable = current_walkable + triangle_orientation_sign * delta_walkable;
+                        triangle_unwalkable_winding[adjacent_triangle] = adjacent_unwalkable;
+                        triangle_walkable_winding[adjacent_triangle] = adjacent_walkable;
+                        out_triangles_walkability[adjacent_triangle] = (adjacent_unwalkable <= 0 || adjacent_walkable > 0) ? -1 : -3;
                         bfs_queue.push_back(adjacent_triangle);
                     }
                 }
             }
         }
 
-        for (int t = 0; t < triangles_count; t++)
-        {
-            bool is_walkable = (triangle_unwalkable_winding[t] <= 0) || (triangle_walkable_winding[t] > 0);
-            out_triangles_walkability[t] = is_walkable ? -1 : -3;
-        }
-
         int unwalkable_components_count = 0;
+        int walkable_regions_count = 0;
         for (int t = 0; t < triangles_count; t++)
         {
-            if (out_triangles_walkability[t] == -3)
+            int status = out_triangles_walkability[t];
+            if (status == -2)
+            {
+                out_triangles_walkability[t] = -1;
+                status = -1;
+            }
+
+            if (status == -3)
             {
                 int component_id = unwalkable_components_count;
                 unwalkable_components_count++;
@@ -1374,21 +1604,26 @@ namespace rts
                         if (opposite >= 0)
                         {
                             int adjacent_triangle = Delaunator::TriangleOfEdge(opposite);
-                            if (out_triangles_walkability[adjacent_triangle] == -3)
+                            int adj_status = out_triangles_walkability[adjacent_triangle];
+                            if (adj_status != -1 && adj_status != -2)
                             {
-                                out_triangles_walkability[adjacent_triangle] = component_id;
-                                bfs_queue.push_back(adjacent_triangle);
+                                out_edges_walkability[e] = false;
+                                out_edges_walkability[opposite] = false;
+                                if (adj_status == -3)
+                                {
+                                    out_triangles_walkability[adjacent_triangle] = component_id;
+                                    bfs_queue.push_back(adjacent_triangle);
+                                }
                             }
+                        }
+                        else
+                        {
+                            out_edges_walkability[e] = false;
                         }
                     }
                 }
             }
-        }
-
-        int walkable_regions_count = 0;
-        for (int t = 0; t < triangles_count; t++)
-        {
-            if (out_triangles_walkability[t] == -1 && out_triangle_walkable_region_ids[t] == -1)
+            else if (status == -1 && out_triangle_walkable_region_ids[t] == -1)
             {
                 int region_id = walkable_regions_count;
                 walkable_regions_count++;
@@ -1424,34 +1659,6 @@ namespace rts
                                 bfs_queue.push_back(adjacent_triangle);
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        for (int t = 0; t < triangles_count; t++)
-        {
-            for (int j = 0; j < 3; j++)
-            {
-                int e = 3 * t + j;
-                int opposite = delaunator.halfedges[e];
-                if (opposite >= 0)
-                {
-                    if (e < opposite)
-                    {
-                        int next_triangle = Delaunator::TriangleOfEdge(opposite);
-                        if (out_triangles_walkability[t] != -1 && out_triangles_walkability[next_triangle] != -1)
-                        {
-                            out_edges_walkability[e] = false;
-                            out_edges_walkability[opposite] = false;
-                        }
-                    }
-                }
-                else
-                {
-                    if (out_triangles_walkability[t] != -1)
-                    {
-                        out_edges_walkability[e] = false;
                     }
                 }
             }

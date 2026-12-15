@@ -55,7 +55,6 @@ namespace rts
             t_delaunator = std::chrono::high_resolution_clock::now();
 
             nav_mesh.constrainautor.Create(nav_mesh.delaunator, nav_mesh.last_constraint_edges, reason);
-            nav_mesh.constrainautor.ClearTemporaryLists();
             t_constrainautor = std::chrono::high_resolution_clock::now();
 
             nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
@@ -71,10 +70,12 @@ namespace rts
 
             nav_mesh.unwalkable_components_count = nav_mesh.fixed_point_builder.ResolveWalkabilityAndComponents(
                 nav_mesh.delaunator,
+                nav_mesh.constrainautor.consd,
                 nav_mesh.allPoints,
                 nav_mesh.trianglesWalkability,
                 nav_mesh.edgesWalkability,
                 nav_mesh.triangle_walkable_region_ids);
+            nav_mesh.constrainautor.ClearTemporaryLists();
             nav_mesh.obstacleIntersections.resize(nav_mesh.unwalkable_components_count);
             for (int c = 0; c < nav_mesh.unwalkable_components_count; c++)
             {
