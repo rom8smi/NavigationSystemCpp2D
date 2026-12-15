@@ -15,6 +15,8 @@ namespace rts
     struct DampedCrowdSolver
     {
         float epsilon;
+        float damped_last_delta_time;
+        vector<float> damped_crowd_arrive_time;
 
         DampedCrowdSolver();
         static void AccumulateDampedOverlapAvoidance(
@@ -22,7 +24,7 @@ namespace rts
             float distance_square,
             float radii_sum,
             bool is_soft_avoidance,
-            bool is_opposing_flow,
+            float slip_strength,
             const Float2 &right_dir,
             float epsilon,
             int agent_index,
@@ -37,7 +39,11 @@ namespace rts
             NavMesh &navMesh,
             float deltaTime,
             int i,
-            bool force_walkable_check);
+            bool force_walkable_check,
+            float prev_dt_ratio,
+            float dt_scale,
+            float density_decay_dt,
+            bool blocked_by_arrived);
         void CalculateVelocitiesDirect(
             CrowdSpatialGrid &spatial_grid,
             vector<Agent> &agents,
