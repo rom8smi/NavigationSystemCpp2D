@@ -425,8 +425,18 @@ namespace rts
 
             openSet.Add(startNode, nodes);
 
+            int max_astar_iterations = (int)nodes.size() * 4 + 64;
+            int astar_iterations = 0;
+
             while (openSet.count > 0)
             {
+                if (astar_iterations >= max_astar_iterations)
+                {
+                    Debug::log("Pathfinding A* loop limit reached");
+                    break;
+                }
+                astar_iterations++;
+
                 int currentNode = openSet.RemoveFirst(nodes);
 
                 node = nodes[currentNode];
@@ -628,9 +638,18 @@ namespace rts
     {
         int currentNode = endNode;
         Float2 waypointPosition;
+        int nodes_count = (int)nodes.size();
+        int max_steps = nodes_count + 1;
+        int steps = 0;
 
         while (currentNode != startNode)
         {
+            if (currentNode < 0 || currentNode >= nodes_count || steps >= max_steps)
+            {
+                Debug::log("Pathfinding RetracePath loop limit or invalid parent reached");
+                break;
+            }
+            steps++;
             waypointPosition = nodePositions[currentNode];
             waypoints.push_back(waypointPosition);
             waypointIndices.push_back(currentNode);
@@ -916,9 +935,17 @@ namespace rts
         }
 
         bool mergeFound = true;
+        int max_merge_iterations = (int)waypoints.size() * 8 + 64;
+        int merge_iterations = 0;
 
         while (mergeFound)
         {
+            if (merge_iterations >= max_merge_iterations)
+            {
+                Debug::log("Pathfinding SimplifyPathCorners loop limit reached");
+                break;
+            }
+            merge_iterations++;
             mergeFound = false;
             float largestDistanceSqr = 0.0f;
             int largestDistanceSqrIndex = -1;

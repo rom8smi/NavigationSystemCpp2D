@@ -1,6 +1,7 @@
 #include "debug_correctness_pathfinding.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/random.hpp"
+#include "rts/debug/debug.hpp"
 #include <algorithm>
 
 namespace rts
@@ -142,8 +143,18 @@ namespace rts
         theta_touched_nodes.push_back(start_node);
         theta_open_set.Add(start_node, theta_nodes);
 
+        int max_theta_iterations = (int)theta_nodes.size() * 4 + 64;
+        int theta_iterations = 0;
+
         while (theta_open_set.count > 0)
         {
+            if (theta_iterations >= max_theta_iterations)
+            {
+                Debug::log("DebugCorrectnessPathfinding theta* loop limit reached");
+                break;
+            }
+            theta_iterations++;
+
             int current = theta_open_set.RemoveFirst(theta_nodes);
             theta_nodes[current].isInClosedSet = true;
             theta_closed_set.push_back(current);
@@ -266,8 +277,18 @@ namespace rts
         bool found = false;
         scratch_pathfinding.openSet.Add(start_node, scratch_pathfinding.nodes);
 
+        int max_raw_iterations = (int)scratch_pathfinding.nodes.size() * 4 + 64;
+        int raw_iterations = 0;
+
         while (scratch_pathfinding.openSet.count > 0)
         {
+            if (raw_iterations >= max_raw_iterations)
+            {
+                Debug::log("DebugCorrectnessPathfinding raw midpoint loop limit reached");
+                break;
+            }
+            raw_iterations++;
+
             int current_node = scratch_pathfinding.openSet.RemoveFirst(scratch_pathfinding.nodes);
             scratch_pathfinding.nodes[current_node].isInClosedSet = true;
             scratch_pathfinding.closedSet.push_back(current_node);

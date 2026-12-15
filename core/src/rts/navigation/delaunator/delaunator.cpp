@@ -235,8 +235,18 @@ namespace rts
             int e = start;
             int q = hullNext[e];
 
+            int hull_steps = 0;
+            int max_hull_steps = n + 1;
+
             while (!Orient(x, y, coords[2 * e], coords[2 * e + 1], coords[2 * q], coords[2 * q + 1]))
             {
+                if (hull_steps >= max_hull_steps)
+                {
+                    Debug::log("Delaunator hull search loop limit reached");
+                    e = (std::numeric_limits<int>::max)();
+                    break;
+                }
+                hull_steps++;
                 e = q;
                 if (e == start)
                 {
@@ -261,9 +271,20 @@ namespace rts
             // walk forward through the hull, adding more triangles and flipping recursively
             int next = hullNext[e];
             q = hullNext[next];
+            int forward_steps = 0;
+            int max_forward_steps = n + 1;
 
             while (Orient(x, y, coords[2 * next], coords[2 * next + 1], coords[2 * q], coords[2 * q + 1]))
             {
+                if (forward_steps >= max_forward_steps || q == next)
+                {
+                    if (forward_steps >= max_forward_steps)
+                    {
+                        Debug::log("Delaunator forward hull walk loop limit reached");
+                    }
+                    break;
+                }
+                forward_steps++;
                 t = AddTriangle(next, i, q, hullTri[i], -1, hullTri[next]);
                 hullTri[i] = Legalize(t + 2);
                 hullNext[next] = next; // mark as removed
@@ -277,9 +298,20 @@ namespace rts
             if (e == start)
             {
                 q = hullPrev[e];
+                int backward_steps = 0;
+                int max_backward_steps = n + 1;
 
                 while (Orient(x, y, coords[2 * q], coords[2 * q + 1], coords[2 * e], coords[2 * e + 1]))
                 {
+                    if (backward_steps >= max_backward_steps || q == e)
+                    {
+                        if (backward_steps >= max_backward_steps)
+                        {
+                            Debug::log("Delaunator backward hull walk loop limit reached");
+                        }
+                        break;
+                    }
+                    backward_steps++;
                     t = AddTriangle(q, i, e, -1, hullTri[e], hullTri[q]);
                     Legalize(t + 2);
                     hullTri[q] = t;
@@ -319,10 +351,19 @@ namespace rts
     {
         int i = 0;
         int ar;
+        int legalize_steps = 0;
+        int max_legalize_steps = (int)halfedges.size() * 4 + 64;
 
         // recursion eliminated with a fixed-size stack
         while (true)
         {
+            if (legalize_steps >= max_legalize_steps)
+            {
+                Debug::log("Delaunator Legalize loop limit reached");
+                break;
+            }
+            legalize_steps++;
+
             int b = halfedges[a];
 
             /* if the pair of triangles doesn't satisfy the Delaunay condition
@@ -377,8 +418,16 @@ namespace rts
                 if (hbl == -1)
                 {
                     int e = hullStart;
+                    int hull_fix_steps = 0;
+                    int max_hull_fix_steps = (int)hullPrev.size() + 1;
                     do
                     {
+                        if (hull_fix_steps >= max_hull_fix_steps)
+                        {
+                            Debug::log("Delaunator Legalize hull fix loop limit reached");
+                            break;
+                        }
+                        hull_fix_steps++;
                         if (hullTri[e] == bl)
                         {
                             hullTri[e] = a;

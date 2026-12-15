@@ -178,6 +178,7 @@ namespace rts
 
         while (pos < text.size())
         {
+            size_t previous_pos = pos;
             int elem_index = -1;
             if (!parse_value(text, pos, doc, elem_index, out_error))
             {
@@ -199,6 +200,12 @@ namespace rts
             else
             {
                 out_error = "Expected ',' or ']' in array at position " + to_string(pos);
+                return false;
+            }
+
+            if (pos <= previous_pos)
+            {
+                out_error = "JSON parser made no progress";
                 return false;
             }
         }
@@ -230,6 +237,7 @@ namespace rts
 
         while (pos < text.size())
         {
+            size_t previous_pos = pos;
             skip_whitespace(text, pos);
             string key;
             if (!parse_string_literal(text, pos, key, out_error))
@@ -268,6 +276,12 @@ namespace rts
             else
             {
                 out_error = "Expected ',' or '}' in object at position " + to_string(pos);
+                return false;
+            }
+
+            if (pos <= previous_pos)
+            {
+                out_error = "JSON parser made no progress";
                 return false;
             }
         }

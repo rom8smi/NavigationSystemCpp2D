@@ -1,5 +1,6 @@
 #include "debug_correctness_agents.hpp"
 #include "rts/math/math_utils.hpp"
+#include "rts/debug/debug.hpp"
 
 namespace rts
 {
@@ -115,8 +116,10 @@ namespace rts
             return;
         }
 
+        const int max_buckets = 1 << 24;
+        int target_minimum_buckets = count > (max_buckets / 2) ? max_buckets : count * 2;
         int target_buckets = 256;
-        while (target_buckets < count * 2)
+        while (target_buckets < target_minimum_buckets && target_buckets < max_buckets)
         {
             target_buckets = target_buckets * 2;
         }
@@ -388,11 +391,12 @@ namespace rts
 
                         while (j != -1)
                         {
-                            chain_steps++;
-                            if (chain_steps > agents_count)
+                            if (chain_steps >= agents_count || j < 0 || j >= agents_count)
                             {
+                                Debug::log("DebugCorrectnessAgents spatial grid chain limit reached");
                                 break;
                             }
+                            chain_steps++;
                             if (j > i &&
                                 spatial_agent_cell_x[j] == target_cx &&
                                 spatial_agent_cell_y[j] == target_cy)

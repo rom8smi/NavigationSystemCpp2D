@@ -33,8 +33,10 @@ namespace rts
             return;
         }
 
+        const int max_buckets = 1 << 24;
+        int target_minimum_buckets = agents_count > (max_buckets / 2) ? max_buckets : agents_count * 2;
         int target_buckets = 256;
-        while (target_buckets < agents_count * 2)
+        while (target_buckets < target_minimum_buckets && target_buckets < max_buckets)
         {
             target_buckets = target_buckets * 2;
         }

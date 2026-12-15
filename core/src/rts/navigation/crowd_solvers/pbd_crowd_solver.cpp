@@ -1,5 +1,6 @@
 #include "pbd_crowd_solver.hpp"
 #include "rts/math/math_utils.hpp"
+#include "rts/debug/debug.hpp"
 
 namespace rts
 {
@@ -469,9 +470,16 @@ namespace rts
                                     int target_cell_y = cell_y + dy;
                                     int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
                                     int neighbour = spatial_grid.grid_cell_heads[bucket];
+                                    int chain_steps = 0;
 
                                     while (neighbour != -1)
                                     {
+                                        if (chain_steps >= agents_count || neighbour < 0 || neighbour >= agents_count)
+                                        {
+                                            Debug::log("PbdCrowdSolver predictive spatial grid chain limit reached");
+                                            break;
+                                        }
+                                        chain_steps++;
                                         if (neighbour != i &&
                                             spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
                                             spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
@@ -693,8 +701,15 @@ namespace rts
 
                     int self_bucket = CrowdSpatialGrid::HashGridCell(cell_x, cell_y, spatial_grid.grid_bucket_mask);
                     int self_neighbour = spatial_grid.grid_cell_heads[self_bucket];
+                    int self_chain_steps = 0;
                     while (self_neighbour != -1)
                     {
+                        if (self_chain_steps >= agents_count || self_neighbour < 0 || self_neighbour >= agents_count)
+                        {
+                            Debug::log("PbdCrowdSolver self spatial grid chain limit reached");
+                            break;
+                        }
+                        self_chain_steps++;
                         if (self_neighbour > i &&
                             spatial_grid.grid_agent_cell_x[self_neighbour] == cell_x &&
                             spatial_grid.grid_agent_cell_y[self_neighbour] == cell_y)
@@ -718,9 +733,16 @@ namespace rts
                         int target_cell_y = cell_y + forward_dy[dir];
                         int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
                         int neighbour = spatial_grid.grid_cell_heads[bucket];
+                        int chain_steps = 0;
 
                         while (neighbour != -1)
                         {
+                            if (chain_steps >= agents_count || neighbour < 0 || neighbour >= agents_count)
+                            {
+                                Debug::log("PbdCrowdSolver neighbour spatial grid chain limit reached");
+                                break;
+                            }
+                            chain_steps++;
                             if (spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
                                 spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
                             {

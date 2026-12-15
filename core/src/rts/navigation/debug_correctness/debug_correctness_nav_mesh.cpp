@@ -2,6 +2,7 @@
 #include "rts/navigation/constrainautor/constrainautor_edge_validator.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/vector_utils.hpp"
+#include "rts/debug/debug.hpp"
 #include <algorithm>
 #include <cstdint>
 
@@ -594,9 +595,15 @@ namespace rts
                 bfs_queue.clear();
                 bfs_queue.push_back(t);
                 int q_head = 0;
+                int max_bfs_steps = (int)nav_mesh.trianglesWalkability.size() + 1;
 
                 while (q_head < (int)bfs_queue.size())
                 {
+                    if (q_head >= max_bfs_steps)
+                    {
+                        Debug::log("DebugCorrectnessNavMesh BFS loop limit reached");
+                        break;
+                    }
                     int cur = bfs_queue[q_head];
                     q_head++;
                     comp_tris++;

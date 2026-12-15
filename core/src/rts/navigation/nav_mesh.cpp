@@ -1760,9 +1760,17 @@ namespace rts
         reusable_currently_visited_triangles.clear();
         Float2 lastIntersection = a1;
         bool reachedTarget = false;
+        int max_steps = (int)trianglesWalkability.size() + 1;
+        int steps = 0;
 
         while (triangleToVisit != -1)
         {
+            if (steps >= max_steps)
+            {
+                Debug::log("NavMesh CanPointsBeReachedInStraightLine loop limit reached");
+                break;
+            }
+            steps++;
             int triangle = triangleToVisit;
             visitedTriangles[triangle] = true;
             reusable_currently_visited_triangles.push_back(triangle);

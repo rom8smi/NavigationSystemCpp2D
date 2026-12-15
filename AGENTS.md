@@ -19,6 +19,13 @@
 - Do not use forward declarations so circular dependencies are not introduced.
 - No inheritance in this project; all structs must remain linear.
 
+## Infinite-Loop Prevention
+
+- Never introduce unbounded `while`, `do ... while`, or `while (true)` loops unless termination is trivially guaranteed by a single monotonic index strictly advancing toward a fixed bound every iteration.
+- Every `while` or `do ... while` loop traversing graphs, heaps, trees, linked lists, spatial hash chains, mesh/geometry structures, or convergence/search steps must track an explicit iteration counter capped by a relaxed, problem-size-derived upper bound (e.g., `agents_count`, `nodes_count * 4 + 64`, `halfedges_count * 4 + 64`) and break/return early with a `Debug::log` warning if exceeded.
+- Never double or square signed `int` values in loop conditions (e.g., `target_buckets *= 2` or `grid_cols * grid_cols < count`) without an explicit upper cap to prevent signed integer overflow from causing an infinite loop.
+- Explicitly bound fixed-size traversal stacks and recursion depth (e.g., cap tree build depth to match stack capacity and check `stack_size < capacity` before pushing).
+
 ## Copy-Paste Portability with `NavigationSystemUnityCs2D`
 
 - Keep `core/src/rts/navigation/` 100% engine-agnostic (zero `<godot_cpp/...>` includes).

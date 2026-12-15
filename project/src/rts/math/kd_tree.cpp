@@ -2,6 +2,7 @@
 #include "quick_select.hpp"
 #include "math_utils.hpp"
 #include "heap_sort.hpp"
+#include "rts/debug/debug.hpp"
 
 namespace rts
 {
@@ -76,7 +77,7 @@ namespace rts
         leaf_coordinates.reserve(size * dimensions);
         nodes.reserve((size / leaf_size) * 4 + 8);
 
-        build_node(coordinates, 0, size - 1);
+        build_node(coordinates, 0, size - 1, 0);
     }
 
     int KdTree::find_widest_axis(const vector<float> &coordinates, int start_index, int end_index)
@@ -220,11 +221,11 @@ namespace rts
         }
     }
 
-    int KdTree::build_node(const vector<float> &coordinates, int start_index, int end_index)
+    int KdTree::build_node(const vector<float> &coordinates, int start_index, int end_index, int depth)
     {
         int count = end_index - start_index + 1;
 
-        if (count <= leaf_size)
+        if (count <= leaf_size || depth >= 63)
         {
             int leaf_start = leaf_indices.size();
 
@@ -286,8 +287,8 @@ namespace rts
             .start_or_right_child = -1,
             .count = 0});
 
-        build_node(coordinates, start_index, mid);
-        int right_child_index = build_node(coordinates, mid + 1, end_index);
+        build_node(coordinates, start_index, mid, depth + 1);
+        int right_child_index = build_node(coordinates, mid + 1, end_index, depth + 1);
         nodes[node_index].start_or_right_child = right_child_index;
 
         return node_index;
@@ -331,9 +332,19 @@ namespace rts
         int node_index = 0;
         float current_minimum_squared_distance = 0.0f;
         bool has_node = true;
+        int nodes_count = (int)nodes.size();
+        int max_iterations = nodes_count * 2 + 16;
+        int iterations = 0;
 
         while (has_node)
         {
+            if (iterations >= max_iterations || node_index < 0 || node_index >= nodes_count)
+            {
+                Debug::log("KdTree::find_nearest_raw traversal loop limit reached");
+                break;
+            }
+            iterations++;
+
             if (current_minimum_squared_distance >= best_squared_distance)
             {
                 if (stack_size > 0)
@@ -442,9 +453,16 @@ namespace rts
 
                     if (squared_plane_distance < best_squared_distance)
                     {
-                        stack_nodes[stack_size] = far_child;
-                        stack_squared_plane_distances[stack_size] = squared_plane_distance;
-                        stack_size++;
+                        if (stack_size < 64)
+                        {
+                            stack_nodes[stack_size] = far_child;
+                            stack_squared_plane_distances[stack_size] = squared_plane_distance;
+                            stack_size++;
+                        }
+                        else
+                        {
+                            Debug::log("KdTree::find_nearest_raw traversal stack limit reached");
+                        }
                     }
 
                     node_index = near_child;
@@ -503,9 +521,19 @@ namespace rts
         int node_index = 0;
         float current_minimum_squared_distance = 0.0f;
         bool has_node = true;
+        int nodes_count = (int)nodes.size();
+        int max_iterations = nodes_count * 2 + 16;
+        int iterations = 0;
 
         while (has_node)
         {
+            if (iterations >= max_iterations || node_index < 0 || node_index >= nodes_count)
+            {
+                Debug::log("KdTree::find_nearests_k_raw traversal loop limit reached");
+                break;
+            }
+            iterations++;
+
             int current_best_count = best_squared_distances.size();
             if (current_best_count == k && current_minimum_squared_distance >= best_squared_distances[k - 1])
             {
@@ -612,9 +640,16 @@ namespace rts
                     int updated_count = best_squared_distances.size();
                     if (updated_count < k || squared_plane_distance < best_squared_distances[k - 1])
                     {
-                        stack_nodes[stack_size] = far_child;
-                        stack_squared_plane_distances[stack_size] = squared_plane_distance;
-                        stack_size++;
+                        if (stack_size < 64)
+                        {
+                            stack_nodes[stack_size] = far_child;
+                            stack_squared_plane_distances[stack_size] = squared_plane_distance;
+                            stack_size++;
+                        }
+                        else
+                        {
+                            Debug::log("KdTree::find_nearests_k_raw traversal stack limit reached");
+                        }
                     }
 
                     node_index = near_child;
@@ -725,9 +760,19 @@ namespace rts
 
         int node_index = 0;
         bool has_node = true;
+        int nodes_count = (int)nodes.size();
+        int max_iterations = nodes_count * 2 + 16;
+        int iterations = 0;
 
         while (has_node)
         {
+            if (iterations >= max_iterations || node_index < 0 || node_index >= nodes_count)
+            {
+                Debug::log("KdTree::find_nearests_ball_inner traversal loop limit reached");
+                break;
+            }
+            iterations++;
+
             KdTreeNode node = nodes[node_index];
             if (node.count > 0)
             {
@@ -829,8 +874,15 @@ namespace rts
 
                 if (squared_plane_distance <= radius_squared)
                 {
-                    stack_nodes[stack_size] = far_child;
-                    stack_size++;
+                    if (stack_size < 64)
+                    {
+                        stack_nodes[stack_size] = far_child;
+                        stack_size++;
+                    }
+                    else
+                    {
+                        Debug::log("KdTree::find_nearests_ball_inner traversal stack limit reached");
+                    }
                 }
 
                 node_index = near_child;

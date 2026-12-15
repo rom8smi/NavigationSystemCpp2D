@@ -499,9 +499,17 @@ namespace rts
 
         Debug::index_assert(inc, del.halfedges.size(), "bbb40");
         int adj = del.halfedges[inc];
+        int max_steps = (int)del.halfedges.size() + 1;
+        int steps = 0;
 
         while (adj != -1 && adj != start)
         {
+            if (steps >= max_steps)
+            {
+                Debug::log("Constrainautor UpdateVert loop limit reached");
+                break;
+            }
+            steps++;
             inc = PrevEdge(adj);
             Debug::index_assert(inc, del.halfedges.size(), "bbb41");
             adj = del.halfedges[inc];

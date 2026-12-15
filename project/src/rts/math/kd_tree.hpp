@@ -30,7 +30,7 @@ namespace rts
         void make_from_coordinates(const vector<float> &coordinates, int point_dimensions);
         void make_from_points_2d(const vector<Float2> &points);
         void make_from_points_3d(const vector<Float3> &points);
-        int build_node(const vector<float> &coordinates, int start_index, int end_index);
+        int build_node(const vector<float> &coordinates, int start_index, int end_index, int depth);
         int find_widest_axis(const vector<float> &coordinates, int start_index, int end_index);
         KdTreeNeighbourResult find_nearest(const Float2 &query) const;
         KdTreeNeighbourResult find_nearest(const Float3 &query) const;
