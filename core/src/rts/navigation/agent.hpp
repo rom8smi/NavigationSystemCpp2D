@@ -30,6 +30,7 @@ namespace rts
         int waypoint_lookahead_cooldown;
         float density;
         bool externalSpeedFlag;
+        int current_triangle;
     };
 }
 

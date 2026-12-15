@@ -11,6 +11,7 @@ namespace rts
 {
     NavMesh::NavMesh()
     {
+        build_version = 0;
         random.seed = 8;
         centroid_grid_resolution = 0;
         centroid_grid_minimum_x = 0.0f;
@@ -53,6 +54,7 @@ namespace rts
         CalculateSizeOfSmallestHullEdge();
         CreateTriangulationSearch();
         CreateVisitedTriangles();
+        build_version++;
     }
 
     vector<Float2> NavMesh::GetSubdividedWorldBoundEdges(vector<Obstacle> &obstacles)
@@ -1604,6 +1606,78 @@ namespace rts
         }
 
         return nearestWalkablePositionResult;
+    }
+
+    bool NavMesh::IsPointStrictlyInsideTriangle(Float2 p, int triangle)
+    {
+        int e0 = 3 * triangle;
+        Float2 p0 = allPoints[delaunator.triangles[e0]];
+        Float2 p1 = allPoints[delaunator.triangles[e0 + 1]];
+        Float2 p2 = allPoints[delaunator.triangles[e0 + 2]];
+
+        float d0 = (p1.x - p0.x) * (p.y - p0.y) - (p1.y - p0.y) * (p.x - p0.x);
+        float d1 = (p2.x - p1.x) * (p.y - p1.y) - (p2.y - p1.y) * (p.x - p1.x);
+        float d2 = (p0.x - p2.x) * (p.y - p2.y) - (p0.y - p2.y) * (p.x - p2.x);
+
+        return (d0 > 0.0f && d1 > 0.0f && d2 > 0.0f) || (d0 < 0.0f && d1 < 0.0f && d2 < 0.0f);
+    }
+
+    GetNearestWalkablePositionResult NavMesh::TryMoveToWalkableAreaCached(Float2 p_position, int &cached_triangle)
+    {
+        float epsilon = 0.001f;
+        bool inside_world_bounds =
+            p_position.x >= worldBounds.minX + epsilon &&
+            p_position.x <= worldBounds.maxX - epsilon &&
+            p_position.y >= worldBounds.minY + epsilon &&
+            p_position.y <= worldBounds.maxY - epsilon;
+
+        if (inside_world_bounds)
+        {
+            int triangles_count = trianglesWalkability.size();
+            int halfedges_count = delaunator.halfedges.size();
+            int delaunator_triangles_count = delaunator.triangles.size();
+
+            if (cached_triangle >= 0 &&
+                cached_triangle < triangles_count &&
+                trianglesWalkability[cached_triangle] == -1 &&
+                (3 * cached_triangle + 2) < delaunator_triangles_count)
+            {
+                if (IsPointStrictlyInsideTriangle(p_position, cached_triangle))
+                {
+                    return GetNearestWalkablePositionResult{
+                        .wasMoved = false,
+                        .position = p_position};
+                }
+
+                int edge_base = 3 * cached_triangle;
+                if (edge_base + 2 < halfedges_count)
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int opposite = delaunator.halfedges[edge_base + k];
+                        if (opposite >= 0)
+                        {
+                            int adjacent_triangle = Delaunator::TriangleOfEdge(opposite);
+                            if (adjacent_triangle >= 0 &&
+                                adjacent_triangle < triangles_count &&
+                                trianglesWalkability[adjacent_triangle] == -1 &&
+                                (3 * adjacent_triangle + 2) < delaunator_triangles_count &&
+                                IsPointStrictlyInsideTriangle(p_position, adjacent_triangle))
+                            {
+                                cached_triangle = adjacent_triangle;
+                                return GetNearestWalkablePositionResult{
+                                    .wasMoved = false,
+                                    .position = p_position};
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        GetNearestWalkablePositionResult result = TryMoveToWalkableArea(p_position);
+        cached_triangle = FindWalkableTriangleForPoint(result.position);
+        return result;
     }
 
     GetNearestWalkablePositionResult NavMesh::GetNearestWalkablePosition(Float2 position, float epsilon)

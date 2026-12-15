@@ -108,6 +108,7 @@ namespace rts
         float smallestHullEdgeSize;
         Aabb worldBounds;
         int totalNumberOfWorldBoundCorners;
+        int build_version;
         Random random;
         TriangulationGridSearch allTriangulationGridSearch;
         vector<bool> visitedTriangles;
@@ -151,6 +152,8 @@ namespace rts
         int FindWalkableTriangleForPoint(Float2 point);
         int FindUnwalkableTriangleForPoint(Float2 point);
         GetNearestWalkablePositionResult TryMoveToWalkableArea(Float2 position);
+        bool IsPointStrictlyInsideTriangle(Float2 p, int triangle);
+        GetNearestWalkablePositionResult TryMoveToWalkableAreaCached(Float2 p_position, int &cached_triangle);
         GetNearestWalkablePositionResult GetNearestWalkablePosition(Float2 position, float epsilon);
         Float2 FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 lowestHCostNodePosition, Float2 target);
         bool CanPointsBeReachedInStraightLine(Float2 a, Float2 b);

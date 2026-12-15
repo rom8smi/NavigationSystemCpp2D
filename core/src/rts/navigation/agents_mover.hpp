@@ -23,6 +23,7 @@ namespace rts
         int maxRepathsCount;
         int crowd_solver_mode;
         bool force_walkable_check_next_step;
+        int last_nav_mesh_build_version;
 
         CrowdSpatialGrid spatial_grid;
         LegacyCrowdSolver legacy_crowd_solver;
@@ -51,6 +52,9 @@ namespace rts
             vector<AgentType> &agentTypes,
             NavMesh &navMesh,
             float deltaTime);
+        void SyncAgentTriangleCacheWithNavMesh(
+            vector<Agent> &agents,
+            NavMesh &navMesh);
         void CalculateVelocitiesWithSpatialGrid(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,

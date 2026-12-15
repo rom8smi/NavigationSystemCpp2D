@@ -8,6 +8,7 @@ namespace rts
         grid_cell_size = 1.0f;
         grid_inverse_cell_size = 1.0f;
         grid_bucket_mask = 0;
+        grid_active_buckets = 0;
     }
 
     int CrowdSpatialGrid::HashGridCell(int cell_x, int cell_y, int bucket_mask)
@@ -30,56 +31,74 @@ namespace rts
 
         if (agents_count < 2)
         {
+            grid_active_buckets = 0;
+            grid_bucket_mask = 0;
             return;
         }
 
         const int max_buckets = 1 << 24;
         int target_minimum_buckets = agents_count > (max_buckets / 2) ? max_buckets : agents_count * 2;
         int target_buckets = 256;
-        while (target_buckets < target_minimum_buckets && target_buckets < max_buckets)
+        int power_steps = 0;
+        while (target_buckets < target_minimum_buckets && target_buckets < max_buckets && power_steps < 32)
         {
             target_buckets = target_buckets * 2;
+            power_steps++;
         }
 
-        if ((int)grid_cell_heads.size() < target_buckets)
+        grid_active_buckets = target_buckets;
+        grid_bucket_mask = target_buckets - 1;
+
+        if ((int)grid_bucket_starts.size() < target_buckets + 1)
         {
-            grid_cell_heads.resize(target_buckets);
-            for (int i = 0; i < target_buckets; i++)
-            {
-                grid_cell_heads[i] = -1;
-            }
-            grid_touched_buckets.clear();
+            grid_bucket_starts.resize(target_buckets + 1);
         }
-        else
+        if ((int)grid_bucket_cursors.size() < target_buckets)
         {
-            int touched_count = grid_touched_buckets.size();
-            for (int i = 0; i < touched_count; i++)
-            {
-                grid_cell_heads[grid_touched_buckets[i]] = -1;
-            }
-            grid_touched_buckets.clear();
+            grid_bucket_cursors.resize(target_buckets);
+        }
+        for (int b = 0; b < target_buckets; b++)
+        {
+            grid_bucket_cursors[b] = 0;
         }
 
-        grid_bucket_mask = (int)grid_cell_heads.size() - 1;
-
-        grid_agent_next.resize(agents_count);
         grid_agent_cell_x.resize(agents_count);
         grid_agent_cell_y.resize(agents_count);
+        grid_agent_buckets.resize(agents_count);
+        grid_sorted_agents.resize(agents_count);
+        grid_sorted_cell_x.resize(agents_count);
+        grid_sorted_cell_y.resize(agents_count);
 
         for (int i = 0; i < agents_count; i++)
         {
             int cell_x = MathUtils::floor(agentPositions[i].x * grid_inverse_cell_size);
             int cell_y = MathUtils::floor(agentPositions[i].y * grid_inverse_cell_size);
+            int bucket = HashGridCell(cell_x, cell_y, grid_bucket_mask);
             grid_agent_cell_x[i] = cell_x;
             grid_agent_cell_y[i] = cell_y;
+            grid_agent_buckets[i] = bucket;
+            grid_bucket_cursors[bucket]++;
+        }
 
-            int bucket = HashGridCell(cell_x, cell_y, grid_bucket_mask);
-            if (grid_cell_heads[bucket] == -1)
-            {
-                grid_touched_buckets.push_back(bucket);
-            }
-            grid_agent_next[i] = grid_cell_heads[bucket];
-            grid_cell_heads[bucket] = i;
+        int running = 0;
+        for (int b = 0; b < target_buckets; b++)
+        {
+            grid_bucket_starts[b] = running;
+            int count = grid_bucket_cursors[b];
+            grid_bucket_cursors[b] = running;
+            running += count;
+        }
+        grid_bucket_starts[target_buckets] = running;
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            int bucket = grid_agent_buckets[i];
+            int slot = grid_bucket_cursors[bucket];
+            grid_bucket_cursors[bucket] = slot + 1;
+
+            grid_sorted_agents[slot] = i;
+            grid_sorted_cell_x[slot] = grid_agent_cell_x[i];
+            grid_sorted_cell_y[slot] = grid_agent_cell_y[i];
         }
     }
 
@@ -94,14 +113,24 @@ namespace rts
         grid_agent_radius.resize(agents_count);
         grid_agent_is_soft.resize(agents_count);
         grid_agent_is_static.resize(agents_count);
+        grid_agent_is_active.resize(agents_count);
         for (int i = 0; i < agents_count; i++)
         {
             int type_index = agents[i].agentTypeIndex;
+            bool is_static = agentTypes[type_index].isStatic;
             grid_agent_radius[i] = agentTypes[type_index].radius;
             grid_agent_is_soft[i] = agentTypes[type_index].softLocalAvoidance ? 1 : 0;
-            grid_agent_is_static[i] = agentTypes[type_index].isStatic ? 1 : 0;
+            grid_agent_is_static[i] = is_static ? 1 : 0;
 
-            if (agentTypes[type_index].isStatic)
+            bool is_active =
+                !is_static &&
+                (agents[i].followingPath ||
+                 agents[i].pathVelocity.length_squared() > 0.0f ||
+                 agents[i].powerFactorSum > 0.0f ||
+                 agents[i].finalVelocity.length_squared() > 1e-8f);
+            grid_agent_is_active[i] = is_active ? 1 : 0;
+
+            if (is_static)
             {
                 grid_agent_vel_x[i] = 0.0f;
                 grid_agent_vel_y[i] = 0.0f;
@@ -120,6 +149,31 @@ namespace rts
             {
                 grid_agent_vel_x[i] = 0.0f;
                 grid_agent_vel_y[i] = 0.0f;
+            }
+        }
+
+        if (grid_active_buckets > 0 && (int)grid_sorted_agents.size() == agents_count)
+        {
+            if ((int)grid_bucket_has_active.size() < grid_active_buckets)
+            {
+                grid_bucket_has_active.resize(grid_active_buckets);
+            }
+            for (int b = 0; b < grid_active_buckets; b++)
+            {
+                grid_bucket_has_active[b] = 0;
+            }
+            for (int i = 0; i < agents_count; i++)
+            {
+                if (grid_agent_is_active[i] != 0)
+                {
+                    grid_bucket_has_active[grid_agent_buckets[i]] = 1;
+                }
+            }
+
+            grid_sorted_radius.resize(agents_count);
+            for (int slot = 0; slot < agents_count; slot++)
+            {
+                grid_sorted_radius[slot] = grid_agent_radius[grid_sorted_agents[slot]];
             }
         }
     }

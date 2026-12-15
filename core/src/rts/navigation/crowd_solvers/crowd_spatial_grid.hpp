@@ -15,9 +15,15 @@ namespace rts
         float grid_cell_size;
         float grid_inverse_cell_size;
         int grid_bucket_mask;
-        vector<int> grid_cell_heads;
-        vector<int> grid_touched_buckets;
-        vector<int> grid_agent_next;
+        int grid_active_buckets;
+        vector<int> grid_bucket_starts;
+        vector<int> grid_bucket_cursors;
+        vector<int> grid_agent_buckets;
+        vector<int> grid_sorted_agents;
+        vector<int> grid_sorted_cell_x;
+        vector<int> grid_sorted_cell_y;
+        vector<float> grid_sorted_radius;
+        vector<unsigned char> grid_bucket_has_active;
         vector<int> grid_agent_cell_x;
         vector<int> grid_agent_cell_y;
         vector<float> grid_agent_vel_x;
@@ -25,6 +31,7 @@ namespace rts
         vector<float> grid_agent_radius;
         vector<unsigned char> grid_agent_is_soft;
         vector<unsigned char> grid_agent_is_static;
+        vector<unsigned char> grid_agent_is_active;
 
         CrowdSpatialGrid();
         static int HashGridCell(int cell_x, int cell_y, int bucket_mask);

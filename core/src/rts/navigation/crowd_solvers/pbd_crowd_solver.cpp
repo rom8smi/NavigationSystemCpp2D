@@ -336,13 +336,14 @@ namespace rts
         float prev_dt_ratio = pbd_last_delta_time > 1e-6f ? MathUtils::clamp(deltaTime / pbd_last_delta_time, 0.25f, 4.0f) : 1.0f;
 
         float dt_scale = MathUtils::clamp(deltaTime * 60.0f, 0.20f, 1.40f);
+        bool is_unit_dt = MathUtils::abs(dt_scale - 1.0f) < 1e-4f;
         float soft_stiffness_dt = MathUtils::clamp(pbd_soft_stiffness * dt_scale, 0.04f, 0.90f);
         float hard_min_stiffness_dt = MathUtils::clamp(0.24f * dt_scale, 0.05f, 0.85f);
         float hard_max_stiffness_dt = MathUtils::clamp(pbd_hard_stiffness * dt_scale, 0.18f, 0.95f);
-        float intent_smooth_dt = MathUtils::pow(0.45f, dt_scale);
-        float idle_coast_dt = MathUtils::pow(0.65f, dt_scale);
-        float vel_feedback_dt = MathUtils::pow(0.50f, dt_scale);
-        float density_decay_dt = MathUtils::pow(0.90f, dt_scale);
+        float intent_smooth_dt = is_unit_dt ? 0.45f : MathUtils::pow(0.45f, dt_scale);
+        float idle_coast_dt = is_unit_dt ? 0.65f : MathUtils::pow(0.65f, dt_scale);
+        float vel_feedback_dt = is_unit_dt ? 0.50f : MathUtils::pow(0.50f, dt_scale);
+        float density_decay_dt = is_unit_dt ? 0.90f : MathUtils::pow(0.90f, dt_scale);
 
         pbd_pred_x.resize(agents_count);
         pbd_pred_y.resize(agents_count);
@@ -469,24 +470,19 @@ namespace rts
                                 {
                                     int target_cell_y = cell_y + dy;
                                     int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
-                                    int neighbour = spatial_grid.grid_cell_heads[bucket];
-                                    int chain_steps = 0;
+                                    int slot_start = spatial_grid.grid_bucket_starts[bucket];
+                                    int slot_end = spatial_grid.grid_bucket_starts[bucket + 1];
 
-                                    while (neighbour != -1)
+                                    for (int slot = slot_start; slot < slot_end; slot++)
                                     {
-                                        if (chain_steps >= agents_count || neighbour < 0 || neighbour >= agents_count)
-                                        {
-                                            Debug::log("PbdCrowdSolver predictive spatial grid chain limit reached");
-                                            break;
-                                        }
-                                        chain_steps++;
+                                        int neighbour = spatial_grid.grid_sorted_agents[slot];
                                         if (neighbour != i &&
-                                            spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
-                                            spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
+                                            spatial_grid.grid_sorted_cell_x[slot] == target_cell_x &&
+                                            spatial_grid.grid_sorted_cell_y[slot] == target_cell_y)
                                         {
                                             Float2 relative = agent_position - agentPositions[neighbour];
                                             float distance_square = relative.length_squared();
-                                            float radii_sum = radius + spatial_grid.grid_agent_radius[neighbour];
+                                            float radii_sum = radius + spatial_grid.grid_sorted_radius[slot];
                                             float radii_sum_square = radii_sum * radii_sum;
 
                                             if (distance_square < radii_sum_square)
@@ -540,8 +536,6 @@ namespace rts
                                                 }
                                             }
                                         }
-
-                                        neighbour = spatial_grid.grid_agent_next[neighbour];
                                     }
                                 }
                             }
@@ -698,33 +692,31 @@ namespace rts
                 {
                     int cell_x = spatial_grid.grid_agent_cell_x[i];
                     int cell_y = spatial_grid.grid_agent_cell_y[i];
+                    bool scan_all_buckets = force_walkable_check || spatial_grid.grid_agent_is_active[i] != 0;
 
                     int self_bucket = CrowdSpatialGrid::HashGridCell(cell_x, cell_y, spatial_grid.grid_bucket_mask);
-                    int self_neighbour = spatial_grid.grid_cell_heads[self_bucket];
-                    int self_chain_steps = 0;
-                    while (self_neighbour != -1)
+                    if (scan_all_buckets || spatial_grid.grid_bucket_has_active[self_bucket] != 0)
                     {
-                        if (self_chain_steps >= agents_count || self_neighbour < 0 || self_neighbour >= agents_count)
+                        int self_start = spatial_grid.grid_bucket_starts[self_bucket];
+                        int self_end = spatial_grid.grid_bucket_starts[self_bucket + 1];
+                        for (int slot = self_start; slot < self_end; slot++)
                         {
-                            Debug::log("PbdCrowdSolver self spatial grid chain limit reached");
-                            break;
+                            int self_neighbour = spatial_grid.grid_sorted_agents[slot];
+                            if (self_neighbour > i &&
+                                spatial_grid.grid_sorted_cell_x[slot] == cell_x &&
+                                spatial_grid.grid_sorted_cell_y[slot] == cell_y)
+                            {
+                                ResolvePbdPair(
+                                    spatial_grid,
+                                    i,
+                                    self_neighbour,
+                                    dt_scale,
+                                    soft_stiffness_dt,
+                                    hard_min_stiffness_dt,
+                                    hard_max_stiffness_dt,
+                                    agents);
+                            }
                         }
-                        self_chain_steps++;
-                        if (self_neighbour > i &&
-                            spatial_grid.grid_agent_cell_x[self_neighbour] == cell_x &&
-                            spatial_grid.grid_agent_cell_y[self_neighbour] == cell_y)
-                        {
-                            ResolvePbdPair(
-                                spatial_grid,
-                                i,
-                                self_neighbour,
-                                dt_scale,
-                                soft_stiffness_dt,
-                                hard_min_stiffness_dt,
-                                hard_max_stiffness_dt,
-                                agents);
-                        }
-                        self_neighbour = spatial_grid.grid_agent_next[self_neighbour];
                     }
 
                     for (int dir = 0; dir < 4; dir++)
@@ -732,32 +724,28 @@ namespace rts
                         int target_cell_x = cell_x + forward_dx[dir];
                         int target_cell_y = cell_y + forward_dy[dir];
                         int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
-                        int neighbour = spatial_grid.grid_cell_heads[bucket];
-                        int chain_steps = 0;
-
-                        while (neighbour != -1)
+                        if (scan_all_buckets || spatial_grid.grid_bucket_has_active[bucket] != 0)
                         {
-                            if (chain_steps >= agents_count || neighbour < 0 || neighbour >= agents_count)
-                            {
-                                Debug::log("PbdCrowdSolver neighbour spatial grid chain limit reached");
-                                break;
-                            }
-                            chain_steps++;
-                            if (spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
-                                spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
-                            {
-                                ResolvePbdPair(
-                                    spatial_grid,
-                                    i,
-                                    neighbour,
-                                    dt_scale,
-                                    soft_stiffness_dt,
-                                    hard_min_stiffness_dt,
-                                    hard_max_stiffness_dt,
-                                    agents);
-                            }
+                            int slot_start = spatial_grid.grid_bucket_starts[bucket];
+                            int slot_end = spatial_grid.grid_bucket_starts[bucket + 1];
 
-                            neighbour = spatial_grid.grid_agent_next[neighbour];
+                            for (int slot = slot_start; slot < slot_end; slot++)
+                            {
+                                if (spatial_grid.grid_sorted_cell_x[slot] == target_cell_x &&
+                                    spatial_grid.grid_sorted_cell_y[slot] == target_cell_y)
+                                {
+                                    int neighbour = spatial_grid.grid_sorted_agents[slot];
+                                    ResolvePbdPair(
+                                        spatial_grid,
+                                        i,
+                                        neighbour,
+                                        dt_scale,
+                                        soft_stiffness_dt,
+                                        hard_min_stiffness_dt,
+                                        hard_max_stiffness_dt,
+                                        agents);
+                                }
+                            }
                         }
                     }
                 }
@@ -821,7 +809,7 @@ namespace rts
                         if (pbd_iterations > 1 && pbd_wall_contact[i] != 0)
                         {
                             Float2 wall_pos = Float2(pbd_pred_x[i], pbd_pred_y[i]);
-                            GetNearestWalkablePositionResult wall_res = navMesh.TryMoveToWalkableArea(wall_pos);
+                            GetNearestWalkablePositionResult wall_res = navMesh.TryMoveToWalkableAreaCached(wall_pos, agents[i].current_triangle);
                             if (wall_res.wasMoved)
                             {
                                 pbd_pred_x[i] = wall_res.position.x;
@@ -942,7 +930,7 @@ namespace rts
                             if (check_wall_clamp && pbd_wall_contact[i] != 0)
                             {
                                 Float2 wall_pos = Float2(pbd_pred_x[i], pbd_pred_y[i]);
-                                GetNearestWalkablePositionResult wall_res = navMesh.TryMoveToWalkableArea(wall_pos);
+                                GetNearestWalkablePositionResult wall_res = navMesh.TryMoveToWalkableAreaCached(wall_pos, agents[i].current_triangle);
                                 if (wall_res.wasMoved)
                                 {
                                     pbd_pred_x[i] = wall_res.position.x;
@@ -981,7 +969,7 @@ namespace rts
                         new_position = current_position + disp;
                     }
 
-                    GetNearestWalkablePositionResult res = navMesh.TryMoveToWalkableArea(new_position);
+                    GetNearestWalkablePositionResult res = navMesh.TryMoveToWalkableAreaCached(new_position, agents[i].current_triangle);
                     if (res.wasMoved)
                     {
                         new_position = res.position;

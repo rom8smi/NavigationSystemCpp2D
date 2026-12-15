@@ -250,10 +250,55 @@ namespace rts
             int agent_type_index = agents[i].agentTypeIndex;
             if (!agentTypes[agent_type_index].isStatic)
             {
-                Float2 agent_position = agentPositions[i];
-                float radius = spatial_grid.grid_agent_radius[i];
                 int cell_x = spatial_grid.grid_agent_cell_x[i];
                 int cell_y = spatial_grid.grid_agent_cell_y[i];
+
+                bool skip_idle = false;
+                if (!force_walkable_check && spatial_grid.grid_agent_is_active[i] == 0)
+                {
+                    bool any_active_bucket = false;
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int target_cell_x = cell_x + dx;
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            int target_cell_y = cell_y + dy;
+                            int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
+                            if (spatial_grid.grid_bucket_has_active[bucket] != 0)
+                            {
+                                any_active_bucket = true;
+                                break;
+                            }
+                        }
+                        if (any_active_bucket)
+                        {
+                            break;
+                        }
+                    }
+                    if (!any_active_bucket)
+                    {
+                        skip_idle = true;
+                    }
+                }
+
+                if (skip_idle)
+                {
+                    agents[i].localAvoidanceVelocity = Float2(0.0f, 0.0f);
+                    agents[i].powerFactorSum = 0.0f;
+                    agents[i].finalVelocity = Float2(0.0f, 0.0f);
+                    if (agents[i].density > 0.0f)
+                    {
+                        agents[i].density = 0.9f * agents[i].density;
+                        if (agents[i].density < 1e-6f)
+                        {
+                            agents[i].density = 0.0f;
+                        }
+                    }
+                }
+                else
+                {
+                    Float2 agent_position = agentPositions[i];
+                    float radius = spatial_grid.grid_agent_radius[i];
 
                 Float2 path_dir = agents[i].pathVelocity;
                 float agent_speed = agents[i].speed;
@@ -283,24 +328,19 @@ namespace rts
                         {
                             int target_cell_y = cell_y + dy;
                             int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
-                            int neighbour = spatial_grid.grid_cell_heads[bucket];
-                            int chain_steps = 0;
+                            int slot_start = spatial_grid.grid_bucket_starts[bucket];
+                            int slot_end = spatial_grid.grid_bucket_starts[bucket + 1];
 
-                            while (neighbour != -1)
+                            for (int slot = slot_start; slot < slot_end; slot++)
                             {
-                                if (chain_steps >= agents_count || neighbour < 0 || neighbour >= agents_count)
-                                {
-                                    Debug::log("LegacyCrowdSolver spatial grid chain limit reached");
-                                    break;
-                                }
-                                chain_steps++;
+                                int neighbour = spatial_grid.grid_sorted_agents[slot];
                                 if (neighbour != i &&
-                                    spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
-                                    spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
+                                    spatial_grid.grid_sorted_cell_x[slot] == target_cell_x &&
+                                    spatial_grid.grid_sorted_cell_y[slot] == target_cell_y)
                                 {
                                     Float2 relative = agent_position - agentPositions[neighbour];
                                     float distance_square = relative.length_squared();
-                                    float radii_sum = radius + spatial_grid.grid_agent_radius[neighbour];
+                                    float radii_sum = radius + spatial_grid.grid_sorted_radius[slot];
                                     float radii_sum_square = radii_sum * radii_sum;
                                     if (distance_square < radii_sum_square)
                                     {
@@ -317,8 +357,6 @@ namespace rts
                                             power_factor_sum);
                                     }
                                 }
-
-                                neighbour = spatial_grid.grid_agent_next[neighbour];
                             }
                         }
                     }
@@ -349,24 +387,19 @@ namespace rts
                         {
                             int target_cell_y = cell_y + dy;
                             int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
-                            int neighbour = spatial_grid.grid_cell_heads[bucket];
-                            int chain_steps = 0;
+                            int slot_start = spatial_grid.grid_bucket_starts[bucket];
+                            int slot_end = spatial_grid.grid_bucket_starts[bucket + 1];
 
-                            while (neighbour != -1)
+                            for (int slot = slot_start; slot < slot_end; slot++)
                             {
-                                if (chain_steps >= agents_count || neighbour < 0 || neighbour >= agents_count)
-                                {
-                                    Debug::log("LegacyCrowdSolver spatial grid chain limit reached");
-                                    break;
-                                }
-                                chain_steps++;
+                                int neighbour = spatial_grid.grid_sorted_agents[slot];
                                 if (neighbour != i &&
-                                    spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
-                                    spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
+                                    spatial_grid.grid_sorted_cell_x[slot] == target_cell_x &&
+                                    spatial_grid.grid_sorted_cell_y[slot] == target_cell_y)
                                 {
                                     Float2 relative = agent_position - agentPositions[neighbour];
                                     float distance_square = relative.length_squared();
-                                    float radii_sum = radius + spatial_grid.grid_agent_radius[neighbour];
+                                    float radii_sum = radius + spatial_grid.grid_sorted_radius[slot];
                                     float radii_sum_square = radii_sum * radii_sum;
 
                                     if (distance_square < radii_sum_square)
@@ -431,8 +464,6 @@ namespace rts
                                         }
                                     }
                                 }
-
-                                neighbour = spatial_grid.grid_agent_next[neighbour];
                             }
                         }
                     }
@@ -456,6 +487,7 @@ namespace rts
                 agents[i].localAvoidanceVelocity = avoidance_velocity;
                 agents[i].powerFactorSum = power_factor_sum;
                 CalculateFinalVelocities(agents, agentPositions, navMesh, deltaTime, i, force_walkable_check);
+                }
             }
         }
     }
@@ -499,7 +531,7 @@ namespace rts
 
         Float2 currentPosition = agentPositions[i];
         Float2 newPosition = currentPosition + finalVelocity;
-        GetNearestWalkablePositionResult getNearestWalkablePositionResult = navMesh.TryMoveToWalkableArea(newPosition);
+        GetNearestWalkablePositionResult getNearestWalkablePositionResult = navMesh.TryMoveToWalkableAreaCached(newPosition, agents[i].current_triangle);
 
         if (getNearestWalkablePositionResult.wasMoved)
         {

@@ -10,6 +10,22 @@ namespace rts
         maxRepathsCount = 40;
         crowd_solver_mode = CrowdSolverMode::PBD_CPA;
         force_walkable_check_next_step = true;
+        last_nav_mesh_build_version = -1;
+    }
+
+    void AgentsMover::SyncAgentTriangleCacheWithNavMesh(
+        vector<Agent> &agents,
+        NavMesh &navMesh)
+    {
+        if (last_nav_mesh_build_version != navMesh.build_version)
+        {
+            int agents_count = agents.size();
+            for (int i = 0; i < agents_count; i++)
+            {
+                agents[i].current_triangle = -1;
+            }
+            last_nav_mesh_build_version = navMesh.build_version;
+        }
     }
 
     void AgentsMover::MoveAgents(
@@ -58,6 +74,7 @@ namespace rts
         NavMesh &navMesh,
         float deltaTime)
     {
+        SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
         if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
         {
             pbd_crowd_solver.CalculateVelocities(
@@ -103,6 +120,7 @@ namespace rts
         NavMesh &navMesh,
         float deltaTime)
     {
+        SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
         if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
         {
             pbd_crowd_solver.CalculateVelocities(

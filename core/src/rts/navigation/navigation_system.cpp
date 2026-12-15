@@ -94,7 +94,8 @@ namespace rts
             .corner_repath_cooldown = 0,
             .waypoint_lookahead_cooldown = 0,
             .density = 0.0f,
-            .externalSpeedFlag = false};
+            .externalSpeedFlag = false,
+            .current_triangle = -1};
 
         agents.push_back(agent);
         agentPositions.push_back(position);

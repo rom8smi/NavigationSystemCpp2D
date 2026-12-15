@@ -42,6 +42,7 @@ namespace rts
             bool force_walkable_check,
             float prev_dt_ratio,
             float dt_scale,
+            bool is_unit_dt,
             float density_decay_dt,
             bool blocked_by_arrived);
         void CalculateVelocitiesDirect(
