@@ -29,7 +29,10 @@ namespace rts
         vector<Float2> allTriangleCentroids;
         vector<DelaunatorEdge> allEdges;
 
-        vector<vector<int>> edgesAroundPointsMap;
+        vector<int> edges_around_points_starts;
+        vector<int> edges_around_points_counts;
+        vector<int> edges_around_points_entries;
+        vector<int> edges_around_points_write_offsets;
 
         vector<int> unwalkableTriangles;
         vector<int> unwalkableTrianglesObstacleIndices;

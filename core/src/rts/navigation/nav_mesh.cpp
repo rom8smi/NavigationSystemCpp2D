@@ -210,7 +210,7 @@ namespace rts
     void NavMesh::CreateTriangulationSearch()
     {
         int trianglesCount = allTriangles.size();
-        int resolution = 40;
+        int resolution = MathUtils::clamp((int)MathUtils::sqrt((float)trianglesCount * 2.0f), 4, 40);
 
         Aabb triangulationGridBounds = Aabb{
             .minX = worldBounds.minX - 1.0f,
@@ -220,11 +220,6 @@ namespace rts
 
         allTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
 
-        float node_diameter_x = allTriangulationGridSearch.nodeDiameterX;
-        float node_diameter_y = allTriangulationGridSearch.nodeDiameterY;
-        float bounds_min_x = triangulationGridBounds.minX;
-        float bounds_min_y = triangulationGridBounds.minY;
-
         for (int i = 0; i < trianglesCount; i++)
         {
             int e0 = 3 * i;
@@ -232,54 +227,7 @@ namespace rts
             Float2 p2 = allPoints[delaunator.triangles[e0 + 1]];
             Float2 p3 = allPoints[delaunator.triangles[e0 + 2]];
 
-            int ip1x = allTriangulationGridSearch.GetGridIndexX(p1);
-            int ip2x = allTriangulationGridSearch.GetGridIndexX(p2);
-            int ip3x = allTriangulationGridSearch.GetGridIndexX(p3);
-
-            int ip1y = allTriangulationGridSearch.GetGridIndexY(p1);
-            int ip2y = allTriangulationGridSearch.GetGridIndexY(p2);
-            int ip3y = allTriangulationGridSearch.GetGridIndexY(p3);
-
-            int minX = MathUtils::min(ip1x, ip2x);
-            minX = MathUtils::min(minX, ip3x);
-            int maxX = MathUtils::max(ip1x, ip2x);
-            maxX = MathUtils::max(maxX, ip3x);
-
-            int minY = MathUtils::min(ip1y, ip2y);
-            minY = MathUtils::min(minY, ip3y);
-            int maxY = MathUtils::max(ip1y, ip2y);
-            maxY = MathUtils::max(maxY, ip3y);
-
-            minX = MathUtils::clamp(minX, 0, resolution - 1);
-            maxX = MathUtils::clamp(maxX, 0, resolution - 1);
-            minY = MathUtils::clamp(minY, 0, resolution - 1);
-            maxY = MathUtils::clamp(maxY, 0, resolution - 1);
-
-            if (minX == maxX && minY == maxY)
-            {
-                int ik = minX * resolution + minY;
-                allTriangulationGridSearch.AddTriangleCell(ik, i);
-            }
-            else
-            {
-                for (int ix = minX; ix <= maxX; ix++)
-                {
-                    float cx0 = node_diameter_x * ix + bounds_min_x;
-                    float cx1 = cx0 + node_diameter_x;
-
-                    for (int iy = minY; iy <= maxY; iy++)
-                    {
-                        float cy0 = node_diameter_y * iy + bounds_min_y;
-                        float cy1 = cy0 + node_diameter_y;
-
-                        if (TriangulationGridSearch::DoesTriangleOverlapCell(p1, p2, p3, cx0, cx1, cy0, cy1))
-                        {
-                            int ik = ix * resolution + iy;
-                            allTriangulationGridSearch.AddTriangleCell(ik, i);
-                        }
-                    }
-                }
-            }
+            allTriangulationGridSearch.RasterizeTriangle(i, p1, p2, p3);
         }
 
         allTriangulationGridSearch.FinishCreate();
@@ -288,30 +236,54 @@ namespace rts
     void NavMesh::CalculateEdgesAroundPointsMap()
     {
         int all_points_count = allPoints.size();
-        edgesAroundPointsMap.resize(all_points_count);
+        edges_around_points_counts.resize(all_points_count);
+        edges_around_points_starts.resize(all_points_count);
+        edges_around_points_write_offsets.resize(all_points_count);
 
         for (int i = 0; i < all_points_count; i++)
         {
-            edgesAroundPointsMap[i].clear();
+            edges_around_points_counts[i] = 0;
         }
 
         int all_edges_count = allEdges.size();
         for (int i = 0; i < all_edges_count; i++)
         {
+            edges_around_points_counts[allEdges[i].p]++;
+            edges_around_points_counts[allEdges[i].q]++;
+        }
+
+        int running_start = 0;
+        for (int i = 0; i < all_points_count; i++)
+        {
+            edges_around_points_starts[i] = running_start;
+            edges_around_points_write_offsets[i] = running_start;
+            running_start += edges_around_points_counts[i];
+        }
+
+        edges_around_points_entries.resize(running_start);
+
+        for (int i = 0; i < all_edges_count; i++)
+        {
             int p = allEdges[i].p;
             int q = allEdges[i].q;
 
-            edgesAroundPointsMap[p].push_back(i);
-            edgesAroundPointsMap[q].push_back(i);
+            int write_p = edges_around_points_write_offsets[p];
+            edges_around_points_write_offsets[p] = write_p + 1;
+            edges_around_points_entries[write_p] = i;
+
+            int write_q = edges_around_points_write_offsets[q];
+            edges_around_points_write_offsets[q] = write_q + 1;
+            edges_around_points_entries[write_q] = i;
         }
     }
 
     void NavMesh::CalculateHullEdgeTriangulationEdgeToObstacleIndices()
     {
-        hullEdgeTriangulationEdgeToObstacleIndices.clear();
-        for (int i = 0; i < delaunator.trianglesLen; i++)
+        int edges_length = delaunator.trianglesLen;
+        hullEdgeTriangulationEdgeToObstacleIndices.resize(edges_length);
+        for (int i = 0; i < edges_length; i++)
         {
-            hullEdgeTriangulationEdgeToObstacleIndices.push_back(-1);
+            hullEdgeTriangulationEdgeToObstacleIndices[i] = -1;
         }
 
         int obstacle_hull_edges_count = obstacleHullEdges.size();
@@ -589,10 +561,11 @@ namespace rts
         float smallestFinalDistanceSqr = (target - lowestHCostNodePosition).length_squared();
         Float2 finalPosition = lowestHCostNodePosition;
 
-        int edges_around_point_count = edgesAroundPointsMap[lowestHCostNode].size();
+        int start = edges_around_points_starts[lowestHCostNode];
+        int edges_around_point_count = edges_around_points_counts[lowestHCostNode];
         for (int i = 0; i < edges_around_point_count; i++)
         {
-            int edgeIndex = edgesAroundPointsMap[lowestHCostNode][i];
+            int edgeIndex = edges_around_points_entries[start + i];
             int halfEdgeIndex = allEdges[edgeIndex].index;
 
             if (hullEdgeTriangulationEdgeToObstacleIndices[halfEdgeIndex] != -1 && edgesWalkability[halfEdgeIndex])

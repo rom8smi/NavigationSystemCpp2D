@@ -14,6 +14,8 @@ namespace rts
         Aabb triangulationBounds;
         float nodeDiameterX;
         float nodeDiameterY;
+        float inverseNodeDiameterX;
+        float inverseNodeDiameterY;
         int resolution;
 
         vector<int> trianglesStart;
@@ -24,9 +26,22 @@ namespace rts
         vector<int> temp_triangle_indices;
         vector<int> temp_write_offsets;
 
+        TriangulationGridSearch();
         void BeginCreate(Aabb &p_triangulationBounds, int p_resolution);
         void AddTriangleCell(int cell_index, int triangle_index);
         void FinishCreate();
+        static void ClipRowRangeForEdge(
+            float col_base,
+            float step_y,
+            float inv_step_y,
+            float eps,
+            int &row_min,
+            int &row_max);
+        void RasterizeTriangle(
+            int triangle_index,
+            Float2 p1,
+            Float2 p2,
+            Float2 p3);
         static bool DoesTriangleOverlapCell(
             Float2 p1,
             Float2 p2,
