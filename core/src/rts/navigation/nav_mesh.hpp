@@ -10,6 +10,8 @@
 #include "obstacle.hpp"
 #include "get_nearest_walkable_position_result.hpp"
 #include "triangulation_grid_search.hpp"
+#include "nav_mesh_builder_mode.hpp"
+#include "nav_mesh_builders/fixed_point_grid_nav_mesh_builder.hpp"
 
 using namespace std;
 
@@ -109,6 +111,11 @@ namespace rts
         Aabb worldBounds;
         int totalNumberOfWorldBoundCorners;
         int build_version;
+        int builder_mode;
+        int unwalkable_components_count;
+        vector<int> triangle_walkable_region_ids;
+        vector<ConstraintEdge> last_constraint_edges;
+        FixedPointGridNavMeshBuilder fixed_point_builder;
         Random random;
         TriangulationGridSearch allTriangulationGridSearch;
         vector<bool> visitedTriangles;
@@ -126,6 +133,7 @@ namespace rts
         void FindWalkableEdges(vector<Obstacle> &obstacles);
         void CalculateSizeOfSmallestHullEdge();
         void CalculateTriangleBounds();
+        void CalculateTriangleCentroidsArrayOnly();
         void CalculateTriangleCentroids();
         void CreateTriangulationSearch();
         void CalculateEdgesAroundPointsMap();
@@ -148,6 +156,7 @@ namespace rts
         void AddObstacle(vector<Obstacle> &obstacles,
                          int obstacleIndex);
         void ResolveObstacleHullEdges(vector<Obstacle> &obstacles);
+        void ResolveObstacleHullEdgesForComponentCount(int components_count);
         int FindTriangleForPoint(Float2 point);
         int FindWalkableTriangleForPoint(Float2 point);
         int FindUnwalkableTriangleForPoint(Float2 point);

@@ -22,6 +22,7 @@ namespace rts
         bool export_debug_nav_mesh;
         string measurement_mode;
         string crowd_solver;
+        string nav_mesh_builder;
         int correctness_sample_interval;
         float report_interval_seconds;
         float cpu_budget;

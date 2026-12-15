@@ -46,6 +46,14 @@ namespace rts
         NavMesh &nav_mesh,
         vector<Obstacle> &obstacles)
     {
+        if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+        {
+            return ConstrainautorEdgeValidator::edges_constrained_test(
+                "edges_constrained_test",
+                nav_mesh.delaunator,
+                nav_mesh.last_constraint_edges);
+        }
+
         vector<ConstraintEdge> constraint_edges;
         vector<vector<int>> obstacle_intersections;
         reconstruct_constraint_edges(nav_mesh, obstacles, constraint_edges, obstacle_intersections);
@@ -82,6 +90,7 @@ namespace rts
                     prefix_obstacles.push_back(obstacles[i]);
                 }
                 NavMesh scratch;
+                scratch.builder_mode = final_nav_mesh.builder_mode;
                 scratch.Create(prefix_obstacles, bounds, "parity_prefix");
                 total_failed += count_failed_constrained_edges(scratch, prefix_obstacles);
             }
@@ -214,7 +223,14 @@ namespace rts
 
         vector<ConstraintEdge> constraint_edges;
         vector<vector<int>> reconstructed_intersections;
-        reconstruct_constraint_edges(nav_mesh, obstacles, constraint_edges, reconstructed_intersections);
+        if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+        {
+            constraint_edges = nav_mesh.last_constraint_edges;
+        }
+        else
+        {
+            reconstruct_constraint_edges(nav_mesh, obstacles, constraint_edges, reconstructed_intersections);
+        }
 
         int failed_constrained = ConstrainautorEdgeValidator::edges_constrained_test(
             "edges_constrained_test",

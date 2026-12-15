@@ -75,6 +75,7 @@ namespace rts
             {
                 vector<Obstacle> obstacles_copy = navigation_system.obstacles;
                 Aabb bounds_copy = navigation_system.paddedWorldBounds;
+                scratch_nav_mesh.builder_mode = navigation_system.navMesh.builder_mode;
                 debug_performance_nav_mesh.Create(scratch_nav_mesh, obstacles_copy, bounds_copy, p_reason);
             }
         }

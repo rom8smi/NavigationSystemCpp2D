@@ -12,6 +12,8 @@ namespace rts
     NavMesh::NavMesh()
     {
         build_version = 0;
+        builder_mode = NavMeshBuilderMode::LEGACY;
+        unwalkable_components_count = 0;
         random.seed = 8;
         centroid_grid_resolution = 0;
         centroid_grid_minimum_x = 0.0f;
@@ -36,6 +38,58 @@ namespace rts
     void NavMesh::Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason)
     {
         worldBounds = bounds;
+        if (builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+        {
+            totalNumberOfWorldBoundCorners = 0;
+            fixed_point_builder.BuildArrangement(obstacles, bounds, allPoints, last_constraint_edges, totalNumberOfWorldBoundCorners);
+
+            int points_count = allPoints.size();
+            obstacleWalkabilityIndices.resize(points_count);
+            isObstacleCornerIntersectingWithWorldBounds.resize(points_count);
+            for (int i = 0; i < points_count; i++)
+            {
+                obstacleWalkabilityIndices[i] = -1;
+                isObstacleCornerIntersectingWithWorldBounds[i] = false;
+            }
+
+            delaunator.Create(allPoints);
+            delaunator.ClearTemporaryLists();
+
+            constrainautor.Create(delaunator, last_constraint_edges, reason);
+            constrainautor.ClearTemporaryLists();
+
+            delaunator.GetTriangles(allTriangles);
+            delaunator.GetEdges(allEdges);
+
+            CalculateTriangleBounds();
+            CalculateTriangleCentroidsArrayOnly();
+            CalculateEdgesAroundPointsMap();
+
+            unwalkable_components_count = fixed_point_builder.ResolveWalkabilityAndComponents(
+                delaunator,
+                allPoints,
+                trianglesWalkability,
+                edgesWalkability,
+                triangle_walkable_region_ids);
+
+            obstacleIntersections.resize(unwalkable_components_count);
+            for (int c = 0; c < unwalkable_components_count; c++)
+            {
+                obstacleIntersections[c].clear();
+            }
+
+            FindWalkableTriangles(obstacles);
+            ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
+            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
+            CalculateSizeOfSmallestHullEdge();
+            CreateTriangulationSearch();
+            CreateVisitedTriangles();
+            build_version++;
+            return;
+        }
+
+        triangle_walkable_region_ids.clear();
+        unwalkable_components_count = obstacles.size();
         SubdivideAndBuildConstrainedTriangulation(obstacles, reason);
 
         delaunator.GetTriangles(allTriangles);
@@ -622,6 +676,21 @@ namespace rts
                 .minY = min_y,
                 .maxY = max_y,
             };
+        }
+    }
+
+    void NavMesh::CalculateTriangleCentroidsArrayOnly()
+    {
+        int all_triangles_count = allTriangles.size();
+        allTriangleCentroids.resize(all_triangles_count);
+        float one_third = 1.0f / 3.0f;
+        for (int i = 0; i < all_triangles_count; i++)
+        {
+            int e0 = 3 * i;
+            Float2 p1 = allPoints[delaunator.triangles[e0]];
+            Float2 p2 = allPoints[delaunator.triangles[e0 + 1]];
+            Float2 p3 = allPoints[delaunator.triangles[e0 + 2]];
+            allTriangleCentroids[i] = (p1 + p2 + p3) * one_third;
         }
     }
 
@@ -1531,12 +1600,16 @@ namespace rts
 
     void NavMesh::ResolveObstacleHullEdges(vector<Obstacle> &obstacles)
     {
-        int obstacles_count = obstacles.size();
+        ResolveObstacleHullEdgesForComponentCount(obstacles.size());
+    }
+
+    void NavMesh::ResolveObstacleHullEdgesForComponentCount(int components_count)
+    {
         obstacleHullEdges.clear();
-        obstacleHullEdgesByObstacles.resize(obstacles_count);
+        obstacleHullEdgesByObstacles.resize(components_count);
         obstacleHullEdgeObstacleIndices.clear();
 
-        for (int i = 0; i < obstacles_count; i++)
+        for (int i = 0; i < components_count; i++)
         {
             obstacleHullEdgesByObstacles[i].clear();
         }
@@ -1554,18 +1627,22 @@ namespace rts
                 if (trianglesWalkability[triangle] >= 0 && trianglesWalkability[nextTriangle] == -1)
                 {
                     int obstacleIndex = trianglesWalkability[triangle];
-
-                    obstacleHullEdges.push_back(i);
-                    obstacleHullEdgesByObstacles[obstacleIndex].push_back(i);
-                    obstacleHullEdgeObstacleIndices.push_back(obstacleIndex);
+                    if (obstacleIndex < components_count)
+                    {
+                        obstacleHullEdges.push_back(i);
+                        obstacleHullEdgesByObstacles[obstacleIndex].push_back(i);
+                        obstacleHullEdgeObstacleIndices.push_back(obstacleIndex);
+                    }
                 }
                 else if (trianglesWalkability[triangle] == -1 && trianglesWalkability[nextTriangle] >= 0)
                 {
                     int obstacleIndex = trianglesWalkability[nextTriangle];
-
-                    obstacleHullEdges.push_back(i);
-                    obstacleHullEdgesByObstacles[obstacleIndex].push_back(i);
-                    obstacleHullEdgeObstacleIndices.push_back(obstacleIndex);
+                    if (obstacleIndex < components_count)
+                    {
+                        obstacleHullEdges.push_back(i);
+                        obstacleHullEdgesByObstacles[obstacleIndex].push_back(i);
+                        obstacleHullEdgeObstacleIndices.push_back(obstacleIndex);
+                    }
                 }
             }
         }

@@ -28,6 +28,7 @@ namespace rts
         static constexpr int BUTTON_RECORD_SNAPSHOTS_TOGGLE = -14;
         static constexpr int BUTTON_CLEAR_RECORDINGS = -15;
         static constexpr int BUTTON_CROWD_SOLVER_TOGGLE = -16;
+        static constexpr int BUTTON_NAVMESH_BUILDER_TOGGLE = -17;
 
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;
@@ -47,6 +48,7 @@ namespace rts
         bool last_highlighted_show_nav_mesh;
         bool last_highlighted_recording;
         int last_highlighted_crowd_solver_mode;
+        int last_highlighted_nav_mesh_builder_mode;
         bool highlights_initialized;
         bool is_visible;
 
@@ -78,7 +80,8 @@ namespace rts
             bool show_paths,
             bool show_nav_mesh,
             bool is_recording,
-            int crowd_solver_mode);
+            int crowd_solver_mode,
+            int nav_mesh_builder_mode);
         void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);
         void set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system);
         bool is_pointer_over_ui(const Float2 &screen_position);

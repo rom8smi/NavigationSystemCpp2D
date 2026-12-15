@@ -20,65 +20,170 @@ namespace rts
     {
         const auto t_initial = std::chrono::high_resolution_clock::now();
         nav_mesh.worldBounds = bounds;
-        vector<Float2> world_bound_corners = nav_mesh.GetSubdividedWorldBoundEdges(obstacles);
-        nav_mesh.totalNumberOfWorldBoundCorners = world_bound_corners.size();
-        const auto t_get_subdivided_world_bound_edges = std::chrono::high_resolution_clock::now();
+        std::chrono::high_resolution_clock::time_point t_get_subdivided_world_bound_edges = t_initial;
+        std::chrono::high_resolution_clock::time_point t_points_clear = t_initial;
+        std::chrono::high_resolution_clock::time_point t_add_obstacles = t_initial;
+        std::chrono::high_resolution_clock::time_point t_delaunator = t_initial;
+        std::chrono::high_resolution_clock::time_point t_constrainautor = t_initial;
+        std::chrono::high_resolution_clock::time_point t_all_triangle_bounds = t_initial;
+        std::chrono::high_resolution_clock::time_point t_calculate_triangle_centroids = t_initial;
+        std::chrono::high_resolution_clock::time_point t_calculate_edges_around_points_map = t_initial;
+        std::chrono::high_resolution_clock::time_point t_find_walkable_edges = t_initial;
+        std::chrono::high_resolution_clock::time_point t_find_walkable_triangles = t_initial;
+        std::chrono::high_resolution_clock::time_point t_resolve_obstacle_hull_edges = t_initial;
+        std::chrono::high_resolution_clock::time_point t_calculate_hull_edge_indices = t_initial;
+        std::chrono::high_resolution_clock::time_point t_calculate_smallest_hull_edge = t_initial;
+        std::chrono::high_resolution_clock::time_point t_create_triangulation_search = t_initial;
+        std::chrono::high_resolution_clock::time_point t_create_visited_triangles = t_initial;
 
-        nav_mesh.allPoints.clear();
-        nav_mesh.obstacleWalkabilityIndices.clear();
-        nav_mesh.isObstacleCornerIntersectingWithWorldBounds.clear();
-        int world_bound_corners_count = world_bound_corners.size();
-        for (int i = 0; i < world_bound_corners_count; i++)
+        if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
         {
-            nav_mesh.allPoints.push_back(world_bound_corners[i]);
-            nav_mesh.obstacleWalkabilityIndices.push_back(-1);
-            nav_mesh.isObstacleCornerIntersectingWithWorldBounds.push_back(false);
-        }
-        const auto t_points_clear = std::chrono::high_resolution_clock::now();
+            nav_mesh.totalNumberOfWorldBoundCorners = 0;
+            t_get_subdivided_world_bound_edges = std::chrono::high_resolution_clock::now();
+            t_points_clear = t_get_subdivided_world_bound_edges;
 
-        vector<ConstraintEdge> constraint_edges;
-        if (obstacles.size() > 0)
-        {
-            nav_mesh.AddObstaclesWithConstraints(
+            nav_mesh.fixed_point_builder.BuildArrangement(
                 obstacles,
-                constraint_edges,
+                bounds,
                 nav_mesh.allPoints,
-                nav_mesh.obstacleWalkabilityIndices,
-                nav_mesh.obstacleIntersections,
-                nav_mesh.isObstacleCornerIntersectingWithWorldBounds);
+                nav_mesh.last_constraint_edges,
+                nav_mesh.totalNumberOfWorldBoundCorners);
+            int points_count = nav_mesh.allPoints.size();
+            nav_mesh.obstacleWalkabilityIndices.resize(points_count);
+            nav_mesh.isObstacleCornerIntersectingWithWorldBounds.resize(points_count);
+            for (int i = 0; i < points_count; i++)
+            {
+                nav_mesh.obstacleWalkabilityIndices[i] = -1;
+                nav_mesh.isObstacleCornerIntersectingWithWorldBounds[i] = false;
+            }
+            t_add_obstacles = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.delaunator.Create(nav_mesh.allPoints);
+            nav_mesh.delaunator.ClearTemporaryLists();
+            t_delaunator = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.constrainautor.Create(nav_mesh.delaunator, nav_mesh.last_constraint_edges, reason);
+            nav_mesh.constrainautor.ClearTemporaryLists();
+            t_constrainautor = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
+            nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);
+            nav_mesh.CalculateTriangleBounds();
+            t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateTriangleCentroidsArrayOnly();
+            t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateEdgesAroundPointsMap();
+            t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.unwalkable_components_count = nav_mesh.fixed_point_builder.ResolveWalkabilityAndComponents(
+                nav_mesh.delaunator,
+                nav_mesh.allPoints,
+                nav_mesh.trianglesWalkability,
+                nav_mesh.edgesWalkability,
+                nav_mesh.triangle_walkable_region_ids);
+            nav_mesh.obstacleIntersections.resize(nav_mesh.unwalkable_components_count);
+            for (int c = 0; c < nav_mesh.unwalkable_components_count; c++)
+            {
+                nav_mesh.obstacleIntersections[c].clear();
+            }
+            t_find_walkable_edges = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.FindWalkableTriangles(obstacles);
+            t_find_walkable_triangles = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.ResolveObstacleHullEdgesForComponentCount(nav_mesh.unwalkable_components_count);
+            t_resolve_obstacle_hull_edges = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateHullEdgeTriangulationEdgeToObstacleIndices();
+            t_calculate_hull_edge_indices = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateSizeOfSmallestHullEdge();
+            t_calculate_smallest_hull_edge = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CreateTriangulationSearch();
+            t_create_triangulation_search = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CreateVisitedTriangles();
+            t_create_visited_triangles = std::chrono::high_resolution_clock::now();
+            nav_mesh.build_version++;
         }
-        const auto t_add_obstacles = std::chrono::high_resolution_clock::now();
+        else
+        {
+            nav_mesh.triangle_walkable_region_ids.clear();
+            nav_mesh.unwalkable_components_count = obstacles.size();
 
-        nav_mesh.delaunator.Create(nav_mesh.allPoints);
-        nav_mesh.delaunator.ClearTemporaryLists();
-        const auto t_delaunator = std::chrono::high_resolution_clock::now();
-        nav_mesh.constrainautor.Create(nav_mesh.delaunator, constraint_edges, reason);
-        nav_mesh.constrainautor.ClearTemporaryLists();
-        const auto t_constrainautor = std::chrono::high_resolution_clock::now();
+            vector<Float2> world_bound_corners = nav_mesh.GetSubdividedWorldBoundEdges(obstacles);
+            nav_mesh.totalNumberOfWorldBoundCorners = world_bound_corners.size();
+            t_get_subdivided_world_bound_edges = std::chrono::high_resolution_clock::now();
 
-        nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
-        nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);
-        nav_mesh.CalculateTriangleBounds();
-        const auto t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
+            nav_mesh.allPoints.clear();
+            nav_mesh.obstacleWalkabilityIndices.clear();
+            nav_mesh.isObstacleCornerIntersectingWithWorldBounds.clear();
+            int world_bound_corners_count = world_bound_corners.size();
+            for (int i = 0; i < world_bound_corners_count; i++)
+            {
+                nav_mesh.allPoints.push_back(world_bound_corners[i]);
+                nav_mesh.obstacleWalkabilityIndices.push_back(-1);
+                nav_mesh.isObstacleCornerIntersectingWithWorldBounds.push_back(false);
+            }
+            t_points_clear = std::chrono::high_resolution_clock::now();
 
-        nav_mesh.CalculateTriangleCentroids();
-        const auto t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
-        nav_mesh.CalculateEdgesAroundPointsMap();
-        const auto t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
-        nav_mesh.FindWalkableEdges(obstacles);
-        const auto t_find_walkable_edges = std::chrono::high_resolution_clock::now();
-        nav_mesh.FindWalkableTriangles(obstacles);
-        const auto t_find_walkable_triangles = std::chrono::high_resolution_clock::now();
-        nav_mesh.ResolveObstacleHullEdges(obstacles);
-        const auto t_resolve_obstacle_hull_edges = std::chrono::high_resolution_clock::now();
-        nav_mesh.CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-        const auto t_calculate_hull_edge_indices = std::chrono::high_resolution_clock::now();
-        nav_mesh.CalculateSizeOfSmallestHullEdge();
-        const auto t_calculate_smallest_hull_edge = std::chrono::high_resolution_clock::now();
-        nav_mesh.CreateTriangulationSearch();
-        const auto t_create_triangulation_search = std::chrono::high_resolution_clock::now();
-        nav_mesh.CreateVisitedTriangles();
-        const auto t_create_visited_triangles = std::chrono::high_resolution_clock::now();
+            vector<ConstraintEdge> constraint_edges;
+            if (obstacles.size() > 0)
+            {
+                nav_mesh.AddObstaclesWithConstraints(
+                    obstacles,
+                    constraint_edges,
+                    nav_mesh.allPoints,
+                    nav_mesh.obstacleWalkabilityIndices,
+                    nav_mesh.obstacleIntersections,
+                    nav_mesh.isObstacleCornerIntersectingWithWorldBounds);
+            }
+            t_add_obstacles = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.delaunator.Create(nav_mesh.allPoints);
+            nav_mesh.delaunator.ClearTemporaryLists();
+            t_delaunator = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.constrainautor.Create(nav_mesh.delaunator, constraint_edges, reason);
+            nav_mesh.constrainautor.ClearTemporaryLists();
+            t_constrainautor = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
+            nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);
+            nav_mesh.CalculateTriangleBounds();
+            t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateTriangleCentroids();
+            t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateEdgesAroundPointsMap();
+            t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.FindWalkableEdges(obstacles);
+            t_find_walkable_edges = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.FindWalkableTriangles(obstacles);
+            t_find_walkable_triangles = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.ResolveObstacleHullEdges(obstacles);
+            t_resolve_obstacle_hull_edges = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateHullEdgeTriangulationEdgeToObstacleIndices();
+            t_calculate_hull_edge_indices = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CalculateSizeOfSmallestHullEdge();
+            t_calculate_smallest_hull_edge = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CreateTriangulationSearch();
+            t_create_triangulation_search = std::chrono::high_resolution_clock::now();
+
+            nav_mesh.CreateVisitedTriangles();
+            t_create_visited_triangles = std::chrono::high_resolution_clock::now();
+            nav_mesh.build_version++;
+        }
 
         const int allPointsCount = nav_mesh.allPoints.size();
         const double dt_GetSubdividedWorldBoundEdges = std::chrono::duration<double, std::milli>(t_get_subdivided_world_bound_edges - t_initial).count();

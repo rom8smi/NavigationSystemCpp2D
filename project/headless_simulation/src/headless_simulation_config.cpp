@@ -24,6 +24,7 @@ namespace rts
         config.export_debug_nav_mesh = true;
         config.measurement_mode = "performance";
         config.crowd_solver = "pbd";
+        config.nav_mesh_builder = "legacy";
         config.correctness_sample_interval = 10;
         config.report_interval_seconds = 1.0f;
         config.cpu_budget = 1.0f;
@@ -155,6 +156,10 @@ namespace rts
         if (document.try_get_string(root, "crowd_solver", string_value))
         {
             config.crowd_solver = string_value;
+        }
+        if (document.try_get_string(root, "nav_mesh_builder", string_value))
+        {
+            config.nav_mesh_builder = string_value;
         }
         if (document.try_get_int(root, "correctness_sample_interval", integer_value))
         {
@@ -365,6 +370,16 @@ namespace rts
                 index++;
                 config.crowd_solver = argv[index];
             }
+            else if (argument == "--nav-mesh-builder")
+            {
+                if (index + 1 >= argc)
+                {
+                    out_error = "Missing value for --nav-mesh-builder";
+                    return false;
+                }
+                index++;
+                config.nav_mesh_builder = argv[index];
+            }
             else if (argument == "--correctness-sample-interval")
             {
                 if (index + 1 >= argc)
@@ -485,6 +500,12 @@ namespace rts
             out_error = "Invalid --crowd-solver (expected legacy, damped, or pbd): " + config.crowd_solver;
             return false;
         }
+        if (config.nav_mesh_builder != "legacy" &&
+            config.nav_mesh_builder != "fixed_point")
+        {
+            out_error = "Invalid --nav-mesh-builder (expected legacy or fixed_point): " + config.nav_mesh_builder;
+            return false;
+        }
 
         return true;
     }
@@ -506,6 +527,7 @@ namespace rts
         printf("                                      building_detour, dense_crowd_crossing\n");
         printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
         printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd (default: pbd)\n");
+        printf("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point (default: legacy)\n");
         printf("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)\n");
         printf("  --steps <count>                   Number of simulation steps per scene (default: 1000)\n");
         printf("  --sim-seconds <seconds>           Simulated seconds per scene (converted using delta)\n");

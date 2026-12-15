@@ -4,6 +4,7 @@
 #include "rts/math/rgba_presets.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
 #include "rts/navigation/crowd_solver_mode.hpp"
+#include "rts/navigation/nav_mesh_builder_mode.hpp"
 #include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 #include "rts/math/math_utils.hpp"
 
@@ -25,6 +26,7 @@ namespace rts
         last_highlighted_show_nav_mesh = true;
         last_highlighted_recording = false;
         last_highlighted_crowd_solver_mode = -1;
+        last_highlighted_nav_mesh_builder_mode = -1;
         highlights_initialized = false;
         is_visible = true;
     }
@@ -52,6 +54,7 @@ namespace rts
         button_names.push_back("Pause");
         button_names.push_back("Control: Camera");
         button_names.push_back("Solver: PBD");
+        button_names.push_back("NavMesh: Legacy");
         button_names.push_back("Show Paths");
         button_names.push_back("Hide NavMesh");
         button_names.push_back("Record");
@@ -80,6 +83,7 @@ namespace rts
         scene_indices.push_back(BUTTON_PAUSE_TOGGLE);
         scene_indices.push_back(BUTTON_CONTROL_MODE_TOGGLE);
         scene_indices.push_back(BUTTON_CROWD_SOLVER_TOGGLE);
+        scene_indices.push_back(BUTTON_NAVMESH_BUILDER_TOGGLE);
         scene_indices.push_back(BUTTON_PATHS_TOGGLE);
         scene_indices.push_back(BUTTON_NAVMESH_TOGGLE);
         scene_indices.push_back(BUTTON_RECORD_SNAPSHOTS_TOGGLE);
@@ -225,6 +229,13 @@ namespace rts
                 navigation_system.agentsMover.crowd_solver_mode =
                     (navigation_system.agentsMover.crowd_solver_mode + 1) % CrowdSolverMode::COUNT;
             }
+            else if (scene_index == BUTTON_NAVMESH_BUILDER_TOGGLE)
+            {
+                navigation_system.navMesh.builder_mode =
+                    (navigation_system.navMesh.builder_mode + 1) % NavMeshBuilderMode::COUNT;
+                navigation_tests_system.refresh_navmesh(navigation_system, godot_world);
+                navigation_system.agentsMover.force_walkable_check_next_step = true;
+            }
             else if (scene_index == BUTTON_PATHS_TOGGLE)
             {
                 demo_interaction_system.show_paths = !demo_interaction_system.show_paths;
@@ -268,7 +279,8 @@ namespace rts
             demo_interaction_system.show_paths,
             demo_interaction_system.show_nav_mesh,
             snapshot_recorder.is_recording,
-            navigation_system.agentsMover.crowd_solver_mode);
+            navigation_system.agentsMover.crowd_solver_mode,
+            navigation_system.navMesh.builder_mode);
     }
 
     void NavigationTestsUISystem::update_button_visuals(
@@ -279,7 +291,8 @@ namespace rts
         bool show_paths,
         bool show_nav_mesh,
         bool is_recording,
-        int crowd_solver_mode)
+        int crowd_solver_mode,
+        int nav_mesh_builder_mode)
     {
         if (highlights_initialized &&
             last_highlighted_scene_index == current_scene_index &&
@@ -288,7 +301,8 @@ namespace rts
             last_highlighted_show_paths == show_paths &&
             last_highlighted_show_nav_mesh == show_nav_mesh &&
             last_highlighted_recording == is_recording &&
-            last_highlighted_crowd_solver_mode == crowd_solver_mode)
+            last_highlighted_crowd_solver_mode == crowd_solver_mode &&
+            last_highlighted_nav_mesh_builder_mode == nav_mesh_builder_mode)
         {
             return;
         }
@@ -336,6 +350,19 @@ namespace rts
                     button_texts.set_text(ui_renderer, "[center]Solver: Legacy[/center]", i);
                 }
             }
+            else if (button_id == BUTTON_NAVMESH_BUILDER_TOGGLE)
+            {
+                if (nav_mesh_builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, solver_pbd_color);
+                    button_texts.set_text(ui_renderer, "[center]NavMesh: FixedPoint[/center]", i);
+                }
+                else
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, default_color);
+                    button_texts.set_text(ui_renderer, "[center]NavMesh: Legacy[/center]", i);
+                }
+            }
             else if (button_id == BUTTON_PATHS_TOGGLE)
             {
                 button_colors.ui_elements[i].set_color(ui_renderer, show_paths ? paths_on_color : default_color);
@@ -371,6 +398,7 @@ namespace rts
         last_highlighted_show_nav_mesh = show_nav_mesh;
         last_highlighted_recording = is_recording;
         last_highlighted_crowd_solver_mode = crowd_solver_mode;
+        last_highlighted_nav_mesh_builder_mode = nav_mesh_builder_mode;
         highlights_initialized = true;
     }
 
