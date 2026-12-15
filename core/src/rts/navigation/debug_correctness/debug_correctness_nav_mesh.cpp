@@ -17,29 +17,17 @@ namespace rts
         out_constraint_edges.clear();
         out_obstacle_intersections.clear();
 
-        NavMesh scratch;
-        scratch.worldBounds = nav_mesh.worldBounds;
+        LegacyNavMeshBuilder scratch_builder;
         vector<Obstacle> obstacles_copy = obstacles;
-        vector<Float2> world_bound_corners = scratch.GetSubdividedWorldBoundEdges(obstacles_copy);
-        int world_bound_corners_count = world_bound_corners.size();
-
-        for (int i = 0; i < world_bound_corners_count; i++)
-        {
-            scratch.allPoints.push_back(world_bound_corners[i]);
-            scratch.obstacleWalkabilityIndices.push_back(-1);
-            scratch.isObstacleCornerIntersectingWithWorldBounds.push_back(false);
-        }
-
-        if (obstacles_copy.size() > 0)
-        {
-            scratch.AddObstaclesWithConstraints(
-                obstacles_copy,
-                out_constraint_edges,
-                scratch.allPoints,
-                scratch.obstacleWalkabilityIndices,
-                out_obstacle_intersections,
-                scratch.isObstacleCornerIntersectingWithWorldBounds);
-        }
+        vector<Float2> scratch_points;
+        int scratch_world_bound_corners = 0;
+        scratch_builder.BuildArrangement(
+            obstacles_copy,
+            nav_mesh.worldBounds,
+            scratch_points,
+            out_constraint_edges,
+            out_obstacle_intersections,
+            scratch_world_bound_corners);
     }
 
     int DebugCorrectnessNavMesh::count_failed_constrained_edges(

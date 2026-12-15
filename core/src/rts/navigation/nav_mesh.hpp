@@ -11,6 +11,7 @@
 #include "get_nearest_walkable_position_result.hpp"
 #include "triangulation_grid_search.hpp"
 #include "nav_mesh_builder_mode.hpp"
+#include "nav_mesh_builders/legacy_nav_mesh_builder.hpp"
 #include "nav_mesh_builders/fixed_point_grid_nav_mesh_builder.hpp"
 
 using namespace std;
@@ -28,67 +29,6 @@ namespace rts
         vector<Float2> allTriangleCentroids;
         vector<DelaunatorEdge> allEdges;
 
-        int centroid_grid_resolution;
-        float centroid_grid_minimum_x;
-        float centroid_grid_maximum_x;
-        float centroid_grid_minimum_y;
-        float centroid_grid_maximum_y;
-        float centroid_grid_inverse_cell_x;
-        float centroid_grid_inverse_cell_y;
-        vector<int> centroid_grid_cell_starts;
-        vector<int> centroid_grid_cell_counts;
-        vector<int> centroid_grid_write_offsets;
-        vector<int> centroid_grid_triangles;
-        vector<int> centroid_grid_triangle_cells;
-
-        vector<Float2> segment_starts;
-        vector<Float2> segment_ends;
-        vector<float> segment_minimum_x;
-        vector<float> segment_maximum_x;
-        vector<float> segment_minimum_y;
-        vector<float> segment_maximum_y;
-        vector<int> segment_obstacle_indices;
-        vector<int> segment_cell_minimum_x;
-        vector<int> segment_cell_maximum_x;
-        vector<int> segment_cell_minimum_y;
-        vector<int> segment_cell_maximum_y;
-        vector<int> obstacle_corner_offsets;
-
-        vector<int> segment_grid_cell_starts;
-        vector<int> segment_grid_cell_counts;
-        vector<int> segment_grid_write_offsets;
-        vector<int> segment_grid_entries;
-        vector<int> segment_grid_temporary_cells;
-        vector<int> segment_grid_temporary_segments;
-        vector<int> segment_visited_stamps;
-        vector<int> segment_candidates;
-
-        vector<int> corner_intersection_heads;
-        vector<int> corner_intersection_counts;
-        vector<Float2> intersection_points_pool;
-        vector<int> intersection_partner_records;
-        vector<int> intersection_new_point_indices;
-        vector<int> intersection_next_records;
-
-        vector<int> constraint_segments_begin;
-        vector<int> constraint_segments_end;
-        vector<int> corner_intersection_records;
-        vector<int> sorted_intersection_indices;
-        vector<float> square_distances_from_initial_point;
-
-        vector<int> polygon_row_edge_counts;
-        vector<int> polygon_row_edge_starts;
-        vector<int> polygon_row_edge_write_offsets;
-        vector<float> polygon_row_minimum_x;
-        vector<float> polygon_row_maximum_x;
-        vector<int> polygon_row_temporary_rows;
-        vector<int> polygon_row_temporary_edges;
-        vector<int> polygon_row_edges;
-        vector<float> polygon_edge_x0;
-        vector<float> polygon_edge_y0;
-        vector<float> polygon_edge_x1;
-        vector<float> polygon_edge_y1;
-
         vector<vector<int>> edgesAroundPointsMap;
 
         vector<int> unwalkableTriangles;
@@ -98,8 +38,6 @@ namespace rts
         vector<int> trianglesWalkability;
         vector<int> allToUnwalkableTriangleIndices;
         vector<vector<int>> obstacleIntersections;
-        vector<int> obstacleWalkabilityIndices;
-        vector<bool> isObstacleCornerIntersectingWithWorldBounds;
         vector<int> obstacleHullEdges;
         vector<vector<int>> obstacleHullEdgesByObstacles;
         vector<int> obstacleHullEdgeObstacleIndices;
@@ -115,6 +53,7 @@ namespace rts
         int unwalkable_components_count;
         vector<int> triangle_walkable_region_ids;
         vector<ConstraintEdge> last_constraint_edges;
+        LegacyNavMeshBuilder legacy_builder;
         FixedPointGridNavMeshBuilder fixed_point_builder;
         Random random;
         TriangulationGridSearch allTriangulationGridSearch;
@@ -123,38 +62,14 @@ namespace rts
         NavMesh();
         void Create(vector<Obstacle> &obstacles, float worldSize, const string &reason);
         void Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason);
-        vector<Float2> GetSubdividedWorldBoundEdges(vector<Obstacle> &obstacles);
-        void SubdivideAndBuildConstrainedTriangulation(vector<Obstacle> &obstacles, const string &reason);
         void FindWalkableTriangles(vector<Obstacle> &obstacles);
-        void MarkObstacleTrianglesInGrid(
-            vector<Float2> &obstacle_corners,
-            int mark_value,
-            bool check_unmarked_only);
-        void FindWalkableEdges(vector<Obstacle> &obstacles);
         void CalculateSizeOfSmallestHullEdge();
         void CalculateTriangleBounds();
         void CalculateTriangleCentroidsArrayOnly();
-        void CalculateTriangleCentroids();
         void CreateTriangulationSearch();
         void CalculateEdgesAroundPointsMap();
         void CalculateHullEdgeTriangulationEdgeToObstacleIndices();
         void CreateVisitedTriangles();
-        vector<Float2> GetDefaultWorldBounds();
-        void AddObstacles(vector<Obstacle> &obstacles);
-        void AddObstaclesWithConstraints(
-            vector<Obstacle> &obstacles,
-            vector<ConstraintEdge> &constraintEdges,
-            vector<Float2> &newPoints,
-            vector<int> &newObstacleWalkablityIndices,
-            vector<vector<int>> &newObstacleIntersections,
-            vector<bool> &newIsObstacleCornerIntersectingWithWorldBounds);
-        void SplitCollinearConstrainedEdges(
-            vector<ConstraintEdge> &constraintEdges,
-            vector<Float2> &newPoints, float epsilon);
-        void DuplicateLineSegmentsTest(vector<ConstraintEdge> &constraintEdges);
-        // bool IsSegmentAdded(int p, int q, vector<ConstraintEdge> &constraintEdges);
-        void AddObstacle(vector<Obstacle> &obstacles,
-                         int obstacleIndex);
         void ResolveObstacleHullEdges(vector<Obstacle> &obstacles);
         void ResolveObstacleHullEdgesForComponentCount(int components_count);
         int FindTriangleForPoint(Float2 point);
