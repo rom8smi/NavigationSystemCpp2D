@@ -23,7 +23,7 @@ namespace rts
         config.debug_agents_mover_interval = 3;
         config.export_debug_nav_mesh = true;
         config.measurement_mode = "performance";
-        config.crowd_solver = "legacy";
+        config.crowd_solver = "pbd";
         config.correctness_sample_interval = 10;
         config.report_interval_seconds = 1.0f;
         config.cpu_budget = 1.0f;
@@ -505,7 +505,7 @@ namespace rts
         printf("                                    Diagnostics: head_on_pair, opposing_corridor,\n");
         printf("                                      building_detour, dense_crowd_crossing\n");
         printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
-        printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd (default: legacy)\n");
+        printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd (default: pbd)\n");
         printf("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)\n");
         printf("  --steps <count>                   Number of simulation steps per scene (default: 1000)\n");
         printf("  --sim-seconds <seconds>           Simulated seconds per scene (converted using delta)\n");

@@ -51,7 +51,7 @@ namespace rts
         button_names.push_back("DenseCrowdCrossing");
         button_names.push_back("Pause");
         button_names.push_back("Control: Camera");
-        button_names.push_back("Solver: Legacy");
+        button_names.push_back("Solver: PBD");
         button_names.push_back("Show Paths");
         button_names.push_back("Hide NavMesh");
         button_names.push_back("Record");

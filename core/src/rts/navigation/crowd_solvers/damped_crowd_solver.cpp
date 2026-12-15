@@ -1,0 +1,555 @@
+#include "damped_crowd_solver.hpp"
+#include "rts/math/math_utils.hpp"
+
+namespace rts
+{
+    DampedCrowdSolver::DampedCrowdSolver()
+    {
+        epsilon = 0.001f;
+    }
+
+    void DampedCrowdSolver::AccumulateDampedOverlapAvoidance(
+        const Float2 &relative,
+        float distance_square,
+        float radii_sum,
+        bool is_soft_avoidance,
+        bool is_opposing_flow,
+        const Float2 &right_dir,
+        float epsilon,
+        int agent_index,
+        int neighbour_index,
+        Float2 &avoidance_velocity,
+        Float2 &soft_avoidance_velocity,
+        bool &has_soft_avoidance,
+        float &power_factor_sum)
+    {
+        if (distance_square < epsilon)
+        {
+            distance_square = epsilon;
+        }
+
+        float distance = MathUtils::sqrt(distance_square);
+        float inverse_distance = 1.0f / distance;
+        Float2 normal = Float2(relative.x * inverse_distance, relative.y * inverse_distance);
+        float overlap_ratio = MathUtils::clamp01((radii_sum - distance) / radii_sum);
+
+        if (is_soft_avoidance)
+        {
+            soft_avoidance_velocity += normal * (0.35f + 0.65f * overlap_ratio);
+            has_soft_avoidance = true;
+        }
+        else
+        {
+            float overlap_sqr = overlap_ratio * overlap_ratio;
+            float weight = 6.0f * overlap_ratio + 45.0f * overlap_sqr + 250.0f * overlap_sqr * overlap_ratio;
+            avoidance_velocity += normal * weight;
+            power_factor_sum += weight;
+            if (is_opposing_flow)
+            {
+                float lateral = relative.x * right_dir.x + relative.y * right_dir.y;
+                float side_sign = 0.0f;
+                if (lateral > 0.05f * radii_sum)
+                {
+                    side_sign = 1.0f;
+                }
+                else if (lateral < -0.05f * radii_sum)
+                {
+                    side_sign = -1.0f;
+                }
+                else
+                {
+                    side_sign = (((agent_index + neighbour_index) & 1) == 0) ? 1.0f : -1.0f;
+                }
+                avoidance_velocity += right_dir * (side_sign * 0.18f * overlap_ratio);
+            }
+        }
+    }
+
+    void DampedCrowdSolver::CalculateDampedFinalVelocities(
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        NavMesh &navMesh,
+        float deltaTime,
+        int i,
+        bool force_walkable_check)
+    {
+        float previous_density = agents[i].density;
+        float density = MathUtils::clamp01(agents[i].powerFactorSum / 10.0f);
+        density = 0.9f * previous_density + 0.1f * density;
+        agents[i].density = density;
+
+        Float2 final_velocity = agents[i].finalVelocity;
+        float current_velocity_smoothing_factor = MathUtils::interpolate_clamped(density, 0.0f, 1.0f, 0.82f, 0.96f);
+        float speed_delta_time = agents[i].speed * deltaTime;
+        Float2 desired_velocity = agents[i].pathVelocity + agents[i].localAvoidanceVelocity;
+        float desired_len_sqr = desired_velocity.length_squared();
+
+        if (desired_len_sqr <= 1e-8f)
+        {
+            final_velocity = final_velocity * current_velocity_smoothing_factor;
+            if (final_velocity.length_squared() < 1e-8f)
+            {
+                final_velocity = Float2(0.0f, 0.0f);
+                if (!force_walkable_check)
+                {
+                    agents[i].finalVelocity = Float2(0.0f, 0.0f);
+                    return;
+                }
+            }
+        }
+        else
+        {
+            Float2 target_step = desired_len_sqr > 1.0f
+                ? (desired_velocity.normalized() * speed_delta_time)
+                : (desired_velocity * speed_delta_time);
+            final_velocity = final_velocity * current_velocity_smoothing_factor +
+                             target_step * (1.0f - current_velocity_smoothing_factor);
+        }
+
+        Float2 current_position = agentPositions[i];
+        Float2 new_position = current_position + final_velocity;
+        GetNearestWalkablePositionResult get_nearest_walkable_position_result = navMesh.TryMoveToWalkableArea(new_position);
+
+        if (get_nearest_walkable_position_result.wasMoved)
+        {
+            new_position = get_nearest_walkable_position_result.position;
+            final_velocity = new_position - current_position;
+
+            if (final_velocity.length_squared() > speed_delta_time * speed_delta_time)
+            {
+                final_velocity = final_velocity.normalized() * speed_delta_time;
+            }
+            agents[i].wall_contact_steps++;
+        }
+        else
+        {
+            agents[i].wall_contact_steps = 0;
+        }
+
+        agents[i].finalVelocity = final_velocity;
+        agentPositions[i] += final_velocity;
+    }
+
+    void DampedCrowdSolver::CalculateVelocitiesDirect(
+        CrowdSpatialGrid &spatial_grid,
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
+        NavMesh &navMesh,
+        float deltaTime,
+        bool force_walkable_check)
+    {
+        int agents_count = agents.size();
+        float inverse_delta_time = deltaTime > 1e-6f ? (1.0f / deltaTime) : 0.0f;
+        spatial_grid.PopulateAgentGridCache(agents, agentTypes, inverse_delta_time);
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            int agent_type_index = agents[i].agentTypeIndex;
+            if (!agentTypes[agent_type_index].isStatic)
+            {
+                Float2 agent_position = agentPositions[i];
+                float radius = spatial_grid.grid_agent_radius[i];
+                Float2 path_dir = agents[i].pathVelocity;
+                Float2 right_dir = Float2(path_dir.y, -path_dir.x);
+                float agent_speed = agents[i].speed;
+                Float2 to_destination = agents[i].destination - agent_position;
+                float dist_to_dest_sqr = to_destination.length_squared();
+                float destination_min_sqr = 4.0f * radius * radius;
+                bool can_predict_avoidance =
+                    agents[i].followingPath &&
+                    agents[i].powerFactorSum == 0.0f &&
+                    agents[i].density < 0.15f &&
+                    agents[i].wall_contact_steps == 0 &&
+                    agent_speed > 0.001f &&
+                    path_dir.length_squared() > 0.5f &&
+                    dist_to_dest_sqr > destination_min_sqr;
+
+                Float2 avoidance_velocity = Float2(0.0f, 0.0f);
+                Float2 soft_avoidance_velocity = Float2(0.0f, 0.0f);
+                bool has_soft_avoidance = false;
+                float power_factor_sum = 0.0f;
+
+                if (!can_predict_avoidance)
+                {
+                    for (int j = 0; j < agents_count; j++)
+                    {
+                        if (j != i)
+                        {
+                            Float2 relative = agent_position - agentPositions[j];
+                            float distance_square = relative.length_squared();
+                            float radii_sum = radius + spatial_grid.grid_agent_radius[j];
+                            float radii_sum_square = radii_sum * radii_sum;
+                            if (distance_square < radii_sum_square)
+                            {
+                                bool is_opposing_flow =
+                                    agents[i].followingPath &&
+                                    agents[j].followingPath &&
+                                    (path_dir.x * agents[j].pathVelocity.x + path_dir.y * agents[j].pathVelocity.y) < -0.2f;
+                                AccumulateDampedOverlapAvoidance(
+                                    relative,
+                                    distance_square,
+                                    radii_sum,
+                                    spatial_grid.grid_agent_is_soft[j] != 0,
+                                    is_opposing_flow,
+                                    right_dir,
+                                    epsilon,
+                                    i,
+                                    j,
+                                    avoidance_velocity,
+                                    soft_avoidance_velocity,
+                                    has_soft_avoidance,
+                                    power_factor_sum);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    float my_vx = path_dir.x * agent_speed;
+                    float my_vy = path_dir.y * agent_speed;
+                    float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
+                    float destination_factor = 1.0f;
+                    float destination_full_sqr = 25.0f * radius * radius;
+                    if (dist_to_dest_sqr < destination_full_sqr)
+                    {
+                        float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
+                        destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
+                    }
+                    float agent_predict_scale = density_factor * destination_factor;
+                    float agent_speed_sqr = agent_speed * agent_speed;
+                    float min_closing_sqr = 0.04f * agent_speed_sqr;
+                    float min_other_approach_sqr = 0.01f * agent_speed_sqr;
+                    float predictive_lateral_steer = 0.0f;
+
+                    for (int j = 0; j < agents_count; j++)
+                    {
+                        if (j != i)
+                        {
+                            Float2 relative = agent_position - agentPositions[j];
+                            float distance_square = relative.length_squared();
+                            float radii_sum = radius + spatial_grid.grid_agent_radius[j];
+                            float radii_sum_square = radii_sum * radii_sum;
+
+                            if (distance_square < radii_sum_square)
+                            {
+                                bool is_opposing_flow =
+                                    agents[i].followingPath &&
+                                    agents[j].followingPath &&
+                                    (path_dir.x * agents[j].pathVelocity.x + path_dir.y * agents[j].pathVelocity.y) < -0.2f;
+                                AccumulateDampedOverlapAvoidance(
+                                    relative,
+                                    distance_square,
+                                    radii_sum,
+                                    spatial_grid.grid_agent_is_soft[j] != 0,
+                                    is_opposing_flow,
+                                    right_dir,
+                                    epsilon,
+                                    i,
+                                    j,
+                                    avoidance_velocity,
+                                    soft_avoidance_velocity,
+                                    has_soft_avoidance,
+                                    power_factor_sum);
+                            }
+                            else if (power_factor_sum == 0.0f &&
+                                     !has_soft_avoidance &&
+                                     distance_square < 12.25f * radii_sum_square &&
+                                     spatial_grid.grid_agent_is_soft[j] == 0)
+                            {
+                                float other_vx = spatial_grid.grid_agent_vel_x[j];
+                                float other_vy = spatial_grid.grid_agent_vel_y[j];
+                                float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
+                                if (other_speed_sqr > 1e-8f)
+                                {
+                                    float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
+                                    if (velocity_alignment <= 0.0f ||
+                                        (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
+                                    {
+                                        float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
+                                        if (other_approach_dot > 0.0f &&
+                                            other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
+                                        {
+                                            float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
+                                            if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
+                                            {
+                                                float rel_vx = my_vx - other_vx;
+                                                float rel_vy = my_vy - other_vy;
+                                                float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
+                                                if (rel_dot_to_neighbour > 0.0f &&
+                                                    rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                                {
+                                                    CrowdSpatialGrid::AccumulatePredictiveAvoidanceFromCpa(
+                                                        relative,
+                                                        distance_square,
+                                                        radii_sum,
+                                                        right_dir,
+                                                        agent_speed,
+                                                        velocity_alignment,
+                                                        other_speed_sqr,
+                                                        other_approach_dot,
+                                                        forward_dot,
+                                                        rel_vx,
+                                                        rel_vy,
+                                                        rel_dot_to_neighbour,
+                                                        predictive_lateral_steer);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (power_factor_sum == 0.0f &&
+                        !has_soft_avoidance &&
+                        predictive_lateral_steer != 0.0f)
+                    {
+                        float clamped_steer = MathUtils::clamp(predictive_lateral_steer * agent_predict_scale, -1.0f, 1.0f);
+                        avoidance_velocity = right_dir * clamped_steer;
+                    }
+                }
+
+                if (has_soft_avoidance)
+                {
+                    soft_avoidance_velocity.normalize();
+                    soft_avoidance_velocity = soft_avoidance_velocity * (agents[i].pathVelocity.length() * 0.8f);
+                    avoidance_velocity += soft_avoidance_velocity;
+                }
+
+                agents[i].localAvoidanceVelocity = avoidance_velocity;
+                agents[i].powerFactorSum = power_factor_sum;
+                CalculateDampedFinalVelocities(agents, agentPositions, navMesh, deltaTime, i, force_walkable_check);
+            }
+        }
+    }
+
+    void DampedCrowdSolver::CalculateVelocitiesWithSpatialGrid(
+        CrowdSpatialGrid &spatial_grid,
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
+        NavMesh &navMesh,
+        float deltaTime,
+        bool force_walkable_check)
+    {
+        int agents_count = agents.size();
+        float inverse_delta_time = deltaTime > 1e-6f ? (1.0f / deltaTime) : 0.0f;
+        spatial_grid.PopulateAgentGridCache(agents, agentTypes, inverse_delta_time);
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            int agent_type_index = agents[i].agentTypeIndex;
+            if (!agentTypes[agent_type_index].isStatic)
+            {
+                Float2 agent_position = agentPositions[i];
+                float radius = spatial_grid.grid_agent_radius[i];
+                int cell_x = spatial_grid.grid_agent_cell_x[i];
+                int cell_y = spatial_grid.grid_agent_cell_y[i];
+
+                Float2 path_dir = agents[i].pathVelocity;
+                Float2 right_dir = Float2(path_dir.y, -path_dir.x);
+                float agent_speed = agents[i].speed;
+                Float2 to_destination = agents[i].destination - agent_position;
+                float dist_to_dest_sqr = to_destination.length_squared();
+                float destination_min_sqr = 4.0f * radius * radius;
+                bool can_predict_avoidance =
+                    agents[i].followingPath &&
+                    agents[i].powerFactorSum == 0.0f &&
+                    agents[i].density < 0.15f &&
+                    agents[i].wall_contact_steps == 0 &&
+                    agent_speed > 0.001f &&
+                    path_dir.length_squared() > 0.5f &&
+                    dist_to_dest_sqr > destination_min_sqr;
+
+                Float2 avoidance_velocity = Float2(0.0f, 0.0f);
+                Float2 soft_avoidance_velocity = Float2(0.0f, 0.0f);
+                bool has_soft_avoidance = false;
+                float power_factor_sum = 0.0f;
+
+                if (!can_predict_avoidance)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int target_cell_x = cell_x + dx;
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            int target_cell_y = cell_y + dy;
+                            int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
+                            int neighbour = spatial_grid.grid_cell_heads[bucket];
+
+                            while (neighbour != -1)
+                            {
+                                if (neighbour != i &&
+                                    spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
+                                    spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
+                                {
+                                    Float2 relative = agent_position - agentPositions[neighbour];
+                                    float distance_square = relative.length_squared();
+                                    float radii_sum = radius + spatial_grid.grid_agent_radius[neighbour];
+                                    float radii_sum_square = radii_sum * radii_sum;
+                                    if (distance_square < radii_sum_square)
+                                    {
+                                        bool is_opposing_flow =
+                                            agents[i].followingPath &&
+                                            agents[neighbour].followingPath &&
+                                            (path_dir.x * agents[neighbour].pathVelocity.x + path_dir.y * agents[neighbour].pathVelocity.y) < -0.2f;
+                                        AccumulateDampedOverlapAvoidance(
+                                            relative,
+                                            distance_square,
+                                            radii_sum,
+                                            spatial_grid.grid_agent_is_soft[neighbour] != 0,
+                                            is_opposing_flow,
+                                            right_dir,
+                                            epsilon,
+                                            i,
+                                            neighbour,
+                                            avoidance_velocity,
+                                            soft_avoidance_velocity,
+                                            has_soft_avoidance,
+                                            power_factor_sum);
+                                    }
+                                }
+
+                                neighbour = spatial_grid.grid_agent_next[neighbour];
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    float my_vx = path_dir.x * agent_speed;
+                    float my_vy = path_dir.y * agent_speed;
+                    float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
+                    float destination_factor = 1.0f;
+                    float destination_full_sqr = 25.0f * radius * radius;
+                    if (dist_to_dest_sqr < destination_full_sqr)
+                    {
+                        float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
+                        destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
+                    }
+                    float agent_predict_scale = density_factor * destination_factor;
+                    float agent_speed_sqr = agent_speed * agent_speed;
+                    float min_closing_sqr = 0.04f * agent_speed_sqr;
+                    float min_other_approach_sqr = 0.01f * agent_speed_sqr;
+                    float predictive_lateral_steer = 0.0f;
+
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int target_cell_x = cell_x + dx;
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            int target_cell_y = cell_y + dy;
+                            int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
+                            int neighbour = spatial_grid.grid_cell_heads[bucket];
+
+                            while (neighbour != -1)
+                            {
+                                if (neighbour != i &&
+                                    spatial_grid.grid_agent_cell_x[neighbour] == target_cell_x &&
+                                    spatial_grid.grid_agent_cell_y[neighbour] == target_cell_y)
+                                {
+                                    Float2 relative = agent_position - agentPositions[neighbour];
+                                    float distance_square = relative.length_squared();
+                                    float radii_sum = radius + spatial_grid.grid_agent_radius[neighbour];
+                                    float radii_sum_square = radii_sum * radii_sum;
+
+                                    if (distance_square < radii_sum_square)
+                                    {
+                                        bool is_opposing_flow =
+                                            agents[i].followingPath &&
+                                            agents[neighbour].followingPath &&
+                                            (path_dir.x * agents[neighbour].pathVelocity.x + path_dir.y * agents[neighbour].pathVelocity.y) < -0.2f;
+                                        AccumulateDampedOverlapAvoidance(
+                                            relative,
+                                            distance_square,
+                                            radii_sum,
+                                            spatial_grid.grid_agent_is_soft[neighbour] != 0,
+                                            is_opposing_flow,
+                                            right_dir,
+                                            epsilon,
+                                            i,
+                                            neighbour,
+                                            avoidance_velocity,
+                                            soft_avoidance_velocity,
+                                            has_soft_avoidance,
+                                            power_factor_sum);
+                                    }
+                                    else if (power_factor_sum == 0.0f &&
+                                             !has_soft_avoidance &&
+                                             distance_square < 12.25f * radii_sum_square &&
+                                             spatial_grid.grid_agent_is_soft[neighbour] == 0)
+                                    {
+                                        float other_vx = spatial_grid.grid_agent_vel_x[neighbour];
+                                        float other_vy = spatial_grid.grid_agent_vel_y[neighbour];
+                                        float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
+                                        if (other_speed_sqr > 1e-8f)
+                                        {
+                                            float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
+                                            if (velocity_alignment <= 0.0f ||
+                                                (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
+                                            {
+                                                float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
+                                                if (other_approach_dot > 0.0f &&
+                                                    other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
+                                                {
+                                                    float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
+                                                    if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
+                                                    {
+                                                        float rel_vx = my_vx - other_vx;
+                                                        float rel_vy = my_vy - other_vy;
+                                                        float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
+                                                        if (rel_dot_to_neighbour > 0.0f &&
+                                                            rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                                        {
+                                                            CrowdSpatialGrid::AccumulatePredictiveAvoidanceFromCpa(
+                                                                relative,
+                                                                distance_square,
+                                                                radii_sum,
+                                                                right_dir,
+                                                                agent_speed,
+                                                                velocity_alignment,
+                                                                other_speed_sqr,
+                                                                other_approach_dot,
+                                                                forward_dot,
+                                                                rel_vx,
+                                                                rel_vy,
+                                                                rel_dot_to_neighbour,
+                                                                predictive_lateral_steer);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                neighbour = spatial_grid.grid_agent_next[neighbour];
+                            }
+                        }
+                    }
+
+                    if (power_factor_sum == 0.0f &&
+                        !has_soft_avoidance &&
+                        predictive_lateral_steer != 0.0f)
+                    {
+                        float clamped_steer = MathUtils::clamp(predictive_lateral_steer * agent_predict_scale, -1.0f, 1.0f);
+                        avoidance_velocity = right_dir * clamped_steer;
+                    }
+                }
+
+                if (has_soft_avoidance)
+                {
+                    soft_avoidance_velocity.normalize();
+                    soft_avoidance_velocity = soft_avoidance_velocity * (agents[i].pathVelocity.length() * 0.8f);
+                    avoidance_velocity += soft_avoidance_velocity;
+                }
+
+                agents[i].localAvoidanceVelocity = avoidance_velocity;
+                agents[i].powerFactorSum = power_factor_sum;
+                CalculateDampedFinalVelocities(agents, agentPositions, navMesh, deltaTime, i, force_walkable_check);
+            }
+        }
+    }
+}
