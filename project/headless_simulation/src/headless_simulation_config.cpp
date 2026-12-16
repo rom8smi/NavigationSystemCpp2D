@@ -24,7 +24,7 @@ namespace rts
         config.export_debug_nav_mesh = true;
         config.measurement_mode = "performance";
         config.crowd_solver = "pbd";
-        config.nav_mesh_builder = "legacy";
+        config.nav_mesh_builder = "fixed_point";
         config.correctness_sample_interval = 10;
         config.report_interval_seconds = 1.0f;
         config.cpu_budget = 1.0f;
@@ -527,7 +527,7 @@ namespace rts
         printf("                                      building_detour, dense_crowd_crossing\n");
         printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
         printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd (default: pbd)\n");
-        printf("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point (default: legacy)\n");
+        printf("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point (default: fixed_point)\n");
         printf("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)\n");
         printf("  --steps <count>                   Number of simulation steps per scene (default: 1000)\n");
         printf("  --sim-seconds <seconds>           Simulated seconds per scene (converted using delta)\n");
