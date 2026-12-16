@@ -28,6 +28,10 @@ namespace rts
             vector<Obstacle> &p_obstacles,
             Aabb &p_bounds,
             const string &p_reason);
+        void update_nav_mesh_walkability(
+            NavigationSystem &navigation_system,
+            vector<Obstacle> &p_obstacles,
+            const string &p_reason);
         void rebuild_nav_mesh_if_needed(NavigationSystem &navigation_system);
         void observe_external_nav_mesh_build(
             NavigationSystem &navigation_system,

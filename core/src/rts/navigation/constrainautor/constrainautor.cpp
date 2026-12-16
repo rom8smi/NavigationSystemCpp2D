@@ -68,6 +68,19 @@ namespace rts
         consd.Clear();
     }
 
+    void Constrainautor::ClearTemporaryListsKeepConstrainedEdges()
+    {
+        if (inCircleComparisonMismatchCount > 0)
+        {
+            Debug::log("Constrainautor InCircle comparison mismatches " + to_string(inCircleComparisonMismatchCount));
+        }
+
+        vertMap.clear();
+        dirtyEdges.clear();
+        dirtyEdgeQueued.clear();
+        flips.Clear();
+    }
+
     void Constrainautor::ConstrainOne(int segP1, int segP2, Delaunator &del, const string &reason)
     {
         Debug::index_assert(segP1, vertMap.size(), "bbb2");

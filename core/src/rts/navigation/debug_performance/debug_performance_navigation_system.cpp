@@ -51,6 +51,29 @@ namespace rts
         last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
         navigation_system.nav_mesh_rebuild_needed = false;
         navigation_system.nav_mesh_rebuild_reason = "";
+        navigation_system.nav_mesh_walkability_update_needed = false;
+        navigation_system.nav_mesh_walkability_update_reason = "";
+        navigation_system.agentsMover.force_walkable_check_next_step = true;
+    }
+
+    void DebugPerformanceNavigationSystem::update_nav_mesh_walkability(
+        NavigationSystem &navigation_system,
+        vector<Obstacle> &p_obstacles,
+        const string &p_reason)
+    {
+        if (enable_nav_mesh)
+        {
+            debug_performance_nav_mesh.UpdateWalkabilityOnly(navigation_system.navMesh, p_obstacles, p_reason);
+        }
+        else
+        {
+            navigation_system.navMesh.UpdateWalkabilityOnly(p_obstacles, p_reason);
+        }
+        navigation_system.nav_mesh_updated = true;
+        navigation_system.nav_mesh_build_count++;
+        last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
+        navigation_system.nav_mesh_walkability_update_needed = false;
+        navigation_system.nav_mesh_walkability_update_reason = "";
         navigation_system.agentsMover.force_walkable_check_next_step = true;
     }
 
@@ -60,6 +83,12 @@ namespace rts
         {
             string reason = navigation_system.nav_mesh_rebuild_reason;
             create_nav_mesh(navigation_system, navigation_system.obstacles, navigation_system.paddedWorldBounds, reason);
+            navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
+        }
+        else if (navigation_system.nav_mesh_walkability_update_needed)
+        {
+            string reason = navigation_system.nav_mesh_walkability_update_reason;
+            update_nav_mesh_walkability(navigation_system, navigation_system.obstacles, reason);
             navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
         }
     }
@@ -76,6 +105,7 @@ namespace rts
                 vector<Obstacle> obstacles_copy = navigation_system.obstacles;
                 Aabb bounds_copy = navigation_system.paddedWorldBounds;
                 scratch_nav_mesh.builder_mode = navigation_system.navMesh.builder_mode;
+                scratch_nav_mesh.SetStaticObstaclesCount(navigation_system.navMesh.static_obstacles_count);
                 debug_performance_nav_mesh.Create(scratch_nav_mesh, obstacles_copy, bounds_copy, p_reason);
             }
         }

@@ -581,17 +581,20 @@ namespace rts
         int obstacles_count = obstacles.size();
         for (int i = 0; i < obstacles_count; i++)
         {
-            MarkObstacleTrianglesInGrid(
-                obstacles[i].obstacleCorners,
-                i,
-                true,
-                all_triangle_centroids,
-                out_triangles_walkability);
+            if (obstacles[i].is_walkability_enabled)
+            {
+                MarkObstacleTrianglesInGrid(
+                    obstacles[i].obstacleCorners,
+                    i,
+                    true,
+                    all_triangle_centroids,
+                    out_triangles_walkability);
+            }
         }
 
         for (int i = 0; i < obstacles_count; i++)
         {
-            if (obstacles[i].isWalkable)
+            if (obstacles[i].is_walkability_enabled && obstacles[i].isWalkable)
             {
                 MarkObstacleTrianglesInGrid(
                     obstacles[i].obstacleCorners,

@@ -14,6 +14,10 @@ namespace rts
             vector<Obstacle> &obstacles,
             Aabb &bounds,
             const string &reason);
+        void UpdateWalkabilityOnly(
+            NavMesh &nav_mesh,
+            vector<Obstacle> &obstacles,
+            const string &reason);
     };
 }
 

@@ -11,6 +11,8 @@ namespace rts
         Obstacle obstacle;
         obstacle.obstacleCorners = p_obstacleCorners;
         obstacle.isWalkable = p_isWalkable;
+        obstacle.is_walkability_enabled = true;
+        obstacle.is_dynamic_walkability = false;
         int minSplits = 0;
 
         int obstacle_corners_size = obstacle.obstacleCorners.size();
@@ -54,6 +56,8 @@ namespace rts
         Obstacle obstacle;
         obstacle.obstacleCorners = p_obstacleCorners;
         obstacle.isWalkable = p_isWalkable;
+        obstacle.is_walkability_enabled = true;
+        obstacle.is_dynamic_walkability = false;
         int minSplits = 0;
 
         int initial_obstacle_corners_size = obstacle.obstacleCorners.size();

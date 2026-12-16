@@ -132,7 +132,8 @@ namespace rts
         int obstacles_count = obstacles.size();
         for (int i = 0; i < obstacles_count; i++)
         {
-            if (point.x >= obstacle_aabbs[i].minX - boundary_epsilon &&
+            if (obstacles[i].is_walkability_enabled &&
+                point.x >= obstacle_aabbs[i].minX - boundary_epsilon &&
                 point.x <= obstacle_aabbs[i].maxX + boundary_epsilon &&
                 point.y >= obstacle_aabbs[i].minY - boundary_epsilon &&
                 point.y <= obstacle_aabbs[i].maxY + boundary_epsilon)
@@ -476,7 +477,8 @@ namespace rts
                 bool inside_walkable_bridge = false;
                 for (int o = 0; o < obstacles_count; o++)
                 {
-                    if (obstacles[o].isWalkable &&
+                    if (obstacles[o].is_walkability_enabled &&
+                        obstacles[o].isWalkable &&
                         obstacles[o].obstacleCorners.size() >= 3 &&
                         mid.x >= obstacle_aabbs[o].minX &&
                         mid.x <= obstacle_aabbs[o].maxX &&
@@ -500,7 +502,8 @@ namespace rts
                 {
                     for (int o = 0; o < obstacles_count; o++)
                     {
-                        if (!obstacles[o].isWalkable &&
+                        if (obstacles[o].is_walkability_enabled &&
+                            !obstacles[o].isWalkable &&
                             mid.x >= obstacle_aabbs[o].minX &&
                             mid.x <= obstacle_aabbs[o].maxX &&
                             mid.y >= obstacle_aabbs[o].minY &&

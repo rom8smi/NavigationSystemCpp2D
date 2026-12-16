@@ -19,6 +19,8 @@ namespace rts
         bool nav_mesh_updated;
         bool nav_mesh_rebuild_needed;
         string nav_mesh_rebuild_reason;
+        bool nav_mesh_walkability_update_needed;
+        string nav_mesh_walkability_update_reason;
         int nav_mesh_build_count;
 
         vector<Agent> agents;
@@ -34,9 +36,12 @@ namespace rts
         float largestAgentRadius;
 
         void start(const vector<AgentType> &p_agent_types);
+        void set_static_obstacles_count(int count);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason);
+        void update_nav_mesh_walkability(vector<Obstacle> &p_obstacles, const string &p_reason);
         void request_nav_mesh_rebuild(const string &p_reason);
+        void request_nav_mesh_walkability_update(const string &p_reason);
         void rebuild_nav_mesh_if_needed();
         void update(float delta);
         void AddAgent(Float2 position, int agentTypeIndex, int unitIndex, float speed);
@@ -46,6 +51,7 @@ namespace rts
         void stop(int agent_index);
         bool has_path_or_destination_update_needed(int agent_index);
         bool is_obstacle_part_in_unwalkable_navmesh(Obstacle &obstacle);
+        bool is_obstacle_part_in_unwalkable_navmesh_without_rebuild(Obstacle &obstacle);
         void reset();
     };
 }

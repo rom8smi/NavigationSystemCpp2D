@@ -54,6 +54,9 @@ namespace rts
         int build_version;
         int builder_mode;
         int unwalkable_components_count;
+        int built_obstacles_count;
+        int static_obstacles_count;
+        int static_obstacles_version;
         vector<int> triangle_walkable_region_ids;
         vector<ConstraintEdge> last_constraint_edges;
         LegacyNavMeshBuilder legacy_builder;
@@ -63,8 +66,10 @@ namespace rts
         vector<bool> visitedTriangles;
 
         NavMesh();
+        void SetStaticObstaclesCount(int count);
         void Create(vector<Obstacle> &obstacles, float worldSize, const string &reason);
         void Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason);
+        void UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason);
         void FindWalkableTriangles(vector<Obstacle> &obstacles);
         void CalculateSizeOfSmallestHullEdge();
         void CalculateTriangleBounds();

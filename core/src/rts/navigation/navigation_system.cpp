@@ -8,6 +8,8 @@ namespace rts
         nav_mesh_updated = false;
         nav_mesh_rebuild_needed = false;
         nav_mesh_rebuild_reason = "";
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
         nav_mesh_build_count = 0;
 
         agentTypes = p_agent_types;
@@ -18,6 +20,11 @@ namespace rts
         {
             largestAgentRadius = MathUtils::max(largestAgentRadius, agentTypes[i].radius);
         }
+    }
+
+    void NavigationSystem::set_static_obstacles_count(int count)
+    {
+        navMesh.SetStaticObstaclesCount(count);
     }
 
     void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason)
@@ -40,6 +47,18 @@ namespace rts
         nav_mesh_build_count++;
         nav_mesh_rebuild_needed = false;
         nav_mesh_rebuild_reason = "";
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
+        agentsMover.force_walkable_check_next_step = true;
+    }
+
+    void NavigationSystem::update_nav_mesh_walkability(vector<Obstacle> &p_obstacles, const string &p_reason)
+    {
+        navMesh.UpdateWalkabilityOnly(p_obstacles, p_reason);
+        nav_mesh_updated = true;
+        nav_mesh_build_count++;
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
         agentsMover.force_walkable_check_next_step = true;
     }
 
@@ -49,12 +68,24 @@ namespace rts
         nav_mesh_rebuild_reason = p_reason;
     }
 
+    void NavigationSystem::request_nav_mesh_walkability_update(const string &p_reason)
+    {
+        nav_mesh_walkability_update_needed = true;
+        nav_mesh_walkability_update_reason = p_reason;
+    }
+
     void NavigationSystem::rebuild_nav_mesh_if_needed()
     {
         if (nav_mesh_rebuild_needed)
         {
             string reason = nav_mesh_rebuild_reason;
             create_nav_mesh(obstacles, paddedWorldBounds, reason);
+            pathfinding.CreateNodes(navMesh);
+        }
+        else if (nav_mesh_walkability_update_needed)
+        {
+            string reason = nav_mesh_walkability_update_reason;
+            update_nav_mesh_walkability(obstacles, reason);
             pathfinding.CreateNodes(navMesh);
         }
     }
@@ -168,7 +199,11 @@ namespace rts
     bool NavigationSystem::is_obstacle_part_in_unwalkable_navmesh(Obstacle &obstacle)
     {
         rebuild_nav_mesh_if_needed();
+        return is_obstacle_part_in_unwalkable_navmesh_without_rebuild(obstacle);
+    }
 
+    bool NavigationSystem::is_obstacle_part_in_unwalkable_navmesh_without_rebuild(Obstacle &obstacle)
+    {
         int corners_count = obstacle.obstacleCorners.size();
 
         for (int i = 0; i < corners_count; i++)
@@ -201,6 +236,9 @@ namespace rts
         nav_mesh_updated = false;
         nav_mesh_rebuild_needed = false;
         nav_mesh_rebuild_reason = "";
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
+        navMesh.SetStaticObstaclesCount(0);
         agents.clear();
         agentPositions.clear();
         obstacles.clear();

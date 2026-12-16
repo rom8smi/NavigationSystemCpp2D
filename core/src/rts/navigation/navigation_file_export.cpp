@@ -56,6 +56,8 @@ namespace rts
             copy[i].center = original[i].center;
             copy[i].largest_corner_distance = original[i].largest_corner_distance;
             copy[i].isWalkable = original[i].isWalkable;
+            copy[i].is_walkability_enabled = original[i].is_walkability_enabled;
+            copy[i].is_dynamic_walkability = original[i].is_dynamic_walkability;
 
             int corners_count = original[i].obstacleCorners.size();
             copy[i].obstacleCorners.resize(corners_count);
@@ -178,6 +180,8 @@ namespace rts
             in >> obstacles[i].pointsIndexStart >> obstacles[i].pointsCount >> obstacles[i].center.x >> obstacles[i].center.y >> obstacles[i].largest_corner_distance >> walkableInt;
 
             obstacles[i].isWalkable = (walkableInt != 0);
+            obstacles[i].is_walkability_enabled = true;
+            obstacles[i].is_dynamic_walkability = false;
 
             size_t cornersCount = 0;
             in >> cornersCount;

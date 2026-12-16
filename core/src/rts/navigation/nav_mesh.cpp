@@ -12,7 +12,20 @@ namespace rts
         build_version = 0;
         builder_mode = NavMeshBuilderMode::LEGACY;
         unwalkable_components_count = 0;
+        built_obstacles_count = -1;
+        static_obstacles_count = 0;
+        static_obstacles_version = 0;
         random.seed = 8;
+    }
+
+    void NavMesh::SetStaticObstaclesCount(int count)
+    {
+        if (static_obstacles_count != count)
+        {
+            static_obstacles_count = count;
+            static_obstacles_version++;
+            fixed_point_builder.InvalidateStaticObstacleCache();
+        }
     }
 
     void NavMesh::Create(vector<Obstacle> &obstacles, float worldSize, const string &reason)
@@ -32,7 +45,14 @@ namespace rts
         if (builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
         {
             totalNumberOfWorldBoundCorners = 0;
-            fixed_point_builder.BuildArrangement(obstacles, bounds, allPoints, last_constraint_edges, totalNumberOfWorldBoundCorners);
+            fixed_point_builder.BuildArrangement(
+                obstacles,
+                bounds,
+                static_obstacles_count,
+                static_obstacles_version,
+                allPoints,
+                last_constraint_edges,
+                totalNumberOfWorldBoundCorners);
 
             delaunator.Create(allPoints);
             delaunator.ClearTemporaryLists();
@@ -53,7 +73,7 @@ namespace rts
                 trianglesWalkability,
                 edgesWalkability,
                 triangle_walkable_region_ids);
-            constrainautor.ClearTemporaryLists();
+            constrainautor.ClearTemporaryListsKeepConstrainedEdges();
 
             obstacleIntersections.resize(unwalkable_components_count);
             for (int c = 0; c < unwalkable_components_count; c++)
@@ -67,6 +87,7 @@ namespace rts
             CalculateSizeOfSmallestHullEdge();
             CreateTriangulationSearch();
             CreateVisitedTriangles();
+            built_obstacles_count = obstacles.size();
             build_version++;
             return;
         }
@@ -114,6 +135,59 @@ namespace rts
         CalculateSizeOfSmallestHullEdge();
         CreateTriangulationSearch();
         CreateVisitedTriangles();
+        built_obstacles_count = obstacles.size();
+        build_version++;
+    }
+
+    void NavMesh::UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason)
+    {
+        if ((int)obstacles.size() != built_obstacles_count || allTriangles.size() == 0)
+        {
+            Create(obstacles, worldBounds, reason);
+            return;
+        }
+
+        if (builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+        {
+            fixed_point_builder.ApplyDynamicObstacleStates(obstacles);
+            unwalkable_components_count = fixed_point_builder.ResolveWalkabilityAndComponents(
+                delaunator,
+                constrainautor.consd,
+                allPoints,
+                trianglesWalkability,
+                edgesWalkability,
+                triangle_walkable_region_ids);
+
+            obstacleIntersections.resize(unwalkable_components_count);
+            for (int c = 0; c < unwalkable_components_count; c++)
+            {
+                obstacleIntersections[c].clear();
+            }
+
+            FindWalkableTriangles(obstacles);
+            ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
+            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
+            CalculateSizeOfSmallestHullEdge();
+            build_version++;
+            return;
+        }
+
+        unwalkable_components_count = obstacles.size();
+        legacy_builder.FindWalkableEdges(
+            obstacles,
+            worldBounds,
+            delaunator,
+            allPoints,
+            allTriangles,
+            allEdges,
+            allTriangleCentroids,
+            totalNumberOfWorldBoundCorners,
+            trianglesWalkability,
+            edgesWalkability);
+        FindWalkableTriangles(obstacles);
+        ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
+        CalculateHullEdgeTriangulationEdgeToObstacleIndices();
+        CalculateSizeOfSmallestHullEdge();
         build_version++;
     }
 
