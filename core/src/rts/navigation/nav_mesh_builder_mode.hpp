@@ -7,7 +7,8 @@ namespace rts
     {
         static constexpr int LEGACY = 0;
         static constexpr int FIXED_POINT_GRID = 1;
-        static constexpr int COUNT = 2;
+        static constexpr int TILED_FIXED_POINT = 2;
+        static constexpr int COUNT = 3;
     };
 }
 

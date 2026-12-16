@@ -501,9 +501,10 @@ namespace rts
             return false;
         }
         if (config.nav_mesh_builder != "legacy" &&
-            config.nav_mesh_builder != "fixed_point")
+            config.nav_mesh_builder != "fixed_point" &&
+            config.nav_mesh_builder != "tiled_fixed_point")
         {
-            out_error = "Invalid --nav-mesh-builder (expected legacy or fixed_point): " + config.nav_mesh_builder;
+            out_error = "Invalid --nav-mesh-builder (expected legacy, fixed_point, or tiled_fixed_point): " + config.nav_mesh_builder;
             return false;
         }
 
@@ -527,7 +528,7 @@ namespace rts
         printf("                                      building_detour, dense_crowd_crossing\n");
         printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
         printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd (default: pbd)\n");
-        printf("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point (default: fixed_point)\n");
+        printf("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point | tiled_fixed_point (default: fixed_point)\n");
         printf("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)\n");
         printf("  --steps <count>                   Number of simulation steps per scene (default: 1000)\n");
         printf("  --sim-seconds <seconds>           Simulated seconds per scene (converted using delta)\n");

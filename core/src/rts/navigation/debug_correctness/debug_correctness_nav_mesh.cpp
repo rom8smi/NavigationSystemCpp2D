@@ -34,7 +34,8 @@ namespace rts
         NavMesh &nav_mesh,
         vector<Obstacle> &obstacles)
     {
-        if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+        if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID ||
+            nav_mesh.builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
             return ConstrainautorEdgeValidator::edges_constrained_test(
                 "edges_constrained_test",
@@ -212,7 +213,8 @@ namespace rts
 
         vector<ConstraintEdge> constraint_edges;
         vector<vector<int>> reconstructed_intersections;
-        if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+        if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID ||
+            nav_mesh.builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
             constraint_edges = nav_mesh.last_constraint_edges;
         }

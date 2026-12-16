@@ -364,7 +364,12 @@ namespace rts
             }
             else if (button_id == BUTTON_NAVMESH_BUILDER_TOGGLE)
             {
-                if (nav_mesh_builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
+                if (nav_mesh_builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, paths_on_color);
+                    button_texts.set_text(ui_renderer, "[center]NavMesh: Tiled[/center]", i);
+                }
+                else if (nav_mesh_builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
                 {
                     button_colors.ui_elements[i].set_color(ui_renderer, solver_pbd_color);
                     button_texts.set_text(ui_renderer, "[center]NavMesh: FixedPoint[/center]", i);

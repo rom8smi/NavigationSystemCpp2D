@@ -238,7 +238,11 @@ namespace rts
         {
             main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::LEGACY_FORCE;
         }
-        if (config.nav_mesh_builder == "fixed_point")
+        if (config.nav_mesh_builder == "tiled_fixed_point")
+        {
+            main_system.navigation_system.navMesh.builder_mode = NavMeshBuilderMode::TILED_FIXED_POINT;
+        }
+        else if (config.nav_mesh_builder == "fixed_point")
         {
             main_system.navigation_system.navMesh.builder_mode = NavMeshBuilderMode::FIXED_POINT_GRID;
         }

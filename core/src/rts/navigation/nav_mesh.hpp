@@ -13,6 +13,7 @@
 #include "nav_mesh_builder_mode.hpp"
 #include "nav_mesh_builders/legacy_nav_mesh_builder.hpp"
 #include "nav_mesh_builders/fixed_point_grid_nav_mesh_builder.hpp"
+#include "nav_mesh_builders/tiled_fixed_point_nav_mesh_builder.hpp"
 
 using namespace std;
 
@@ -61,6 +62,7 @@ namespace rts
         vector<ConstraintEdge> last_constraint_edges;
         LegacyNavMeshBuilder legacy_builder;
         FixedPointGridNavMeshBuilder fixed_point_builder;
+        TiledFixedPointNavMeshBuilder tiled_fixed_point_builder;
         Random random;
         TriangulationGridSearch allTriangulationGridSearch;
         vector<bool> visitedTriangles;

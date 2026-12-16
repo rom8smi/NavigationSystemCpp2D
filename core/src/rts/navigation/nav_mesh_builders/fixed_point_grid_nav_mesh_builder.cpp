@@ -1665,10 +1665,10 @@ namespace rts
         vector<ConstraintEdge> &out_constraint_edges,
         int &out_world_bound_corners_count)
     {
-        origin_x = (double)world_bounds.minX;
-        origin_y = (double)world_bounds.minY;
-        double span_x = (double)world_bounds.maxX - origin_x;
-        double span_y = (double)world_bounds.maxY - origin_y;
+        double local_origin_x = (double)world_bounds.minX;
+        double local_origin_y = (double)world_bounds.minY;
+        double span_x = (double)world_bounds.maxX - local_origin_x;
+        double span_y = (double)world_bounds.maxY - local_origin_y;
         double max_span = span_x > span_y ? span_x : span_y;
         if (max_span < 1.0)
         {
@@ -1681,15 +1681,52 @@ namespace rts
 
         double scale_from_span = 1048576.0 / max_span;
         double scale_from_float_ulp = 1.0 / (max_abs_coord * 1.0e-6);
-        coordinate_scale = scale_from_span < scale_from_float_ulp ? scale_from_span : scale_from_float_ulp;
-        if (coordinate_scale < 1.0)
+        double local_scale = scale_from_span < scale_from_float_ulp ? scale_from_span : scale_from_float_ulp;
+        if (local_scale < 1.0)
         {
-            coordinate_scale = 1.0;
+            local_scale = 1.0;
         }
-        inverse_coordinate_scale = 1.0 / coordinate_scale;
 
-        bounds_width_fixed = MaxInt64(1, RoundDoubleToInt64(span_x * coordinate_scale));
-        bounds_height_fixed = MaxInt64(1, RoundDoubleToInt64(span_y * coordinate_scale));
+        int64_t local_width_fixed = MaxInt64(1, RoundDoubleToInt64(span_x * local_scale));
+        int64_t local_height_fixed = MaxInt64(1, RoundDoubleToInt64(span_y * local_scale));
+
+        BuildArrangementWithScale(
+            obstacles,
+            world_bounds,
+            local_origin_x,
+            local_origin_y,
+            local_scale,
+            local_width_fixed,
+            local_height_fixed,
+            true,
+            static_obstacles_count,
+            static_obstacles_version,
+            out_points,
+            out_constraint_edges,
+            out_world_bound_corners_count);
+    }
+
+    void FixedPointGridNavMeshBuilder::BuildArrangementWithScale(
+        vector<Obstacle> &obstacles,
+        Aabb &world_bounds,
+        double p_origin_x,
+        double p_origin_y,
+        double p_coordinate_scale,
+        int64_t p_bounds_width_fixed,
+        int64_t p_bounds_height_fixed,
+        bool subdivide_world_bounds,
+        int static_obstacles_count,
+        int static_obstacles_version,
+        vector<Float2> &out_points,
+        vector<ConstraintEdge> &out_constraint_edges,
+        int &out_world_bound_corners_count)
+    {
+        origin_x = p_origin_x;
+        origin_y = p_origin_y;
+        coordinate_scale = p_coordinate_scale < 1.0 ? 1.0 : p_coordinate_scale;
+        inverse_coordinate_scale = 1.0 / coordinate_scale;
+        bounds_width_fixed = MaxInt64(1, p_bounds_width_fixed);
+        bounds_height_fixed = MaxInt64(1, p_bounds_height_fixed);
 
         obs_poly_x.clear();
         obs_poly_y.clear();
@@ -2165,7 +2202,7 @@ namespace rts
         for (int b = 0; b < 4; b++)
         {
             int subdivide_count = 0;
-            if (obstacles_count > 0 && boundary_min_dist[b] > 0 && boundary_min_dist[b] < boundary_span[b])
+            if (subdivide_world_bounds && obstacles_count > 0 && boundary_min_dist[b] > 0 && boundary_min_dist[b] < boundary_span[b])
             {
                 subdivide_count = (int)(boundary_span[b] / (2 * boundary_min_dist[b]));
                 if (subdivide_count > 5)

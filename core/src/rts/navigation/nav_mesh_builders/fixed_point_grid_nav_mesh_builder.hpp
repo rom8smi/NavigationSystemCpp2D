@@ -330,6 +330,21 @@ namespace rts
             vector<ConstraintEdge> &out_constraint_edges,
             int &out_world_bound_corners_count);
 
+        void BuildArrangementWithScale(
+            vector<Obstacle> &obstacles,
+            Aabb &world_bounds,
+            double p_origin_x,
+            double p_origin_y,
+            double p_coordinate_scale,
+            int64_t p_bounds_width_fixed,
+            int64_t p_bounds_height_fixed,
+            bool subdivide_world_bounds,
+            int static_obstacles_count,
+            int static_obstacles_version,
+            vector<Float2> &out_points,
+            vector<ConstraintEdge> &out_constraint_edges,
+            int &out_world_bound_corners_count);
+
         int ResolveWalkabilityAndComponents(
             Delaunator &delaunator,
             BoolSet &constrained_edges,
