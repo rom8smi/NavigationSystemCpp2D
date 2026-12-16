@@ -25,8 +25,14 @@ namespace rts
         last_used_step = 0;
         last_rebuilt_step = -1;
         active_agents_count = 0;
+        field_stamp = 0;
         is_complete = false;
         last_build_congestion_sum = 0.0f;
+        int stamps_count = triangle_stamp.size();
+        for (int i = 0; i < stamps_count; i++)
+        {
+            triangle_stamp[i] = 0;
+        }
     }
 
     bool NavMeshFlowField::IsTriangleCovered(int tri)

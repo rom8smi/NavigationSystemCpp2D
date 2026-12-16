@@ -263,9 +263,12 @@ namespace rts
             }
             else
             {
-                if (agents[findPathsIndex].followingPath)
+                int waypointsCount = agents[findPathsIndex].waypoints.size();
+                int currentWaypointIndex = agents[findPathsIndex].currentWaypointIndex;
+                if (agents[findPathsIndex].followingPath &&
+                    currentWaypointIndex >= 0 &&
+                    currentWaypointIndex < waypointsCount)
                 {
-                    int currentWaypointIndex = agents[findPathsIndex].currentWaypointIndex;
                     Float2 currentPos = agentPositions[findPathsIndex];
                     float remainingPathDistance = (agents[findPathsIndex].waypoints[currentWaypointIndex] - currentPos).length() +
                                                   PathUtils::CalculatePathLength(agents[findPathsIndex].waypoints, currentWaypointIndex);
@@ -404,6 +407,11 @@ namespace rts
         }
 
         int waypointsCount = agent.waypoints.size();
+        if (waypointsCount == 0 || agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= waypointsCount)
+        {
+            agent.followingPath = false;
+            return Float2(0.0f, 0.0f);
+        }
         Float2 currentWaypoint = agent.waypoints[agent.currentWaypointIndex];
         Float2 relative = currentWaypoint - position;
         float stopDistanceSquare = MathUtils::interpolate_clamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);

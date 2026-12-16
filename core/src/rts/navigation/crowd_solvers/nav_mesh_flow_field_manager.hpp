@@ -25,6 +25,9 @@ namespace rts
 
         int last_nav_mesh_build_version;
         int current_step;
+        int macro_discovery_interval;
+        int last_macro_discovery_step;
+        int last_prepared_agents_count;
 
         vector<NavMeshFlowField> flow_fields;
         vector<int> triangle_to_field_slot;
@@ -99,6 +102,11 @@ namespace rts
         vector<int> agent_meso_cache_countdown;
         vector<Float2> agent_meso_cache_target;
 
+        vector<int> fast_attach_agents;
+        vector<int> fast_attach_slots;
+        vector<int> fast_detach_agents;
+        vector<unsigned char> fast_detach_needs_repath;
+
         vector<int> heap_triangles;
         vector<float> heap_costs;
         vector<int> heap_positions;
@@ -110,7 +118,7 @@ namespace rts
         void Reset();
         void SyncWithNavMesh(NavMesh &nav_mesh);
         void BuildMacroRegionGraph(NavMesh &nav_mesh);
-        void ComputeDiffusedAndMacroCongestion(NavMesh &nav_mesh);
+        void ComputeDiffusedAndMacroCongestion(const vector<Agent> &agents, NavMesh &nav_mesh);
         void HeapClear(int items_count);
         void HeapPushOrDecrease(int item, float cost);
         int HeapPopMin();

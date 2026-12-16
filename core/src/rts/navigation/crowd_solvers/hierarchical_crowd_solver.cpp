@@ -66,6 +66,11 @@ namespace rts
         {
             flow_field_manager.goal_slot_by_agent[agent_index] = -1;
             agent.destinationUpdateNeeded = true;
+            int wp_count = agent.waypoints.size();
+            if (wp_count == 0 || agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= wp_count)
+            {
+                agent.followingPath = false;
+            }
             return false;
         }
 
