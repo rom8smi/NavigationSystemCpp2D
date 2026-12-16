@@ -10,7 +10,7 @@ namespace rts
         flow_field_min_group_size = 4;
         congestion_refresh_interval = 90;
         congestion_refresh_min_group_size = 10;
-        max_new_builds_per_step = 2;
+        max_new_builds_per_step = 1;
         max_refresh_builds_per_step = 1;
         congestion_weight = 0.35f;
         max_congestion_multiplier = 1.00f;
@@ -18,6 +18,9 @@ namespace rts
 
         last_nav_mesh_build_version = -1;
         current_step = 0;
+        macro_prepare_interval = 6;
+        last_macro_prepare_step = -1000;
+        last_prepared_agents_count = -1;
         current_stamp = 0;
         current_source_stamp = 0;
         macro_regions_count = 0;
@@ -37,6 +40,8 @@ namespace rts
     {
         last_nav_mesh_build_version = -1;
         current_step = 0;
+        last_macro_prepare_step = -1000;
+        last_prepared_agents_count = -1;
         current_stamp = 0;
         current_source_stamp = 0;
         macro_regions_count = 0;
@@ -1168,18 +1173,197 @@ namespace rts
         flow_fields[slot].is_complete = (!stopped_early && !use_corridor_pruning);
     }
 
+    void NavMeshFlowFieldManager::ComputeDiffusedAndMacroCongestion(NavMesh &nav_mesh)
+    {
+        int triangles_count = nav_mesh.trianglesWalkability.size();
+        int halfedges_count = nav_mesh.delaunator.halfedges.size();
+
+        int prev_diffused_count = diffused_touched_triangles.size();
+        for (int k = 0; k < prev_diffused_count; k++)
+        {
+            int t = diffused_touched_triangles[k];
+            if (t >= 0 && t < triangles_count)
+            {
+                triangle_diffused_congestion[t] = 0.0f;
+                diffused_touched_marks[t] = 0;
+            }
+        }
+        diffused_touched_triangles.clear();
+
+        int prev_macro_touched_count = touched_macro_regions.size();
+        for (int k = 0; k < prev_macro_touched_count; k++)
+        {
+            int r = touched_macro_regions[k];
+            if (r >= 0 && r < macro_regions_count)
+            {
+                macro_region_agent_count[r] = 0;
+                macro_region_congestion[r] = 0.0f;
+            }
+        }
+        touched_macro_regions.clear();
+
+        int touched_count = touched_triangles.size();
+        for (int k = 0; k < touched_count; k++)
+        {
+            int t = touched_triangles[k];
+            float raw_density = (float)triangle_agent_count[t] / MathUtils::max(triangle_area[t], 1.0f);
+            float cong = MathUtils::min(
+                max_congestion_multiplier,
+                raw_density * congestion_weight * 2.0f);
+            triangle_congestion[t] = cong;
+
+            if (diffused_touched_marks[t] == 0)
+            {
+                diffused_touched_marks[t] = 1;
+                diffused_touched_triangles.push_back(t);
+            }
+            triangle_diffused_congestion[t] = MathUtils::min(
+                max_congestion_multiplier,
+                triangle_diffused_congestion[t] + 0.75f * cong);
+
+            int edge_base = 3 * t;
+            if (edge_base + 2 < halfedges_count)
+            {
+                for (int e = 0; e < 3; e++)
+                {
+                    int opp = nav_mesh.delaunator.halfedges[edge_base + e];
+                    if (opp >= 0)
+                    {
+                        int nb = Delaunator::TriangleOfEdge(opp);
+                        if (nb >= 0 && nb < triangles_count && nav_mesh.trianglesWalkability[nb] == -1)
+                        {
+                            if (diffused_touched_marks[nb] == 0)
+                            {
+                                diffused_touched_marks[nb] = 1;
+                                diffused_touched_triangles.push_back(nb);
+                            }
+                            triangle_diffused_congestion[nb] = MathUtils::min(
+                                max_congestion_multiplier,
+                                triangle_diffused_congestion[nb] + 0.10f * cong);
+                        }
+                    }
+                }
+            }
+
+            if (macro_regions_count > 0)
+            {
+                int r = triangle_macro_region[t];
+                if (r >= 0 && r < macro_regions_count)
+                {
+                    if (macro_region_agent_count[r] == 0)
+                    {
+                        touched_macro_regions.push_back(r);
+                    }
+                    macro_region_agent_count[r] += triangle_agent_count[t];
+                }
+            }
+        }
+
+        int macro_touched_count = touched_macro_regions.size();
+        for (int k = 0; k < macro_touched_count; k++)
+        {
+            int r = touched_macro_regions[k];
+            float raw_reg_density = (float)macro_region_agent_count[r] / MathUtils::max(macro_region_area[r], 1.0f);
+            macro_region_congestion[r] = MathUtils::min(
+                max_congestion_multiplier,
+                raw_reg_density * congestion_weight * 2.0f);
+        }
+    }
+
     void NavMeshFlowFieldManager::PrepareFlowFields(
         vector<Agent> &agents,
         vector<Float2> &agent_positions,
         NavMesh &nav_mesh)
     {
+        int triangles_count = nav_mesh.trianglesWalkability.size();
+        bool nav_mesh_changed =
+            (last_nav_mesh_build_version != nav_mesh.build_version) ||
+            ((int)triangle_to_field_slot.size() != triangles_count);
+
         SyncWithNavMesh(nav_mesh);
 
-        int triangles_count = nav_mesh.trianglesWalkability.size();
         int halfedges_count = nav_mesh.delaunator.halfedges.size();
         int delaunator_triangles_count = nav_mesh.delaunator.triangles.size();
         int regions_count = nav_mesh.triangle_walkable_region_ids.size();
         int agents_count = agents.size();
+
+        if (triangles_count == 0 || agents_count == 0)
+        {
+            goal_slot_by_agent.resize(agents_count);
+            for (int i = 0; i < agents_count; i++)
+            {
+                goal_slot_by_agent[i] = -1;
+            }
+            return;
+        }
+
+        current_step++;
+
+        bool need_full_macro =
+            nav_mesh_changed ||
+            (agents_count != last_prepared_agents_count) ||
+            ((current_step - last_macro_prepare_step) >= macro_prepare_interval);
+
+        if (!need_full_macro)
+        {
+            int new_dest_orders = 0;
+            for (int i = 0; i < agents_count; i++)
+            {
+                if (agents[i].speed > 0.0f && agents[i].destinationUpdateNeeded)
+                {
+                    new_dest_orders++;
+                    if (new_dest_orders >= flow_field_min_group_size)
+                    {
+                        need_full_macro = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!need_full_macro)
+        {
+            for (int i = 0; i < agents_count; i++)
+            {
+                int slot = goal_slot_by_agent[i];
+                if (slot != -1)
+                {
+                    if (!agents[i].followingPath || agents[i].speed <= 0.0f)
+                    {
+                        goal_slot_by_agent[i] = -1;
+                        agent_was_flow_field[i] = 0;
+                    }
+                    else if (agents[i].destinationUpdateNeeded)
+                    {
+                        goal_slot_by_agent[i] = -1;
+                        agent_was_flow_field[i] = 0;
+                    }
+                    else
+                    {
+                        int cur_tri = agents[i].current_triangle;
+                        if (cur_tri < 0 || cur_tri >= triangles_count || !flow_fields[slot].IsTriangleCovered(cur_tri))
+                        {
+                            if (cur_tri < 0 || cur_tri >= triangles_count || nav_mesh.trianglesWalkability[cur_tri] != -1)
+                            {
+                                cur_tri = nav_mesh.FindWalkableTriangleForPoint(agent_positions[i]);
+                                agents[i].current_triangle = cur_tri;
+                            }
+                            if (cur_tri < 0 || cur_tri >= triangles_count || !flow_fields[slot].IsTriangleCovered(cur_tri))
+                            {
+                                goal_slot_by_agent[i] = -1;
+                                agent_was_flow_field[i] = 0;
+                                agents[i].destinationUpdateNeeded = true;
+                            }
+                        }
+                    }
+                }
+            }
+            return;
+        }
+
+        last_macro_prepare_step = current_step;
+        last_prepared_agents_count = agents_count;
+
         int prev_agents_count = agent_cached_goal_version.size();
 
         goal_slot_by_agent.resize(agents_count);
@@ -1228,13 +1412,6 @@ namespace rts
             agent_next_in_goal_group[i] = -1;
         }
 
-        if (triangles_count == 0 || agents_count == 0)
-        {
-            return;
-        }
-
-        current_step++;
-
         int prev_touched_count = touched_triangles.size();
         for (int k = 0; k < prev_touched_count; k++)
         {
@@ -1246,30 +1423,6 @@ namespace rts
             }
         }
         touched_triangles.clear();
-
-        int prev_diffused_count = diffused_touched_triangles.size();
-        for (int k = 0; k < prev_diffused_count; k++)
-        {
-            int t = diffused_touched_triangles[k];
-            if (t >= 0 && t < triangles_count)
-            {
-                triangle_diffused_congestion[t] = 0.0f;
-                diffused_touched_marks[t] = 0;
-            }
-        }
-        diffused_touched_triangles.clear();
-
-        int prev_macro_touched_count = touched_macro_regions.size();
-        for (int k = 0; k < prev_macro_touched_count; k++)
-        {
-            int r = touched_macro_regions[k];
-            if (r >= 0 && r < macro_regions_count)
-            {
-                macro_region_agent_count[r] = 0;
-                macro_region_congestion[r] = 0.0f;
-            }
-        }
-        touched_macro_regions.clear();
 
         int prev_raw_goal_count = raw_goal_triangle_touched.size();
         for (int k = 0; k < prev_raw_goal_count; k++)
@@ -1543,75 +1696,8 @@ namespace rts
             }
         }
 
-        int touched_count = touched_triangles.size();
-        for (int k = 0; k < touched_count; k++)
-        {
-            int t = touched_triangles[k];
-            float raw_density = (float)triangle_agent_count[t] / MathUtils::max(triangle_area[t], 1.0f);
-            float cong = MathUtils::min(
-                max_congestion_multiplier,
-                raw_density * congestion_weight * 2.0f);
-            triangle_congestion[t] = cong;
-
-            if (diffused_touched_marks[t] == 0)
-            {
-                diffused_touched_marks[t] = 1;
-                diffused_touched_triangles.push_back(t);
-            }
-            triangle_diffused_congestion[t] = MathUtils::min(
-                max_congestion_multiplier,
-                triangle_diffused_congestion[t] + 0.75f * cong);
-
-            int edge_base = 3 * t;
-            if (edge_base + 2 < halfedges_count)
-            {
-                for (int e = 0; e < 3; e++)
-                {
-                    int opp = nav_mesh.delaunator.halfedges[edge_base + e];
-                    if (opp >= 0)
-                    {
-                        int nb = Delaunator::TriangleOfEdge(opp);
-                        if (nb >= 0 && nb < triangles_count && nav_mesh.trianglesWalkability[nb] == -1)
-                        {
-                            if (diffused_touched_marks[nb] == 0)
-                            {
-                                diffused_touched_marks[nb] = 1;
-                                diffused_touched_triangles.push_back(nb);
-                            }
-                            triangle_diffused_congestion[nb] = MathUtils::min(
-                                max_congestion_multiplier,
-                                triangle_diffused_congestion[nb] + 0.10f * cong);
-                        }
-                    }
-                }
-            }
-
-            if (macro_regions_count > 0)
-            {
-                int r = triangle_macro_region[t];
-                if (r >= 0 && r < macro_regions_count)
-                {
-                    if (macro_region_agent_count[r] == 0)
-                    {
-                        touched_macro_regions.push_back(r);
-                    }
-                    macro_region_agent_count[r] += triangle_agent_count[t];
-                }
-            }
-        }
-
-        int macro_touched_count = touched_macro_regions.size();
-        for (int k = 0; k < macro_touched_count; k++)
-        {
-            int r = touched_macro_regions[k];
-            float raw_reg_density = (float)macro_region_agent_count[r] / MathUtils::max(macro_region_area[r], 1.0f);
-            macro_region_congestion[r] = MathUtils::min(
-                max_congestion_multiplier,
-                raw_reg_density * congestion_weight * 2.0f);
-        }
-
+        bool congestion_ready = false;
         int goal_touched_count = goal_triangle_touched.size();
-        int diffused_touched_count = diffused_touched_triangles.size();
         int new_builds = 0;
         int refresh_builds = 0;
         int max_group_iters = agents_count + 1;
@@ -1631,7 +1717,9 @@ namespace rts
                     flow_fields[slot].active_agents_count = group_count;
 
                     bool rebuilt_for_coverage = false;
-                    if (!flow_fields[slot].is_complete && new_builds < max_new_builds_per_step)
+                    if (!flow_fields[slot].is_complete &&
+                        (current_step - flow_fields[slot].last_rebuilt_step) >= 18 &&
+                        new_builds < max_new_builds_per_step)
                     {
                         int uncovered_agents = 0;
                         int list_iters = 0;
@@ -1662,6 +1750,11 @@ namespace rts
 
                         if (uncovered_agents >= flow_field_min_group_size)
                         {
+                            if (!congestion_ready)
+                            {
+                                ComputeDiffusedAndMacroCongestion(nav_mesh);
+                                congestion_ready = true;
+                            }
                             int rep = goal_triangle_representative_agent[gt];
                             BuildFlowField(slot, gt, agent_resolved_goal[rep], agent_goal_clamped[rep] != 0, agents, nav_mesh);
                             flow_fields[slot].last_used_step = current_step;
@@ -1676,6 +1769,12 @@ namespace rts
                         (current_step - flow_fields[slot].last_rebuilt_step) >= congestion_refresh_interval &&
                         refresh_builds < max_refresh_builds_per_step)
                     {
+                        if (!congestion_ready)
+                        {
+                            ComputeDiffusedAndMacroCongestion(nav_mesh);
+                            congestion_ready = true;
+                        }
+                        int diffused_touched_count = diffused_touched_triangles.size();
                         float cur_cong_sum = 0.0f;
                         float max_delta = 0.0f;
                         int built_cong_size = flow_fields[slot].triangle_built_congestion.size();
@@ -1750,6 +1849,11 @@ namespace rts
 
                     if (best_slot != -1)
                     {
+                        if (!congestion_ready)
+                        {
+                            ComputeDiffusedAndMacroCongestion(nav_mesh);
+                            congestion_ready = true;
+                        }
                         int rep = goal_triangle_representative_agent[gt];
                         BuildFlowField(best_slot, gt, agent_resolved_goal[rep], agent_goal_clamped[rep] != 0, agents, nav_mesh);
                         flow_fields[best_slot].last_used_step = current_step;
@@ -1883,16 +1987,30 @@ namespace rts
 
         if (agent.wall_contact_steps == 0 &&
             agent_meso_cache_countdown[agent_index] > 0 &&
-            agent_meso_cache_tri[agent_index] == cur_tri &&
             agent_meso_cache_slot[agent_index] == slot &&
             agent_meso_cache_rebuilt_step[agent_index] == flow_fields[slot].last_rebuilt_step &&
             agent_meso_cache_version[agent_index] == nav_mesh.build_version)
         {
-            Float2 cached_target = agent_meso_cache_target[agent_index];
-            if ((cached_target - position).length_squared() > 9.0f)
+            int cached_tri = agent_meso_cache_tri[agent_index];
+            bool tri_matches = (cached_tri == cur_tri);
+            if (!tri_matches &&
+                cached_tri >= 0 &&
+                cached_tri < triangles_count &&
+                flow_fields[slot].IsTriangleCovered(cached_tri) &&
+                flow_fields[slot].triangle_next_triangle[cached_tri] == cur_tri)
             {
-                agent_meso_cache_countdown[agent_index]--;
-                return cached_target;
+                tri_matches = true;
+                agent_meso_cache_tri[agent_index] = cur_tri;
+            }
+
+            if (tri_matches)
+            {
+                Float2 cached_target = agent_meso_cache_target[agent_index];
+                if ((cached_target - position).length_squared() > 9.0f)
+                {
+                    agent_meso_cache_countdown[agent_index]--;
+                    return cached_target;
+                }
             }
         }
 
@@ -1918,8 +2036,8 @@ namespace rts
         Float2 result_target = final_goal;
         bool has_result = false;
         int forward_hops = 0;
-        const int max_hops = 36;
-        const int max_loop_iters = 64;
+        const int max_hops = 28;
+        const int max_loop_iters = 52;
 
         for (int iter = 0; iter < max_loop_iters; iter++)
         {

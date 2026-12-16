@@ -25,6 +25,9 @@ namespace rts
 
         int last_nav_mesh_build_version;
         int current_step;
+        int macro_prepare_interval;
+        int last_macro_prepare_step;
+        int last_prepared_agents_count;
 
         vector<NavMeshFlowField> flow_fields;
         vector<int> triangle_to_field_slot;
@@ -110,6 +113,7 @@ namespace rts
         void Reset();
         void SyncWithNavMesh(NavMesh &nav_mesh);
         void BuildMacroRegionGraph(NavMesh &nav_mesh);
+        void ComputeDiffusedAndMacroCongestion(NavMesh &nav_mesh);
         void HeapClear(int items_count);
         void HeapPushOrDecrease(int item, float cost);
         int HeapPopMin();
