@@ -9,6 +9,7 @@ namespace rts
         findPathsIndex = 0;
         maxRepathsCount = 40;
         crowd_solver_mode = CrowdSolverMode::PBD_CPA;
+        last_crowd_solver_mode = crowd_solver_mode;
         force_walkable_check_next_step = true;
         last_nav_mesh_build_version = -1;
     }
@@ -54,9 +55,14 @@ namespace rts
     void AgentsMover::CalculatePathVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh)
     {
         int agents_count = agents.size();
+        bool use_hierarchical = (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW);
         for (int i = 0; i < agents_count; i++)
         {
-            agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+            if (!use_hierarchical ||
+                !hierarchical_crowd_solver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh))
+            {
+                agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+            }
         }
     }
 
@@ -75,7 +81,19 @@ namespace rts
         float deltaTime)
     {
         SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
-        if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
+        if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
+        {
+            hierarchical_crowd_solver.CalculateVelocities(
+                spatial_grid,
+                agents,
+                agentPositions,
+                agentTypes,
+                navMesh,
+                deltaTime,
+                false,
+                force_walkable_check_next_step);
+        }
+        else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
         {
             pbd_crowd_solver.CalculateVelocities(
                 spatial_grid,
@@ -121,7 +139,19 @@ namespace rts
         float deltaTime)
     {
         SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
-        if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
+        if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
+        {
+            hierarchical_crowd_solver.CalculateVelocities(
+                spatial_grid,
+                agents,
+                agentPositions,
+                agentTypes,
+                navMesh,
+                deltaTime,
+                true,
+                force_walkable_check_next_step);
+        }
+        else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
         {
             pbd_crowd_solver.CalculateVelocities(
                 spatial_grid,
@@ -162,8 +192,27 @@ namespace rts
     void AgentsMover::Repath(vector<Agent> &agents, vector<Float2> &agentPositions, Pathfinding &pathfinding, NavMesh &navMesh)
     {
         int repathsCount = 0;
-
         int agents_count = agents.size();
+
+        if (last_crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW &&
+            crowd_solver_mode != CrowdSolverMode::HIERARCHICAL_FLOW)
+        {
+            for (int i = 0; i < agents_count; i++)
+            {
+                if (agents[i].followingPath)
+                {
+                    agents[i].destinationUpdateNeeded = true;
+                }
+            }
+        }
+        last_crowd_solver_mode = crowd_solver_mode;
+
+        if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
+        {
+            SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+            hierarchical_crowd_solver.PrepareMacroFlowFields(agents, agentPositions, navMesh);
+        }
+
         for (int i = 0; i < agents_count; i++)
         {
             findPathsIndex++;
@@ -177,7 +226,13 @@ namespace rts
                 agents[findPathsIndex].corner_repath_cooldown--;
             }
 
-            if (agents[findPathsIndex].destinationUpdateNeeded)
+            bool skip_astar_for_flow_agent =
+                (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW) &&
+                hierarchical_crowd_solver.IsFlowFieldAgent(findPathsIndex);
+
+            if (!skip_astar_for_flow_agent)
+            {
+                if (agents[findPathsIndex].destinationUpdateNeeded)
             {
                 Float2 targetPosition = agents[findPathsIndex].destination;
                 Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
@@ -317,6 +372,7 @@ namespace rts
                         }
                     }
                 }
+            }
             }
         }
     }

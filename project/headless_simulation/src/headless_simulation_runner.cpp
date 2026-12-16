@@ -226,7 +226,11 @@ namespace rts
         main_system = MainSystem(GodotWorld());
         main_system.is_headless = true;
         main_system.start();
-        if (config.crowd_solver == "damped")
+        if (config.crowd_solver == "hierarchical")
+        {
+            main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::HIERARCHICAL_FLOW;
+        }
+        else if (config.crowd_solver == "damped")
         {
             main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::DAMPED_FORCE;
         }

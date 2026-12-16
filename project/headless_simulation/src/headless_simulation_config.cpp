@@ -495,9 +495,10 @@ namespace rts
         }
         if (config.crowd_solver != "legacy" &&
             config.crowd_solver != "damped" &&
-            config.crowd_solver != "pbd")
+            config.crowd_solver != "pbd" &&
+            config.crowd_solver != "hierarchical")
         {
-            out_error = "Invalid --crowd-solver (expected legacy, damped, or pbd): " + config.crowd_solver;
+            out_error = "Invalid --crowd-solver (expected legacy, damped, pbd, or hierarchical): " + config.crowd_solver;
             return false;
         }
         if (config.nav_mesh_builder != "legacy" &&
@@ -527,7 +528,7 @@ namespace rts
         printf("                                    Diagnostics: head_on_pair, opposing_corridor,\n");
         printf("                                      building_detour, dense_crowd_crossing\n");
         printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
-        printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd (default: pbd)\n");
+        printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd | hierarchical (default: pbd)\n");
         printf("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point | tiled_fixed_point (default: tiled_fixed_point)\n");
         printf("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)\n");
         printf("  --steps <count>                   Number of simulation steps per scene (default: 1000)\n");

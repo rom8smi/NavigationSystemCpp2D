@@ -12,6 +12,7 @@
 #include "crowd_solvers/legacy_crowd_solver.hpp"
 #include "crowd_solvers/damped_crowd_solver.hpp"
 #include "crowd_solvers/pbd_crowd_solver.hpp"
+#include "crowd_solvers/hierarchical_crowd_solver.hpp"
 
 using namespace std;
 
@@ -22,6 +23,7 @@ namespace rts
         int findPathsIndex;
         int maxRepathsCount;
         int crowd_solver_mode;
+        int last_crowd_solver_mode;
         bool force_walkable_check_next_step;
         int last_nav_mesh_build_version;
 
@@ -29,6 +31,7 @@ namespace rts
         LegacyCrowdSolver legacy_crowd_solver;
         DampedCrowdSolver damped_crowd_solver;
         PbdCrowdSolver pbd_crowd_solver;
+        HierarchicalCrowdSolver hierarchical_crowd_solver;
 
         AgentsMover();
         void MoveAgents(

@@ -8,7 +8,8 @@ namespace rts
         static constexpr int LEGACY_FORCE = 0;
         static constexpr int DAMPED_FORCE = 1;
         static constexpr int PBD_CPA = 2;
-        static constexpr int COUNT = 3;
+        static constexpr int HIERARCHICAL_FLOW = 3;
+        static constexpr int COUNT = 4;
     };
 }
 

@@ -1,0 +1,30 @@
+#ifndef RTS_NAV_MESH_FLOW_FIELD_HPP
+#define RTS_NAV_MESH_FLOW_FIELD_HPP
+
+#include "rts/math/float2.hpp"
+#include <vector>
+
+using namespace std;
+
+namespace rts
+{
+    struct NavMeshFlowField
+    {
+        int goal_triangle;
+        Float2 goal_position;
+        bool goal_is_clamped;
+        int nav_mesh_build_version;
+        int last_used_step;
+        int last_rebuilt_step;
+        int active_agents_count;
+        vector<float> triangle_cost;
+        vector<int> triangle_next_halfedge;
+        vector<int> triangle_next_triangle;
+        vector<Float2> triangle_portal_point;
+
+        NavMeshFlowField();
+        void Clear();
+    };
+}
+
+#endif

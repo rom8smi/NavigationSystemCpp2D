@@ -324,6 +324,7 @@ namespace rts
         Rgba control_agents_color = Rgba(0.82f, 0.72f, 0.98f, 1.0f);
         Rgba solver_damped_color = Rgba(0.88f, 0.90f, 0.58f, 1.0f);
         Rgba solver_pbd_color = Rgba(0.55f, 0.85f, 0.98f, 1.0f);
+        Rgba solver_flow_color = Rgba(0.84f, 0.78f, 0.96f, 1.0f);
         Rgba paths_on_color = Rgba(0.62f, 0.9f, 0.72f, 1.0f);
         Rgba navmesh_on_color = Rgba(0.62f, 0.88f, 0.92f, 1.0f);
         Rgba obstacles_on_color = Rgba(0.88f, 0.78f, 0.62f, 1.0f);
@@ -346,7 +347,12 @@ namespace rts
             }
             else if (button_id == BUTTON_CROWD_SOLVER_TOGGLE)
             {
-                if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
+                if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, solver_flow_color);
+                    button_texts.set_text(ui_renderer, "[center]Solver: Flow[/center]", i);
+                }
+                else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
                 {
                     button_colors.ui_elements[i].set_color(ui_renderer, solver_pbd_color);
                     button_texts.set_text(ui_renderer, "[center]Solver: PBD[/center]", i);
