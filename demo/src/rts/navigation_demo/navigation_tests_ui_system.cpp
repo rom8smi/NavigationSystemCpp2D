@@ -24,6 +24,7 @@ namespace rts
         last_highlighted_control_agents = false;
         last_highlighted_show_paths = false;
         last_highlighted_show_nav_mesh = true;
+        last_highlighted_show_obstacles = true;
         last_highlighted_recording = false;
         last_highlighted_crowd_solver_mode = -1;
         last_highlighted_nav_mesh_builder_mode = -1;
@@ -57,6 +58,7 @@ namespace rts
         button_names.push_back("NavMesh: Legacy");
         button_names.push_back("Show Paths");
         button_names.push_back("Hide NavMesh");
+        button_names.push_back("Hide Obstacles");
         button_names.push_back("Record");
         button_names.push_back("Clear Recordings");
         button_names.push_back("FileSave");
@@ -86,6 +88,7 @@ namespace rts
         scene_indices.push_back(BUTTON_NAVMESH_BUILDER_TOGGLE);
         scene_indices.push_back(BUTTON_PATHS_TOGGLE);
         scene_indices.push_back(BUTTON_NAVMESH_TOGGLE);
+        scene_indices.push_back(BUTTON_OBSTACLES_TOGGLE);
         scene_indices.push_back(BUTTON_RECORD_SNAPSHOTS_TOGGLE);
         scene_indices.push_back(BUTTON_CLEAR_RECORDINGS);
         scene_indices.push_back(NavigationTestsSceneIndices::FILE_SAVE);
@@ -245,6 +248,11 @@ namespace rts
                 demo_interaction_system.show_nav_mesh = !demo_interaction_system.show_nav_mesh;
                 navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             }
+            else if (scene_index == BUTTON_OBSTACLES_TOGGLE)
+            {
+                demo_interaction_system.show_obstacles = !demo_interaction_system.show_obstacles;
+                navigation_tests_system.set_obstacles_visible(multimeshes_system, demo_interaction_system.show_obstacles);
+            }
             else if (scene_index == BUTTON_RECORD_SNAPSHOTS_TOGGLE)
             {
                 string scene_label = "scene";
@@ -278,6 +286,7 @@ namespace rts
             demo_interaction_system.control_selected_agents,
             demo_interaction_system.show_paths,
             demo_interaction_system.show_nav_mesh,
+            demo_interaction_system.show_obstacles,
             snapshot_recorder.is_recording,
             navigation_system.agentsMover.crowd_solver_mode,
             navigation_system.navMesh.builder_mode);
@@ -290,6 +299,7 @@ namespace rts
         bool control_selected_agents,
         bool show_paths,
         bool show_nav_mesh,
+        bool show_obstacles,
         bool is_recording,
         int crowd_solver_mode,
         int nav_mesh_builder_mode)
@@ -300,6 +310,7 @@ namespace rts
             last_highlighted_control_agents == control_selected_agents &&
             last_highlighted_show_paths == show_paths &&
             last_highlighted_show_nav_mesh == show_nav_mesh &&
+            last_highlighted_show_obstacles == show_obstacles &&
             last_highlighted_recording == is_recording &&
             last_highlighted_crowd_solver_mode == crowd_solver_mode &&
             last_highlighted_nav_mesh_builder_mode == nav_mesh_builder_mode)
@@ -315,6 +326,7 @@ namespace rts
         Rgba solver_pbd_color = Rgba(0.55f, 0.85f, 0.98f, 1.0f);
         Rgba paths_on_color = Rgba(0.62f, 0.9f, 0.72f, 1.0f);
         Rgba navmesh_on_color = Rgba(0.62f, 0.88f, 0.92f, 1.0f);
+        Rgba obstacles_on_color = Rgba(0.88f, 0.78f, 0.62f, 1.0f);
         Rgba recording_on_color = Rgba(0.96f, 0.52f, 0.52f, 1.0f);
 
         for (int i = 0; i < number_of_buttons; i++)
@@ -375,6 +387,12 @@ namespace rts
                 string label = show_nav_mesh ? "[center]Hide NavMesh[/center]" : "[center]Show NavMesh[/center]";
                 button_texts.set_text(ui_renderer, label, i);
             }
+            else if (button_id == BUTTON_OBSTACLES_TOGGLE)
+            {
+                button_colors.ui_elements[i].set_color(ui_renderer, show_obstacles ? obstacles_on_color : default_color);
+                string label = show_obstacles ? "[center]Hide Obstacles[/center]" : "[center]Show Obstacles[/center]";
+                button_texts.set_text(ui_renderer, label, i);
+            }
             else if (button_id == BUTTON_RECORD_SNAPSHOTS_TOGGLE)
             {
                 button_colors.ui_elements[i].set_color(ui_renderer, is_recording ? recording_on_color : default_color);
@@ -396,6 +414,7 @@ namespace rts
         last_highlighted_control_agents = control_selected_agents;
         last_highlighted_show_paths = show_paths;
         last_highlighted_show_nav_mesh = show_nav_mesh;
+        last_highlighted_show_obstacles = show_obstacles;
         last_highlighted_recording = is_recording;
         last_highlighted_crowd_solver_mode = crowd_solver_mode;
         last_highlighted_nav_mesh_builder_mode = nav_mesh_builder_mode;
@@ -405,7 +424,7 @@ namespace rts
     void NavigationTestsUISystem::update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system)
     {
         float button_width = godot_screen_system.to_absolute_width(0.2f);
-        float button_height = godot_screen_system.to_absolute_height(0.029f);
+        float button_height = godot_screen_system.to_absolute_height(0.028f);
         float button_gap = godot_screen_system.to_absolute_height(0.003f);
         float section_gap = godot_screen_system.to_absolute_height(0.016f);
         float slider_height = godot_screen_system.to_absolute_height(0.048f);

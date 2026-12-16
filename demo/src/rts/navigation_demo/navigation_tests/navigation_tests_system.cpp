@@ -155,11 +155,8 @@ namespace rts
 
             if (removals_needed)
             {
-                if (navigation_tests_scene.random_dynamic_obstacles_visible)
-                {
-                    multimeshes_system.remove_by_mask(obstacles_multimesh_index, new_indices, true);
-                    multimeshes_system.set_buffer(obstacles_multimesh_index);
-                }
+                multimeshes_system.remove_by_mask(obstacles_multimesh_index, new_indices, true);
+                multimeshes_system.set_buffer(obstacles_multimesh_index);
 
                 int remaining_obstacles_count = navigation_tests_scene.random_dynamic_obstacles.size();
                 for (int i = 0; i < remaining_obstacles_count; i++)
@@ -225,15 +222,12 @@ namespace rts
                 consider_indersection,
                 navigation_system))
         {
-            if (navigation_tests_scene.random_dynamic_obstacles_visible)
-            {
-                add_visible_obstacle(
-                    multimeshes_system,
-                    center,
-                    rotation,
-                    scale);
-                multimeshes_system.set_buffer(obstacles_multimesh_index);
-            }
+            add_visible_obstacle(
+                multimeshes_system,
+                center,
+                rotation,
+                scale);
+            multimeshes_system.set_buffer(obstacles_multimesh_index);
 
             refresh_navmesh(navigation_system, godot_world);
 
@@ -404,54 +398,48 @@ namespace rts
 
         for (int i = 0; i < manual_obstacle_spawners_count; i++)
         {
-            if (navigation_tests_scene.manual_obstacle_spawners[i].is_visible)
-            {
-                add_visible_obstacle(
-                    multimeshes_system,
-                    navigation_tests_scene.manual_obstacle_spawners[i].center,
-                    0.0f,
-                    navigation_tests_scene.manual_obstacle_spawners[i].size);
-            }
+            add_visible_obstacle(
+                multimeshes_system,
+                navigation_tests_scene.manual_obstacle_spawners[i].center,
+                0.0f,
+                navigation_tests_scene.manual_obstacle_spawners[i].size);
         }
 
         int chained_obstacle_spawners_count = navigation_tests_scene.chained_obstacle_spawners.size();
 
         for (int i = 0; i < chained_obstacle_spawners_count; i++)
         {
-            if (navigation_tests_scene.chained_obstacle_spawners[i].is_visible)
+            float obstacle_size = navigation_tests_scene.chained_obstacle_spawners[i].obstacle_size;
+            float margin = 0.1f * obstacle_size;
+            float obstacle_separation = obstacle_size - margin;
+            Float3 scale = Float3(obstacle_size, obstacle_size, obstacle_size);
+
+            float additional_offset_epsilon = 0.01f;
+            Float2 chain_direction = navigation_tests_scene.chained_obstacle_spawners[i].chain_direction.normalized();
+            Float2 chain_direction_perpendicular_scaled = VectorUtils::PerpendicularCounterClockwise(chain_direction) * additional_offset_epsilon;
+
+            int chained_number_to_spawn = navigation_tests_scene.chained_obstacle_spawners[i].number_to_spawn;
+            for (int j = 0; j < chained_number_to_spawn; j++)
             {
-                float obstacle_size = navigation_tests_scene.chained_obstacle_spawners[i].obstacle_size;
-                float margin = 0.1f * obstacle_size;
-                float obstacle_separation = obstacle_size - margin;
-                Float3 scale = Float3(obstacle_size, obstacle_size, obstacle_size);
+                Float2 center = navigation_tests_scene.chained_obstacle_spawners[i].start +
+                                chain_direction * j * obstacle_separation;
 
-                float additional_offset_epsilon = 0.01f;
-                Float2 chain_direction = navigation_tests_scene.chained_obstacle_spawners[i].chain_direction.normalized();
-                Float2 chain_direction_perpendicular_scaled = VectorUtils::PerpendicularCounterClockwise(chain_direction) * additional_offset_epsilon;
-
-                int chained_number_to_spawn = navigation_tests_scene.chained_obstacle_spawners[i].number_to_spawn;
-                for (int j = 0; j < chained_number_to_spawn; j++)
+                if (navigation_tests_scene.chained_obstacle_spawners[i].use_additional_offset)
                 {
-                    Float2 center = navigation_tests_scene.chained_obstacle_spawners[i].start +
-                                    chain_direction * j * obstacle_separation;
-
-                    if (navigation_tests_scene.chained_obstacle_spawners[i].use_additional_offset)
+                    Float2 additional_offset = chain_direction_perpendicular_scaled;
+                    if (j % 2 == 0)
                     {
-                        Float2 additional_offset = chain_direction_perpendicular_scaled;
-                        if (j % 2 == 0)
-                        {
-                            additional_offset = -additional_offset;
-                        }
-
-                        center += additional_offset;
+                        additional_offset = -additional_offset;
                     }
 
-                    add_visible_obstacle(
-                        multimeshes_system,
-                        center,
-                        0.0f,
-                        scale);
+                    center += additional_offset;
                 }
+
+                add_visible_obstacle(
+                    multimeshes_system,
+                    center,
+                    0.0f,
+                    scale);
             }
         }
 
@@ -705,6 +693,11 @@ namespace rts
     void NavigationTestsSystem::set_nav_mesh_visible(GodotWorld &godot_world, bool visible)
     {
         plane_nav_mesh_drawer.set_visible(godot_world, visible);
+    }
+
+    void NavigationTestsSystem::set_obstacles_visible(MultimeshesSystem &multimeshes_system, bool visible)
+    {
+        multimeshes_system.set_visible(obstacles_multimesh_index, visible);
     }
 
     void NavigationTestsSystem::create_all_agents(NavigationSystem &navigation_system, MultimeshesSystem &multimeshes_system)

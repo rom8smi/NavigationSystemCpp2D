@@ -29,6 +29,7 @@ namespace rts
         static constexpr int BUTTON_CLEAR_RECORDINGS = -15;
         static constexpr int BUTTON_CROWD_SOLVER_TOGGLE = -16;
         static constexpr int BUTTON_NAVMESH_BUILDER_TOGGLE = -17;
+        static constexpr int BUTTON_OBSTACLES_TOGGLE = -18;
 
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;
@@ -46,6 +47,7 @@ namespace rts
         bool last_highlighted_control_agents;
         bool last_highlighted_show_paths;
         bool last_highlighted_show_nav_mesh;
+        bool last_highlighted_show_obstacles;
         bool last_highlighted_recording;
         int last_highlighted_crowd_solver_mode;
         int last_highlighted_nav_mesh_builder_mode;
@@ -79,6 +81,7 @@ namespace rts
             bool control_selected_agents,
             bool show_paths,
             bool show_nav_mesh,
+            bool show_obstacles,
             bool is_recording,
             int crowd_solver_mode,
             int nav_mesh_builder_mode);

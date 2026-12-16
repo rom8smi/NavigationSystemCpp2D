@@ -37,6 +37,7 @@ namespace rts
         Aabb manual_world_bounds;
         bool starts_paused;
         bool default_show_paths;
+        bool default_show_obstacles;
         bool has_manual_target;
         Float2 manual_target_position;
 

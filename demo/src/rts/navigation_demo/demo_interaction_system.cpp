@@ -27,6 +27,7 @@ namespace rts
         control_selected_agents = false;
         show_paths = false;
         show_nav_mesh = true;
+        show_obstacles = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
         manual_control_speed = 10.0f;
@@ -105,6 +106,7 @@ namespace rts
         control_selected_agents =
             navigation_tests_system.current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER;
         show_paths = navigation_tests_system.navigation_tests_scene.default_show_paths;
+        show_obstacles = navigation_tests_system.navigation_tests_scene.default_show_obstacles;
         has_manual_target = navigation_tests_system.navigation_tests_scene.has_manual_target;
         manual_target_position = navigation_tests_system.navigation_tests_scene.manual_target_position;
 

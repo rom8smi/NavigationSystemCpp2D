@@ -86,6 +86,7 @@ namespace rts
             demo_camera_controller.reset(godot_world, scene_system.scene);
             demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system, ui_system.ui_renderer);
             navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
+            navigation_tests_system.set_obstacles_visible(multimeshes_system, demo_interaction_system.show_obstacles);
             navigation_tests_system.scene_just_loaded = false;
         }
 

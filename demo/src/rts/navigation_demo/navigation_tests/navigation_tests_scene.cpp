@@ -11,6 +11,7 @@ namespace rts
         has_manual_world_bounds = false;
         starts_paused = false;
         default_show_paths = false;
+        default_show_obstacles = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
     }
@@ -20,6 +21,7 @@ namespace rts
         has_manual_world_bounds = false;
         starts_paused = false;
         default_show_paths = false;
+        default_show_obstacles = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
         Debug::clear();
@@ -137,6 +139,8 @@ namespace rts
 
     void NavigationTestsScene::create_blocked_destination_with_bridge_scene()
     {
+        default_show_obstacles = false;
+
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-4.0f, -12.0f),
             .size = Float3(10.0f, 10.0f, 150.0f),
@@ -195,6 +199,8 @@ namespace rts
 
     void NavigationTestsScene::create_chained_obstacles_scene()
     {
+        default_show_obstacles = false;
+
         chained_obstacle_spawners.push_back(ChainedObstacleSpawner{
             .start = Float2(0.0f, 50.0f),
             .number_to_spawn = 300,
@@ -865,6 +871,7 @@ namespace rts
         has_manual_world_bounds = false;
         starts_paused = false;
         default_show_paths = false;
+        default_show_obstacles = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
     }
