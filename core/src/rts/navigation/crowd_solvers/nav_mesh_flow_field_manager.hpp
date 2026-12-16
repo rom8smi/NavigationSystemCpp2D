@@ -16,6 +16,7 @@ namespace rts
         int max_flow_fields;
         int flow_field_min_group_size;
         int congestion_refresh_interval;
+        int congestion_refresh_min_group_size;
         int max_new_builds_per_step;
         int max_refresh_builds_per_step;
         float congestion_weight;
@@ -36,9 +37,28 @@ namespace rts
         vector<Float2> agent_resolved_goal;
         vector<unsigned char> agent_goal_clamped;
 
+        vector<float> agent_cached_dest_x;
+        vector<float> agent_cached_dest_y;
+        vector<int> agent_cached_goal_version;
+        vector<int> agent_cached_goal_triangle;
+        vector<Float2> agent_cached_resolved_goal;
+        vector<unsigned char> agent_cached_goal_clamped;
+        vector<unsigned char> agent_was_flow_field;
+
         vector<int> goal_triangle_agent_counts;
         vector<int> goal_triangle_touched;
         vector<int> goal_triangle_representative_agent;
+        vector<int> goal_triangle_first_agent;
+        vector<int> agent_next_in_goal_group;
+        vector<int> source_target_stamps;
+        int current_source_stamp;
+
+        vector<int> agent_meso_cache_tri;
+        vector<int> agent_meso_cache_slot;
+        vector<int> agent_meso_cache_rebuilt_step;
+        vector<int> agent_meso_cache_version;
+        vector<int> agent_meso_cache_countdown;
+        vector<Float2> agent_meso_cache_target;
 
         vector<int> heap_triangles;
         vector<float> heap_costs;
@@ -61,6 +81,7 @@ namespace rts
             int goal_triangle,
             const Float2 &goal_position,
             bool goal_is_clamped,
+            vector<Agent> &agents,
             NavMesh &nav_mesh);
         void PrepareFlowFields(
             vector<Agent> &agents,

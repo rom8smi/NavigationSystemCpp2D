@@ -11,6 +11,8 @@ namespace rts
         last_used_step = 0;
         last_rebuilt_step = -1;
         active_agents_count = 0;
+        field_stamp = 0;
+        is_complete = false;
     }
 
     void NavMeshFlowField::Clear()
@@ -22,5 +24,12 @@ namespace rts
         last_used_step = 0;
         last_rebuilt_step = -1;
         active_agents_count = 0;
+        is_complete = false;
+    }
+
+    bool NavMeshFlowField::IsTriangleCovered(int tri)
+    {
+        int stamps_count = triangle_stamp.size();
+        return tri >= 0 && tri < stamps_count && field_stamp > 0 && triangle_stamp[tri] == field_stamp;
     }
 }

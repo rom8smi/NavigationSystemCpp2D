@@ -17,6 +17,9 @@ namespace rts
         int last_used_step;
         int last_rebuilt_step;
         int active_agents_count;
+        int field_stamp;
+        bool is_complete;
+        vector<int> triangle_stamp;
         vector<float> triangle_cost;
         vector<int> triangle_next_halfedge;
         vector<int> triangle_next_triangle;
@@ -24,6 +27,7 @@ namespace rts
 
         NavMeshFlowField();
         void Clear();
+        bool IsTriangleCovered(int tri);
     };
 }
 

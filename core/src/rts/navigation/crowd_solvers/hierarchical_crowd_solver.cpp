@@ -92,178 +92,6 @@ namespace rts
         float &out_block_x,
         float &out_block_y)
     {
-        bool was_projected = false;
-        float epsilon = 0.001f;
-
-        if (px < nav_mesh.worldBounds.minX + epsilon)
-        {
-            float corr = (nav_mesh.worldBounds.minX + epsilon) - px;
-            px = nav_mesh.worldBounds.minX + epsilon;
-            was_projected = true;
-            if (accumulate_block)
-            {
-                out_block_x += corr;
-            }
-        }
-        else if (px > nav_mesh.worldBounds.maxX - epsilon)
-        {
-            float corr = (nav_mesh.worldBounds.maxX - epsilon) - px;
-            px = nav_mesh.worldBounds.maxX - epsilon;
-            was_projected = true;
-            if (accumulate_block)
-            {
-                out_block_x += corr;
-            }
-        }
-
-        if (py < nav_mesh.worldBounds.minY + epsilon)
-        {
-            float corr = (nav_mesh.worldBounds.minY + epsilon) - py;
-            py = nav_mesh.worldBounds.minY + epsilon;
-            was_projected = true;
-            if (accumulate_block)
-            {
-                out_block_y += corr;
-            }
-        }
-        else if (py > nav_mesh.worldBounds.maxY - epsilon)
-        {
-            float corr = (nav_mesh.worldBounds.maxY - epsilon) - py;
-            py = nav_mesh.worldBounds.maxY - epsilon;
-            was_projected = true;
-            if (accumulate_block)
-            {
-                out_block_y += corr;
-            }
-        }
-
-        int triangles_count = nav_mesh.trianglesWalkability.size();
-        int halfedges_count = nav_mesh.delaunator.halfedges.size();
-        int delaunator_triangles_count = nav_mesh.delaunator.triangles.size();
-
-        if (cached_triangle >= 0 &&
-            cached_triangle < triangles_count &&
-            nav_mesh.trianglesWalkability[cached_triangle] == -1)
-        {
-            bool settled = false;
-            const int max_hops = 4;
-            for (int hop = 0; hop < max_hops; hop++)
-            {
-                int tri = cached_triangle;
-                int edge_base = 3 * tri;
-                if (edge_base + 2 >= delaunator_triangles_count || edge_base + 2 >= halfedges_count)
-                {
-                    break;
-                }
-
-                float min_signed_dist = MathUtils::FLOAT_MAX_VALUE;
-                int best_opp = -1;
-                bool best_has_walkable_opp = false;
-                float best_nx = 0.0f;
-                float best_ny = 0.0f;
-                float best_safe_margin = 0.0f;
-
-                for (int k = 0; k < 3; k++)
-                {
-                    int k1 = k + 1;
-                    if (k1 >= 3)
-                    {
-                        k1 -= 3;
-                    }
-                    int k2 = k + 2;
-                    if (k2 >= 3)
-                    {
-                        k2 -= 3;
-                    }
-
-                    int e0 = edge_base + k;
-                    int p = nav_mesh.delaunator.triangles[e0];
-                    int q = nav_mesh.delaunator.triangles[edge_base + k1];
-                    int r = nav_mesh.delaunator.triangles[edge_base + k2];
-
-                    Float2 a = nav_mesh.allPoints[p];
-                    Float2 b = nav_mesh.allPoints[q];
-                    Float2 c = nav_mesh.allPoints[r];
-
-                    float ex = b.x - a.x;
-                    float ey = b.y - a.y;
-                    float len_sqr = ex * ex + ey * ey;
-                    if (len_sqr > 1e-10f)
-                    {
-                        float inv_len = 1.0f / MathUtils::sqrt(len_sqr);
-                        float nx = -ey * inv_len;
-                        float ny = ex * inv_len;
-                        float alt = (c.x - a.x) * nx + (c.y - a.y) * ny;
-                        if (alt < 0.0f)
-                        {
-                            nx = -nx;
-                            ny = -ny;
-                            alt = -alt;
-                        }
-
-                        float signed_dist = (px - a.x) * nx + (py - a.y) * ny;
-                        int opp = nav_mesh.delaunator.halfedges[e0];
-                        bool opp_walkable = false;
-                        if (opp >= 0)
-                        {
-                            int opp_tri = Delaunator::TriangleOfEdge(opp);
-                            if (opp_tri >= 0 &&
-                                opp_tri < triangles_count &&
-                                nav_mesh.trianglesWalkability[opp_tri] == -1)
-                            {
-                                opp_walkable = true;
-                            }
-                        }
-
-                        float edge_margin = opp_walkable ? 0.0f : MathUtils::min(0.005f, 0.20f * alt);
-                        float clearance = signed_dist - edge_margin;
-                        if (clearance < min_signed_dist)
-                        {
-                            min_signed_dist = clearance;
-                            best_opp = opp;
-                            best_has_walkable_opp = opp_walkable;
-                            best_nx = nx;
-                            best_ny = ny;
-                            best_safe_margin = edge_margin;
-                        }
-                    }
-                }
-
-                if (min_signed_dist >= 0.0f)
-                {
-                    settled = true;
-                    break;
-                }
-
-                if (best_has_walkable_opp)
-                {
-                    cached_triangle = Delaunator::TriangleOfEdge(best_opp);
-                }
-                else if (best_nx != 0.0f || best_ny != 0.0f)
-                {
-                    float push = -min_signed_dist;
-                    px += best_nx * push;
-                    py += best_ny * push;
-                    was_projected = true;
-                    if (accumulate_block)
-                    {
-                        out_block_x += best_nx * push;
-                        out_block_y += best_ny * push;
-                    }
-                    break;
-                }
-                else
-                {
-                    break;
-                }
-            }
-
-            if (settled)
-            {
-                return was_projected;
-            }
-        }
-
         Float2 current_pos = Float2(px, py);
         GetNearestWalkablePositionResult res = nav_mesh.TryMoveToWalkableAreaCached(current_pos, cached_triangle);
         if (res.wasMoved)
@@ -275,10 +103,10 @@ namespace rts
             }
             px = res.position.x;
             py = res.position.y;
-            was_projected = true;
+            return true;
         }
 
-        return was_projected;
+        return false;
     }
 
     void HierarchicalCrowdSolver::ResolvePbdPair(
@@ -1078,7 +906,7 @@ namespace rts
                         pbd_last_overlap_count[i] = MathUtils::max(pbd_last_overlap_count[i], overlap_count);
                     }
 
-                    if (overlap_count > 0 || pbd_agent_is_moving[i] != 0 || pbd_wall_contact[i] != 0)
+                    if (overlap_count > 0 || pbd_wall_contact[i] != 0)
                     {
                         float wall_block_x = 0.0f;
                         float wall_block_y = 0.0f;
@@ -1200,6 +1028,7 @@ namespace rts
                         }
                     }
 
+                    bool check_wall_clamp = iter + 1 < pbd_iterations;
                     for (int i = 0; i < agents_count; i++)
                     {
                         int overlap_count = pbd_overlap_count[i];
@@ -1220,18 +1049,21 @@ namespace rts
                             pbd_pred_y[i] += cy;
                             pbd_last_overlap_count[i] = MathUtils::max(pbd_last_overlap_count[i], overlap_count);
 
-                            float dummy_bx = 0.0f;
-                            float dummy_by = 0.0f;
-                            if (ProjectAgentAgainstNavMeshWalls(
-                                    pbd_pred_x[i],
-                                    pbd_pred_y[i],
-                                    agents[i].current_triangle,
-                                    navMesh,
-                                    false,
-                                    dummy_bx,
-                                    dummy_by))
+                            if (check_wall_clamp && pbd_wall_contact[i] != 0)
                             {
-                                pbd_wall_contact[i] = 1;
+                                float dummy_bx = 0.0f;
+                                float dummy_by = 0.0f;
+                                if (ProjectAgentAgainstNavMeshWalls(
+                                        pbd_pred_x[i],
+                                        pbd_pred_y[i],
+                                        agents[i].current_triangle,
+                                        navMesh,
+                                        false,
+                                        dummy_bx,
+                                        dummy_by))
+                                {
+                                    pbd_wall_contact[i] = 1;
+                                }
                             }
                         }
                     }
@@ -1256,6 +1088,14 @@ namespace rts
                 if (disp.length_squared() < 1e-10f && !force_walkable_check)
                 {
                     agents[i].finalVelocity = Float2(0.0f, 0.0f);
+                    if (pbd_wall_contact[i] != 0)
+                    {
+                        agents[i].wall_contact_steps++;
+                    }
+                    else
+                    {
+                        agents[i].wall_contact_steps = 0;
+                    }
                 }
                 else
                 {
