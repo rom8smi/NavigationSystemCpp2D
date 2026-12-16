@@ -12,8 +12,6 @@ namespace rts
         inverse_coordinate_scale = 1.0;
         bounds_width_fixed = 1;
         bounds_height_fixed = 1;
-        grid_active_buckets = 0;
-        grid_bucket_mask = 0;
         has_static_cache = false;
         cached_static_obstacles_count = 0;
         cached_static_obstacles_version = -1;
@@ -150,10 +148,390 @@ namespace rts
         return local_minima_count == 1;
     }
 
-    int FixedPointGridNavMeshBuilder::HashGridCell(int cell_x, int cell_y, int bucket_mask)
+    bool FixedPointGridNavMeshBuilder::SegmentsCanInteractSamePolygon(
+        int64_t ax,
+        int64_t ay,
+        int64_t bx,
+        int64_t by,
+        int64_t cx,
+        int64_t cy,
+        int64_t dx,
+        int64_t dy)
     {
-        unsigned int h = ((unsigned int)cell_x * 73856093u) ^ ((unsigned int)cell_y * 19349663u);
-        return (int)(h & (unsigned int)bucket_mask);
+        int64_t min_ax = MinInt64(ax, bx);
+        int64_t max_ax = MaxInt64(ax, bx);
+        int64_t min_cx = MinInt64(cx, dx);
+        int64_t max_cx = MaxInt64(cx, dx);
+        if (max_ax + 1 < min_cx || min_ax - 1 > max_cx)
+        {
+            return false;
+        }
+
+        int64_t min_ay = MinInt64(ay, by);
+        int64_t max_ay = MaxInt64(ay, by);
+        int64_t min_cy = MinInt64(cy, dy);
+        int64_t max_cy = MaxInt64(cy, dy);
+        if (max_ay + 1 < min_cy || min_ay - 1 > max_cy)
+        {
+            return false;
+        }
+
+        int64_t dax = bx - ax;
+        int64_t day = by - ay;
+        int64_t dcx = dx - cx;
+        int64_t dcy = dy - cy;
+
+        bool share_ac = (ax == cx && ay == cy);
+        bool share_ad = (ax == dx && ay == dy);
+        bool share_bc = (bx == cx && by == cy);
+        bool share_bd = (bx == dx && by == dy);
+
+        int64_t max_axis_a = MaxInt64(AbsInt64(dax), AbsInt64(day));
+        int64_t max_axis_c = MaxInt64(AbsInt64(dcx), AbsInt64(dcy));
+        int64_t len_sq_a = dax * dax + day * day;
+        int64_t len_sq_c = dcx * dcx + dcy * dcy;
+
+        if (share_ac || share_ad || share_bc || share_bd)
+        {
+            int64_t cross_dir = AbsInt64(dax * dcy - day * dcx);
+            int64_t max_axis_both = MaxInt64(max_axis_a, max_axis_c);
+            if (2 * cross_dir <= max_axis_both)
+            {
+                if (!share_ac && !share_bc && cx >= min_ax - 1 && cx <= max_ax + 1 && cy >= min_ay - 1 && cy <= max_ay + 1)
+                {
+                    int64_t c_val = dax * (cy - ay) - day * (cx - ax);
+                    if (2 * AbsInt64(c_val) <= max_axis_a)
+                    {
+                        int64_t dot = dax * (cx - ax) + day * (cy - ay);
+                        if (dot > 0 && dot < len_sq_a)
+                        {
+                            return true;
+                        }
+                    }
+                }
+                if (!share_ad && !share_bd && dx >= min_ax - 1 && dx <= max_ax + 1 && dy >= min_ay - 1 && dy <= max_ay + 1)
+                {
+                    int64_t c_val = dax * (dy - ay) - day * (dx - ax);
+                    if (2 * AbsInt64(c_val) <= max_axis_a)
+                    {
+                        int64_t dot = dax * (dx - ax) + day * (dy - ay);
+                        if (dot > 0 && dot < len_sq_a)
+                        {
+                            return true;
+                        }
+                    }
+                }
+                if (!share_ac && !share_ad && ax >= min_cx - 1 && ax <= max_cx + 1 && ay >= min_cy - 1 && ay <= max_cy + 1)
+                {
+                    int64_t c_val = dcx * (ay - cy) - dcy * (ax - cx);
+                    if (2 * AbsInt64(c_val) <= max_axis_c)
+                    {
+                        int64_t dot = dcx * (ax - cx) + dcy * (ay - cy);
+                        if (dot > 0 && dot < len_sq_c)
+                        {
+                            return true;
+                        }
+                    }
+                }
+                if (!share_bc && !share_bd && bx >= min_cx - 1 && bx <= max_cx + 1 && by >= min_cy - 1 && by <= max_cy + 1)
+                {
+                    int64_t c_val = dcx * (by - cy) - dcy * (bx - cx);
+                    if (2 * AbsInt64(c_val) <= max_axis_c)
+                    {
+                        int64_t dot = dcx * (bx - cx) + dcy * (by - cy);
+                        if (dot > 0 && dot < len_sq_c)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        if (cx >= min_ax - 1 && cx <= max_ax + 1 && cy >= min_ay - 1 && cy <= max_ay + 1)
+        {
+            int64_t c_val = dax * (cy - ay) - day * (cx - ax);
+            if (2 * AbsInt64(c_val) <= max_axis_a)
+            {
+                int64_t dot = dax * (cx - ax) + day * (cy - ay);
+                if (dot > 0 && dot < len_sq_a)
+                {
+                    return true;
+                }
+            }
+        }
+        if (dx >= min_ax - 1 && dx <= max_ax + 1 && dy >= min_ay - 1 && dy <= max_ay + 1)
+        {
+            int64_t c_val = dax * (dy - ay) - day * (dx - ax);
+            if (2 * AbsInt64(c_val) <= max_axis_a)
+            {
+                int64_t dot = dax * (dx - ax) + day * (dy - ay);
+                if (dot > 0 && dot < len_sq_a)
+                {
+                    return true;
+                }
+            }
+        }
+        if (ax >= min_cx - 1 && ax <= max_cx + 1 && ay >= min_cy - 1 && ay <= max_cy + 1)
+        {
+            int64_t c_val = dcx * (ay - cy) - dcy * (ax - cx);
+            if (2 * AbsInt64(c_val) <= max_axis_c)
+            {
+                int64_t dot = dcx * (ax - cx) + dcy * (ay - cy);
+                if (dot > 0 && dot < len_sq_c)
+                {
+                    return true;
+                }
+            }
+        }
+        if (bx >= min_cx - 1 && bx <= max_cx + 1 && by >= min_cy - 1 && by <= max_cy + 1)
+        {
+            int64_t c_val = dcx * (by - cy) - dcy * (bx - cx);
+            if (2 * AbsInt64(c_val) <= max_axis_c)
+            {
+                int64_t dot = dcx * (bx - cx) + dcy * (by - cy);
+                if (dot > 0 && dot < len_sq_c)
+                {
+                    return true;
+                }
+            }
+        }
+
+        int64_t orientation_1 = OrientCrossProduct(ax, ay, bx, by, cx, cy);
+        int64_t orientation_2 = OrientCrossProduct(ax, ay, bx, by, dx, dy);
+        int64_t orientation_3 = OrientCrossProduct(cx, cy, dx, dy, ax, ay);
+        int64_t orientation_4 = OrientCrossProduct(cx, cy, dx, dy, bx, by);
+
+        bool straddles_ab = (orientation_1 > 0 && orientation_2 < 0) || (orientation_1 < 0 && orientation_2 > 0);
+        bool straddles_cd = (orientation_3 > 0 && orientation_4 < 0) || (orientation_3 < 0 && orientation_4 > 0);
+        return straddles_ab && straddles_cd;
+    }
+
+    int FixedPointGridNavMeshBuilder::ComputeGridShift(
+        int64_t target_cell_size,
+        int64_t width_fixed,
+        int64_t height_fixed,
+        int max_total_cells)
+    {
+        int shift = 4;
+        for (int step = 0; step < 46; step++)
+        {
+            int64_t cell_size = ((int64_t)1) << shift;
+            int64_t cols = (width_fixed >> shift) + 1;
+            int64_t rows = (height_fixed >> shift) + 1;
+            int64_t total_cells = cols * rows;
+            if (cell_size >= target_cell_size && total_cells <= (int64_t)max_total_cells)
+            {
+                return shift;
+            }
+            shift++;
+        }
+        return shift;
+    }
+
+    bool FixedPointGridNavMeshBuilder::CheckPolygonSelfSimple(
+        const vector<int64_t> &xs,
+        const vector<int64_t> &ys,
+        int start,
+        int count,
+        int64_t poly_min_x,
+        int64_t poly_max_x,
+        int64_t poly_min_y,
+        int64_t poly_max_y)
+    {
+        if (count < 3)
+        {
+            return false;
+        }
+
+        int64_t span_sum = 0;
+        for (int e = 0; e < count; e++)
+        {
+            int next_e = (e + 1 == count) ? 0 : (e + 1);
+            int64_t ex = xs[start + e];
+            int64_t ey = ys[start + e];
+            int64_t nx = xs[start + next_e];
+            int64_t ny = ys[start + next_e];
+            span_sum += MaxInt64(AbsInt64(nx - ex), AbsInt64(ny - ey));
+        }
+
+        int64_t poly_width = MaxInt64(1, poly_max_x - poly_min_x);
+        int64_t poly_height = MaxInt64(1, poly_max_y - poly_min_y);
+        int64_t avg_span = MaxInt64(16, (span_sum / count) * 2);
+        int cell_shift = ComputeGridShift(avg_span, poly_width + 2, poly_height + 2, 4096);
+        int cols = (int)((poly_width + 2) >> cell_shift) + 1;
+        int rows = (int)((poly_height + 2) >> cell_shift) + 1;
+        int total_cells = cols * rows;
+
+        vector<int> cell_counts;
+        vector<int> cell_starts;
+        vector<int> cell_cursors;
+        cell_counts.resize(total_cells);
+        cell_starts.resize(total_cells + 1);
+        cell_cursors.resize(total_cells);
+        for (int c = 0; c < total_cells; c++)
+        {
+            cell_counts[c] = 0;
+        }
+
+        const int max_cells_per_edge = 64;
+        vector<int> edge_cell_offsets;
+        vector<int> edge_cell_counts;
+        vector<unsigned char> edge_is_long;
+        vector<int> edge_entry_cells;
+        vector<int> edge_entry_edges;
+        vector<int> local_long_edges;
+        edge_cell_offsets.resize(count);
+        edge_cell_counts.resize(count);
+        edge_is_long.resize(count);
+
+        for (int e = 0; e < count; e++)
+        {
+            int next_e = (e + 1 == count) ? 0 : (e + 1);
+            int64_t ax = xs[start + e] - poly_min_x + 1;
+            int64_t ay = ys[start + e] - poly_min_y + 1;
+            int64_t bx = xs[start + next_e] - poly_min_x + 1;
+            int64_t by = ys[start + next_e] - poly_min_y + 1;
+
+            int cx0 = (int)(ClampInt64(MinInt64(ax, bx) - 1, 0, poly_width + 2) >> cell_shift);
+            int cx1 = (int)(ClampInt64(MaxInt64(ax, bx) + 1, 0, poly_width + 2) >> cell_shift);
+            int cy0 = (int)(ClampInt64(MinInt64(ay, by) - 1, 0, poly_height + 2) >> cell_shift);
+            int cy1 = (int)(ClampInt64(MaxInt64(ay, by) + 1, 0, poly_height + 2) >> cell_shift);
+
+            int64_t span_cells = (int64_t)(cx1 - cx0 + 1) * (int64_t)(cy1 - cy0 + 1);
+            if (span_cells <= max_cells_per_edge)
+            {
+                edge_is_long[e] = 0;
+                edge_cell_offsets[e] = edge_entry_edges.size();
+                edge_cell_counts[e] = (int)span_cells;
+                for (int cx = cx0; cx <= cx1; cx++)
+                {
+                    int col_base = cx * rows;
+                    for (int cy = cy0; cy <= cy1; cy++)
+                    {
+                        int cell = col_base + cy;
+                        edge_entry_cells.push_back(cell);
+                        edge_entry_edges.push_back(e);
+                        cell_counts[cell]++;
+                    }
+                }
+            }
+            else
+            {
+                edge_is_long[e] = 1;
+                edge_cell_offsets[e] = 0;
+                edge_cell_counts[e] = 0;
+                local_long_edges.push_back(e);
+            }
+        }
+
+        int running = 0;
+        for (int c = 0; c < total_cells; c++)
+        {
+            cell_starts[c] = running;
+            cell_cursors[c] = running;
+            running += cell_counts[c];
+        }
+        cell_starts[total_cells] = running;
+
+        int entries_count = edge_entry_edges.size();
+        vector<int> sorted_edges;
+        sorted_edges.resize(entries_count);
+        for (int k = 0; k < entries_count; k++)
+        {
+            int cell = edge_entry_cells[k];
+            int slot = cell_cursors[cell];
+            cell_cursors[cell] = slot + 1;
+            sorted_edges[slot] = edge_entry_edges[k];
+        }
+
+        vector<int> stamps;
+        stamps.resize(count);
+        for (int e = 0; e < count; e++)
+        {
+            stamps[e] = 0;
+        }
+
+        for (int e = 0; e < count; e++)
+        {
+            if (edge_is_long[e] == 0)
+            {
+                int next_e = (e + 1 == count) ? 0 : (e + 1);
+                int64_t ax = xs[start + e];
+                int64_t ay = ys[start + e];
+                int64_t bx = xs[start + next_e];
+                int64_t by = ys[start + next_e];
+
+                int stamp = e + 1;
+                int offset = edge_cell_offsets[e];
+                int c_count = edge_cell_counts[e];
+                for (int k = 0; k < c_count; k++)
+                {
+                    int cell = edge_entry_cells[offset + k];
+                    int s_start = cell_starts[cell];
+                    int s_end = cell_starts[cell + 1];
+                    for (int slot = s_start; slot < s_end; slot++)
+                    {
+                        int other = sorted_edges[slot];
+                        if (other > e && stamps[other] != stamp)
+                        {
+                            stamps[other] = stamp;
+                            int next_o = (other + 1 == count) ? 0 : (other + 1);
+                            if (SegmentsCanInteractSamePolygon(
+                                    ax,
+                                    ay,
+                                    bx,
+                                    by,
+                                    xs[start + other],
+                                    ys[start + other],
+                                    xs[start + next_o],
+                                    ys[start + next_o]))
+                            {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        int long_count = local_long_edges.size();
+        for (int l = 0; l < long_count; l++)
+        {
+            int e = local_long_edges[l];
+            int next_e = (e + 1 == count) ? 0 : (e + 1);
+            int64_t ax = xs[start + e];
+            int64_t ay = ys[start + e];
+            int64_t bx = xs[start + next_e];
+            int64_t by = ys[start + next_e];
+
+            for (int other = 0; other < count; other++)
+            {
+                if (other != e)
+                {
+                    bool already = edge_is_long[other] != 0 && other < e;
+                    if (!already)
+                    {
+                        int next_o = (other + 1 == count) ? 0 : (other + 1);
+                        if (SegmentsCanInteractSamePolygon(
+                                ax,
+                                ay,
+                                bx,
+                                by,
+                                xs[start + other],
+                                ys[start + other],
+                                xs[start + next_o],
+                                ys[start + next_o]))
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+
+        return true;
     }
 
     uint64_t FixedPointGridNavMeshBuilder::HashVertexKey(int64_t x, int64_t y)
@@ -274,7 +652,7 @@ namespace rts
         has_static_cache = false;
     }
 
-    bool FixedPointGridNavMeshBuilder::CollectSegmentGridCells(
+    bool FixedPointGridNavMeshBuilder::CollectSegmentGridCellsFlat(
         int64_t ax,
         int64_t ay,
         int64_t bx,
@@ -283,17 +661,17 @@ namespace rts
         int64_t max_x,
         int64_t min_y,
         int64_t max_y,
-        int64_t cell_size,
+        int cell_shift,
+        int grid_rows,
         int max_cells,
-        vector<int> &out_cell_x,
-        vector<int> &out_cell_y)
+        vector<int> &out_cells)
     {
-        int initial_size = out_cell_x.size();
+        int initial_size = out_cells.size();
 
-        int cx0 = (int)(ClampInt64(min_x - 1, 0, bounds_width_fixed) / cell_size);
-        int cx1 = (int)(ClampInt64(max_x + 1, 0, bounds_width_fixed) / cell_size);
-        int cy0 = (int)(ClampInt64(min_y - 1, 0, bounds_height_fixed) / cell_size);
-        int cy1 = (int)(ClampInt64(max_y + 1, 0, bounds_height_fixed) / cell_size);
+        int cx0 = (int)(ClampInt64(min_x - 1, 0, bounds_width_fixed) >> cell_shift);
+        int cx1 = (int)(ClampInt64(max_x + 1, 0, bounds_width_fixed) >> cell_shift);
+        int cy0 = (int)(ClampInt64(min_y - 1, 0, bounds_height_fixed) >> cell_shift);
+        int cy1 = (int)(ClampInt64(max_y + 1, 0, bounds_height_fixed) >> cell_shift);
 
         int64_t span_cells_x = (int64_t)(cx1 - cx0 + 1);
         int64_t span_cells_y = (int64_t)(cy1 - cy0 + 1);
@@ -305,16 +683,17 @@ namespace rts
             }
             for (int cx = cx0; cx <= cx1; cx++)
             {
+                int col_base = cx * grid_rows;
                 for (int cy = cy0; cy <= cy1; cy++)
                 {
-                    out_cell_x.push_back(cx);
-                    out_cell_y.push_back(cy);
+                    out_cells.push_back(col_base + cy);
                 }
             }
             return true;
         }
 
-        double cell_size_d = (double)cell_size;
+        double inv_cell_size_d = 1.0 / (double)(((int64_t)1) << cell_shift);
+        double cell_size_d = (double)(((int64_t)1) << cell_shift);
         double bounds_w_d = (double)bounds_width_fixed;
         double bounds_h_d = (double)bounds_height_fixed;
         int pushed = 0;
@@ -331,10 +710,10 @@ namespace rts
                 }
                 for (int cx = cx0; cx <= cx1; cx++)
                 {
+                    int col_base = cx * grid_rows;
                     for (int cy = cy0; cy <= cy1; cy++)
                     {
-                        out_cell_x.push_back(cx);
-                        out_cell_y.push_back(cy);
+                        out_cells.push_back(col_base + cy);
                     }
                 }
                 return true;
@@ -359,19 +738,18 @@ namespace rts
                     double y_b = ay_d + t_hi * day_d;
                     double slab_min_y = ClampDouble(MathUtils::min(y_a, y_b) - 2.0, 0.0, bounds_h_d);
                     double slab_max_y = ClampDouble(MathUtils::max(y_a, y_b) + 2.0, 0.0, bounds_h_d);
-                    int row_y0 = ClampInt((int)(slab_min_y / cell_size_d), cy0, cy1);
-                    int row_y1 = ClampInt((int)(slab_max_y / cell_size_d), cy0, cy1);
+                    int row_y0 = ClampInt((int)(slab_min_y * inv_cell_size_d), cy0, cy1);
+                    int row_y1 = ClampInt((int)(slab_max_y * inv_cell_size_d), cy0, cy1);
 
+                    int col_base = cx * grid_rows;
                     for (int cy = row_y0; cy <= row_y1; cy++)
                     {
                         if (pushed >= max_cells)
                         {
-                            out_cell_x.resize(initial_size);
-                            out_cell_y.resize(initial_size);
+                            out_cells.resize(initial_size);
                             return false;
                         }
-                        out_cell_x.push_back(cx);
-                        out_cell_y.push_back(cy);
+                        out_cells.push_back(col_base + cy);
                         pushed++;
                     }
                 }
@@ -389,10 +767,10 @@ namespace rts
             }
             for (int cx = cx0; cx <= cx1; cx++)
             {
+                int col_base = cx * grid_rows;
                 for (int cy = cy0; cy <= cy1; cy++)
                 {
-                    out_cell_x.push_back(cx);
-                    out_cell_y.push_back(cy);
+                    out_cells.push_back(col_base + cy);
                 }
             }
             return true;
@@ -417,19 +795,17 @@ namespace rts
                 double x_b = ax_d + t_hi * dax_d;
                 double slab_min_x = ClampDouble(MathUtils::min(x_a, x_b) - 2.0, 0.0, bounds_w_d);
                 double slab_max_x = ClampDouble(MathUtils::max(x_a, x_b) + 2.0, 0.0, bounds_w_d);
-                int col_x0 = ClampInt((int)(slab_min_x / cell_size_d), cx0, cx1);
-                int col_x1 = ClampInt((int)(slab_max_x / cell_size_d), cx0, cx1);
+                int col_x0 = ClampInt((int)(slab_min_x * inv_cell_size_d), cx0, cx1);
+                int col_x1 = ClampInt((int)(slab_max_x * inv_cell_size_d), cx0, cx1);
 
                 for (int cx = col_x0; cx <= col_x1; cx++)
                 {
                     if (pushed >= max_cells)
                     {
-                        out_cell_x.resize(initial_size);
-                        out_cell_y.resize(initial_size);
+                        out_cells.resize(initial_size);
                         return false;
                     }
-                    out_cell_x.push_back(cx);
-                    out_cell_y.push_back(cy);
+                    out_cells.push_back(cx * grid_rows + cy);
                     pushed++;
                 }
             }
@@ -440,6 +816,7 @@ namespace rts
     void FixedPointGridNavMeshBuilder::PrepareObstaclePolygon(
         Obstacle &obstacle,
         Aabb &world_bounds,
+        bool compute_self_simple,
         int64_t &min_dist_bottom,
         int64_t &min_dist_right,
         int64_t &min_dist_top,
@@ -454,6 +831,7 @@ namespace rts
         vector<int64_t> &dest_max_x,
         vector<int64_t> &dest_max_y,
         vector<unsigned char> &dest_is_convex,
+        vector<unsigned char> &dest_is_self_simple,
         vector<unsigned char> &dest_touches_bounds,
         vector<int64_t> &dest_chunk_min_x,
         vector<int64_t> &dest_chunk_min_y,
@@ -471,6 +849,7 @@ namespace rts
         int64_t ob_min_y = bounds_height_fixed;
         int64_t ob_max_y = 0;
         unsigned char is_convex = 0;
+        unsigned char is_self_simple = 0;
         unsigned char touches_bounds = 0;
 
         int raw_corners_count = obstacle.obstacleCorners.size();
@@ -634,6 +1013,11 @@ namespace rts
                     if (IsPolygonStrictlyConvex(dest_poly_x, dest_poly_y, poly_start, poly_count, area2, ob_max_x - ob_min_x, ob_max_y - ob_min_y))
                     {
                         is_convex = 1;
+                        is_self_simple = 1;
+                    }
+                    else if (compute_self_simple && CheckPolygonSelfSimple(dest_poly_x, dest_poly_y, poly_start, poly_count, ob_min_x, ob_max_x, ob_min_y, ob_max_y))
+                    {
+                        is_self_simple = 1;
                     }
 
                     const int edges_per_chunk = 16;
@@ -704,6 +1088,7 @@ namespace rts
         dest_max_x.push_back(ob_max_x);
         dest_max_y.push_back(ob_max_y);
         dest_is_convex.push_back(is_convex);
+        dest_is_self_simple.push_back(is_self_simple);
         dest_touches_bounds.push_back(touches_bounds);
         dest_chunk_starts.push_back(chunk_start);
         dest_chunk_counts.push_back(chunk_count_result);
@@ -711,21 +1096,21 @@ namespace rts
 
     void FixedPointGridNavMeshBuilder::MarkBroadphaseChunksOverlapping(int chunk_a, int chunk_b)
     {
-        int obs_a = chunk_obs_id[chunk_a];
-        int obs_b = chunk_obs_id[chunk_b];
-        if (obs_a != obs_b)
+        const int64_t broadphase_margin = 8;
+        if (chunk_max_x[chunk_a] + broadphase_margin >= chunk_min_x[chunk_b] &&
+            chunk_min_x[chunk_a] - broadphase_margin <= chunk_max_x[chunk_b] &&
+            chunk_max_y[chunk_a] + broadphase_margin >= chunk_min_y[chunk_b] &&
+            chunk_min_y[chunk_a] - broadphase_margin <= chunk_max_y[chunk_b])
         {
-            if (obs_is_isolated[obs_a] != 0 || obs_is_isolated[obs_b] != 0)
+            int obs_a = chunk_obs_id[chunk_a];
+            int obs_b = chunk_obs_id[chunk_b];
+            if (obs_a != obs_b)
             {
-                if (chunk_max_x[chunk_a] + 1 >= chunk_min_x[chunk_b] &&
-                    chunk_min_x[chunk_a] - 1 <= chunk_max_x[chunk_b] &&
-                    chunk_max_y[chunk_a] + 1 >= chunk_min_y[chunk_b] &&
-                    chunk_min_y[chunk_a] - 1 <= chunk_max_y[chunk_b])
-                {
-                    obs_is_isolated[obs_a] = 0;
-                    obs_is_isolated[obs_b] = 0;
-                }
+                obs_is_isolated[obs_a] = 0;
+                obs_is_isolated[obs_b] = 0;
             }
+            chunk_overlap_a.push_back(chunk_a);
+            chunk_overlap_b.push_back(chunk_b);
         }
     }
 
@@ -740,7 +1125,8 @@ namespace rts
         unsigned char is_dirty,
         int obstacle_id,
         int dynamic_obstacle_index,
-        int dynamic_direction)
+        int dynamic_direction,
+        int chunk_id)
     {
         if (ax == bx && ay == by)
         {
@@ -757,6 +1143,7 @@ namespace rts
         segment_obstacle_id.push_back(obstacle_id);
         segment_dynamic_obstacle_index.push_back(dynamic_obstacle_index);
         segment_dynamic_direction.push_back(dynamic_direction);
+        segment_chunk_id.push_back(chunk_id);
     }
 
     void FixedPointGridNavMeshBuilder::AddSplitPointToSegment(int segment_index, int64_t x, int64_t y)
@@ -901,6 +1288,165 @@ namespace rts
         }
     }
 
+    bool FixedPointGridNavMeshBuilder::HasPointSnappedToSegment(
+        int64_t px,
+        int64_t py,
+        int64_t ax,
+        int64_t ay,
+        int64_t bx,
+        int64_t by,
+        int64_t min_x,
+        int64_t max_x,
+        int64_t min_y,
+        int64_t max_y,
+        int64_t dax,
+        int64_t day)
+    {
+        if ((px == ax && py == ay) || (px == bx && py == by))
+        {
+            return false;
+        }
+
+        if (px >= min_x - 1 && px <= max_x + 1 && py >= min_y - 1 && py <= max_y + 1)
+        {
+            int64_t max_axis = MaxInt64(AbsInt64(dax), AbsInt64(day));
+            int64_t cross = dax * (py - ay) - day * (px - ax);
+            if (2 * AbsInt64(cross) <= max_axis)
+            {
+                int64_t dot = dax * (px - ax) + day * (py - ay);
+                int64_t length_square = dax * dax + day * day;
+                if (dot > 0 && dot < length_square)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    bool FixedPointGridNavMeshBuilder::HasCanonicalEdgePairSplit(int e1, int e2)
+    {
+        int64_t min_ax = segment_min_x[e1];
+        int64_t max_ax = segment_max_x[e1];
+        int64_t min_cx = segment_min_x[e2];
+        int64_t max_cx = segment_max_x[e2];
+        if (max_ax + 1 < min_cx || min_ax - 1 > max_cx)
+        {
+            return false;
+        }
+
+        int64_t min_ay = segment_min_y[e1];
+        int64_t max_ay = segment_max_y[e1];
+        int64_t min_cy = segment_min_y[e2];
+        int64_t max_cy = segment_max_y[e2];
+        if (max_ay + 1 < min_cy || min_ay - 1 > max_cy)
+        {
+            return false;
+        }
+
+        int u1 = canonical_edge_u[e1];
+        int v1 = canonical_edge_v[e1];
+        int u2 = canonical_edge_u[e2];
+        int v2 = canonical_edge_v[e2];
+
+        int64_t ax = vertex_x[u1];
+        int64_t ay = vertex_y[u1];
+        int64_t bx = vertex_x[v1];
+        int64_t by = vertex_y[v1];
+
+        int64_t cx = vertex_x[u2];
+        int64_t cy = vertex_y[u2];
+        int64_t dx = vertex_x[v2];
+        int64_t dy = vertex_y[v2];
+
+        int64_t dax = bx - ax;
+        int64_t day = by - ay;
+        int64_t dcx = dx - cx;
+        int64_t dcy = dy - cy;
+
+        bool share_ac = u1 == u2;
+        bool share_ad = u1 == v2;
+        bool share_bc = v1 == u2;
+        bool share_bd = v1 == v2;
+
+        if (share_ac || share_ad || share_bc || share_bd)
+        {
+            int64_t cross_dir = AbsInt64(dax * dcy - day * dcx);
+            int64_t max_axis_a = MaxInt64(AbsInt64(dax), AbsInt64(day));
+            int64_t max_axis_c = MaxInt64(AbsInt64(dcx), AbsInt64(dcy));
+            int64_t max_axis_both = MaxInt64(max_axis_a, max_axis_c);
+            if (2 * cross_dir <= max_axis_both)
+            {
+                if (!share_ac && !share_bc)
+                {
+                    if (HasPointSnappedToSegment(cx, cy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day))
+                    {
+                        return true;
+                    }
+                }
+                if (!share_ad && !share_bd)
+                {
+                    if (HasPointSnappedToSegment(dx, dy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day))
+                    {
+                        return true;
+                    }
+                }
+                if (!share_ac && !share_ad)
+                {
+                    if (HasPointSnappedToSegment(ax, ay, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy))
+                    {
+                        return true;
+                    }
+                }
+                if (!share_bc && !share_bd)
+                {
+                    if (HasPointSnappedToSegment(bx, by, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        if (HasPointSnappedToSegment(cx, cy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day))
+        {
+            return true;
+        }
+        if (HasPointSnappedToSegment(dx, dy, ax, ay, bx, by, min_ax, max_ax, min_ay, max_ay, dax, day))
+        {
+            return true;
+        }
+        if (HasPointSnappedToSegment(ax, ay, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy))
+        {
+            return true;
+        }
+        if (HasPointSnappedToSegment(bx, by, cx, cy, dx, dy, min_cx, max_cx, min_cy, max_cy, dcx, dcy))
+        {
+            return true;
+        }
+
+        int64_t orientation_1 = OrientCrossProduct(ax, ay, bx, by, cx, cy);
+        int64_t orientation_2 = OrientCrossProduct(ax, ay, bx, by, dx, dy);
+        int64_t orientation_3 = OrientCrossProduct(cx, cy, dx, dy, ax, ay);
+        int64_t orientation_4 = OrientCrossProduct(cx, cy, dx, dy, bx, by);
+
+        bool straddles_ab = (orientation_1 > 0 && orientation_2 < 0) || (orientation_1 < 0 && orientation_2 > 0);
+        bool straddles_cd = (orientation_3 > 0 && orientation_4 < 0) || (orientation_3 < 0 && orientation_4 > 0);
+
+        if (straddles_ab && straddles_cd)
+        {
+            double denominator = (double)dax * (double)dcy - (double)day * (double)dcx;
+            if (MathUtils::abs(denominator) > 1e-12)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     int FixedPointGridNavMeshBuilder::FindOrInsertVertex(int64_t x, int64_t y)
     {
         int table_size = vertex_hash_table.size();
@@ -942,7 +1488,8 @@ namespace rts
         unsigned char is_world_bound,
         unsigned char is_dirty,
         int dynamic_obstacle_index,
-        int dynamic_direction)
+        int dynamic_direction,
+        int chunk_id)
     {
         if (p == q)
         {
@@ -983,6 +1530,7 @@ namespace rts
                 canonical_edge_is_world_bound.push_back(is_world_bound);
                 canonical_edge_is_dirty.push_back(is_dirty);
                 canonical_edge_is_dynamic_constraint.push_back(has_dynamic);
+                canonical_edge_chunk_id.push_back(chunk_id);
                 edge_hash_table[slot] = new_edge;
 
                 if (dynamic_obstacle_index >= 0)
@@ -1152,6 +1700,7 @@ namespace rts
         obs_min_y.clear();
         obs_max_y.clear();
         obs_is_convex.clear();
+        obs_is_self_simple.clear();
         obs_touches_bounds.clear();
         obs_is_isolated.clear();
 
@@ -1160,6 +1709,8 @@ namespace rts
         chunk_max_x.clear();
         chunk_min_y.clear();
         chunk_max_y.clear();
+        obs_chunk_starts.clear();
+        obs_chunk_counts.clear();
 
         int64_t min_dist_bottom = bounds_height_fixed;
         int64_t min_dist_right = bounds_width_fixed;
@@ -1200,6 +1751,7 @@ namespace rts
                 cached_static_max_x.clear();
                 cached_static_max_y.clear();
                 cached_static_is_convex.clear();
+                cached_static_is_self_simple.clear();
                 cached_static_touches_bounds.clear();
                 cached_static_chunk_min_x.clear();
                 cached_static_chunk_min_y.clear();
@@ -1218,6 +1770,7 @@ namespace rts
                     PrepareObstaclePolygon(
                         obstacles[i],
                         world_bounds,
+                        true,
                         cached_static_min_dist_bottom,
                         cached_static_min_dist_right,
                         cached_static_min_dist_top,
@@ -1232,6 +1785,7 @@ namespace rts
                         cached_static_max_x,
                         cached_static_max_y,
                         cached_static_is_convex,
+                        cached_static_is_self_simple,
                         cached_static_touches_bounds,
                         cached_static_chunk_min_x,
                         cached_static_chunk_min_y,
@@ -1256,12 +1810,15 @@ namespace rts
             obs_max_x = cached_static_max_x;
             obs_max_y = cached_static_max_y;
             obs_is_convex = cached_static_is_convex;
+            obs_is_self_simple = cached_static_is_self_simple;
             obs_touches_bounds = cached_static_touches_bounds;
 
             chunk_min_x = cached_static_chunk_min_x;
             chunk_min_y = cached_static_chunk_min_y;
             chunk_max_x = cached_static_chunk_max_x;
             chunk_max_y = cached_static_chunk_max_y;
+            obs_chunk_starts = cached_static_chunk_starts;
+            obs_chunk_counts = cached_static_chunk_counts;
 
             chunk_obs_id.reserve(chunk_min_x.size() + (obstacles_count - clamped_static_count));
             for (int i = 0; i < clamped_static_count; i++)
@@ -1286,6 +1843,7 @@ namespace rts
             PrepareObstaclePolygon(
                 obstacles[i],
                 world_bounds,
+                false,
                 min_dist_bottom,
                 min_dist_right,
                 min_dist_top,
@@ -1300,20 +1858,20 @@ namespace rts
                 obs_max_x,
                 obs_max_y,
                 obs_is_convex,
+                obs_is_self_simple,
                 obs_touches_bounds,
                 chunk_min_x,
                 chunk_min_y,
                 chunk_max_x,
                 chunk_max_y,
-                temporary_split_order,
-                temporary_split_order);
+                obs_chunk_starts,
+                obs_chunk_counts);
             int chunk_after = chunk_min_x.size();
             for (int c = chunk_before; c < chunk_after; c++)
             {
                 chunk_obs_id.push_back(i);
             }
         }
-        temporary_split_order.clear();
 
         obs_is_isolated.resize(obstacles_count);
         int candidate_isolated_count = 0;
@@ -1323,7 +1881,7 @@ namespace rts
             {
                 bool can_isolate =
                     obs_poly_counts[i] >= 3 &&
-                    obs_is_convex[i] != 0 &&
+                    (obs_is_convex[i] != 0 || obs_is_self_simple[i] != 0) &&
                     obs_touches_bounds[i] == 0 &&
                     !obstacles[i].isWalkable &&
                     !obstacles[i].is_dynamic_walkability &&
@@ -1343,9 +1901,13 @@ namespace rts
             }
         }
 
+        chunk_overlap_a.clear();
+        chunk_overlap_b.clear();
+        bool broadphase_ran = false;
         int chunks_count = chunk_obs_id.size();
-        if (obstacles_count >= 16 && candidate_isolated_count > 0 && chunks_count > 1)
+        if (obstacles_count >= 16 && chunks_count > 1)
         {
+            broadphase_ran = true;
             int64_t chunk_span_sum = 0;
             for (int c = 0; c < chunks_count; c++)
             {
@@ -1353,15 +1915,17 @@ namespace rts
                 chunk_span_sum += chunk_span;
             }
 
+            const int64_t broadphase_margin = 8;
             int64_t max_world_dim = MaxInt64(bounds_width_fixed, bounds_height_fixed);
             int64_t min_chunk_cell = MaxInt64(64, max_world_dim / 128);
             int64_t max_chunk_cell = MaxInt64(128, max_world_dim / 8);
             int64_t avg_chunk_span = chunk_span_sum / chunks_count;
-            int64_t chunk_cell_size = ClampInt64(avg_chunk_span * 2, min_chunk_cell, max_chunk_cell);
-            if (chunk_cell_size < 64)
-            {
-                chunk_cell_size = 64;
-            }
+            int64_t target_chunk_cell = ClampInt64(avg_chunk_span * 2, min_chunk_cell, max_chunk_cell);
+            const int max_flat_grid_cells = 16384;
+            int chunk_shift = ComputeGridShift(target_chunk_cell, bounds_width_fixed, bounds_height_fixed, max_flat_grid_cells);
+            int chunk_grid_cols = (int)(bounds_width_fixed >> chunk_shift) + 1;
+            int chunk_grid_rows = (int)(bounds_height_fixed >> chunk_shift) + 1;
+            int chunk_total_cells = chunk_grid_cols * chunk_grid_rows;
 
             const int max_cells_per_chunk = 64;
             chunk_is_long.resize(chunks_count);
@@ -1369,9 +1933,21 @@ namespace rts
             chunk_cell_counts.resize(chunks_count);
             chunk_visited_stamps.resize(chunks_count);
             long_chunks.clear();
-            grid_entry_cell_x.clear();
-            grid_entry_cell_y.clear();
+            grid_entry_cells.clear();
             grid_entry_segment.clear();
+
+            if ((int)grid_bucket_starts.size() < chunk_total_cells + 1)
+            {
+                grid_bucket_starts.resize(chunk_total_cells + 1);
+            }
+            if ((int)grid_bucket_cursors.size() < chunk_total_cells)
+            {
+                grid_bucket_cursors.resize(chunk_total_cells);
+            }
+            for (int b = 0; b < chunk_total_cells; b++)
+            {
+                grid_bucket_cursors[b] = 0;
+            }
 
             for (int c = 0; c < chunks_count; c++)
             {
@@ -1380,10 +1956,10 @@ namespace rts
                 chunk_cell_counts[c] = 0;
                 chunk_visited_stamps[c] = 0;
 
-                int cx0 = (int)(ClampInt64(chunk_min_x[c] - 1, 0, bounds_width_fixed) / chunk_cell_size);
-                int cx1 = (int)(ClampInt64(chunk_max_x[c] + 1, 0, bounds_width_fixed) / chunk_cell_size);
-                int cy0 = (int)(ClampInt64(chunk_min_y[c] - 1, 0, bounds_height_fixed) / chunk_cell_size);
-                int cy1 = (int)(ClampInt64(chunk_max_y[c] + 1, 0, bounds_height_fixed) / chunk_cell_size);
+                int cx0 = (int)(ClampInt64(chunk_min_x[c] - broadphase_margin, 0, bounds_width_fixed) >> chunk_shift);
+                int cx1 = (int)(ClampInt64(chunk_max_x[c] + broadphase_margin, 0, bounds_width_fixed) >> chunk_shift);
+                int cy0 = (int)(ClampInt64(chunk_min_y[c] - broadphase_margin, 0, bounds_height_fixed) >> chunk_shift);
+                int cy1 = (int)(ClampInt64(chunk_max_y[c] + broadphase_margin, 0, bounds_height_fixed) >> chunk_shift);
 
                 int64_t span_cx = (int64_t)(cx1 - cx0 + 1);
                 int64_t span_cy = (int64_t)(cy1 - cy0 + 1);
@@ -1393,11 +1969,13 @@ namespace rts
                     chunk_cell_counts[c] = (int)(span_cx * span_cy);
                     for (int cx = cx0; cx <= cx1; cx++)
                     {
+                        int col_base = cx * chunk_grid_rows;
                         for (int cy = cy0; cy <= cy1; cy++)
                         {
-                            grid_entry_cell_x.push_back(cx);
-                            grid_entry_cell_y.push_back(cy);
+                            int cell = col_base + cy;
+                            grid_entry_cells.push_back(cell);
                             grid_entry_segment.push_back(c);
+                            grid_bucket_cursors[cell]++;
                         }
                     }
                 }
@@ -1411,65 +1989,23 @@ namespace rts
             int chunk_entries_count = grid_entry_segment.size();
             if (chunk_entries_count > 0)
             {
-                const int max_grid_buckets = 1 << 22;
-                int target_minimum_buckets = chunk_entries_count > (max_grid_buckets / 2) ? max_grid_buckets : chunk_entries_count * 2;
-                int target_buckets = 64;
-                int power_steps = 0;
-                while (target_buckets < target_minimum_buckets && target_buckets < max_grid_buckets && power_steps < 32)
-                {
-                    target_buckets = target_buckets * 2;
-                    power_steps++;
-                }
-                if (power_steps >= 32)
-                {
-                    Debug::log("FixedPointGridNavMeshBuilder chunk grid bucket step limit reached");
-                }
-
-                grid_active_buckets = target_buckets;
-                grid_bucket_mask = target_buckets - 1;
-                if ((int)grid_bucket_starts.size() < target_buckets + 1)
-                {
-                    grid_bucket_starts.resize(target_buckets + 1);
-                }
-                if ((int)grid_bucket_cursors.size() < target_buckets)
-                {
-                    grid_bucket_cursors.resize(target_buckets);
-                }
-                for (int b = 0; b < target_buckets; b++)
-                {
-                    grid_bucket_cursors[b] = 0;
-                }
-
-                grid_entry_buckets.resize(chunk_entries_count);
-                grid_sorted_segment.resize(chunk_entries_count);
-                grid_sorted_cell_x.resize(chunk_entries_count);
-                grid_sorted_cell_y.resize(chunk_entries_count);
-
-                for (int e = 0; e < chunk_entries_count; e++)
-                {
-                    int bucket = HashGridCell(grid_entry_cell_x[e], grid_entry_cell_y[e], grid_bucket_mask);
-                    grid_entry_buckets[e] = bucket;
-                    grid_bucket_cursors[bucket]++;
-                }
-
                 int running = 0;
-                for (int b = 0; b < target_buckets; b++)
+                for (int b = 0; b < chunk_total_cells; b++)
                 {
                     grid_bucket_starts[b] = running;
                     int count = grid_bucket_cursors[b];
                     grid_bucket_cursors[b] = running;
                     running += count;
                 }
-                grid_bucket_starts[target_buckets] = running;
+                grid_bucket_starts[chunk_total_cells] = running;
 
+                grid_sorted_segment.resize(chunk_entries_count);
                 for (int e = 0; e < chunk_entries_count; e++)
                 {
-                    int bucket = grid_entry_buckets[e];
-                    int slot = grid_bucket_cursors[bucket];
-                    grid_bucket_cursors[bucket] = slot + 1;
+                    int cell = grid_entry_cells[e];
+                    int slot = grid_bucket_cursors[cell];
+                    grid_bucket_cursors[cell] = slot + 1;
                     grid_sorted_segment[slot] = grid_entry_segment[e];
-                    grid_sorted_cell_x[slot] = grid_entry_cell_x[e];
-                    grid_sorted_cell_y[slot] = grid_entry_cell_y[e];
                 }
 
                 for (int c = 0; c < chunks_count; c++)
@@ -1481,20 +2017,13 @@ namespace rts
                         int cell_count = chunk_cell_counts[c];
                         for (int k = 0; k < cell_count; k++)
                         {
-                            int entry_index = offset + k;
-                            int cell_x = grid_entry_cell_x[entry_index];
-                            int cell_y = grid_entry_cell_y[entry_index];
-                            int bucket = grid_entry_buckets[entry_index];
-
-                            int slot_start = grid_bucket_starts[bucket];
-                            int slot_end = grid_bucket_starts[bucket + 1];
+                            int cell = grid_entry_cells[offset + k];
+                            int slot_start = grid_bucket_starts[cell];
+                            int slot_end = grid_bucket_starts[cell + 1];
                             for (int slot = slot_start; slot < slot_end; slot++)
                             {
                                 int other = grid_sorted_segment[slot];
-                                if (other > c &&
-                                    grid_sorted_cell_x[slot] == cell_x &&
-                                    grid_sorted_cell_y[slot] == cell_y &&
-                                    chunk_visited_stamps[other] != stamp)
+                                if (other > c && chunk_visited_stamps[other] != stamp)
                                 {
                                     chunk_visited_stamps[other] = stamp;
                                     MarkBroadphaseChunksOverlapping(c, other);
@@ -1521,6 +2050,22 @@ namespace rts
                     }
                 }
             }
+
+            if (any_obstacle_touches_world_bounds)
+            {
+                int world_bound_chunk_id = chunks_count;
+                for (int c = 0; c < chunks_count; c++)
+                {
+                    if (chunk_min_x[c] <= broadphase_margin ||
+                        chunk_max_x[c] >= bounds_width_fixed - broadphase_margin ||
+                        chunk_min_y[c] <= broadphase_margin ||
+                        chunk_max_y[c] >= bounds_height_fixed - broadphase_margin)
+                    {
+                        chunk_overlap_a.push_back(c);
+                        chunk_overlap_b.push_back(world_bound_chunk_id);
+                    }
+                }
+            }
         }
 
         segment_ax.clear();
@@ -1534,6 +2079,16 @@ namespace rts
         segment_obstacle_id.clear();
         segment_dynamic_obstacle_index.clear();
         segment_dynamic_direction.clear();
+        segment_chunk_id.clear();
+
+        int total_active_chunks = chunks_count + (any_obstacle_touches_world_bounds ? 1 : 0);
+        chunk_seg_starts.resize(total_active_chunks);
+        chunk_seg_ends.resize(total_active_chunks);
+        for (int c = 0; c < total_active_chunks; c++)
+        {
+            chunk_seg_starts[c] = 0;
+            chunk_seg_ends[c] = 0;
+        }
 
         for (int i = 0; i < obstacles_count; i++)
         {
@@ -1542,7 +2097,7 @@ namespace rts
             if (poly_count >= 3 && obs_is_isolated[i] == 0 && include_obstacle)
             {
                 int poly_start = obs_poly_starts[i];
-                int segment_obs_id = obs_is_convex[i] != 0 ? i : -1;
+                int segment_obs_id = (obs_is_convex[i] != 0 || obs_is_self_simple[i] != 0) ? i : -1;
 
                 int unwalkable_delta = 0;
                 int walkable_delta = 0;
@@ -1560,9 +2115,19 @@ namespace rts
                     walkable_delta = obstacles[i].isWalkable ? 1 : 0;
                 }
 
+                int obs_c_start = obs_chunk_starts[i];
+                int obs_c_count = obs_chunk_counts[i];
+                int prev_seg_chunk = -1;
                 int prev_corner = poly_count - 1;
                 for (int c = 0; c < poly_count; c++)
                 {
+                    int seg_chunk = (obs_c_count <= 1) ? obs_c_start : (obs_c_start + (c / 16));
+                    if (seg_chunk != prev_seg_chunk)
+                    {
+                        chunk_seg_starts[seg_chunk] = segment_ax.size();
+                        chunk_seg_ends[seg_chunk] = segment_ax.size();
+                        prev_seg_chunk = seg_chunk;
+                    }
                     PushWorkingSegment(
                         obs_poly_x[poly_start + prev_corner],
                         obs_poly_y[poly_start + prev_corner],
@@ -1574,7 +2139,9 @@ namespace rts
                         1,
                         segment_obs_id,
                         dynamic_obs_idx,
-                        dynamic_dir);
+                        dynamic_dir,
+                        seg_chunk);
+                    chunk_seg_ends[seg_chunk] = segment_ax.size();
                     prev_corner = c;
                 }
             }
@@ -1587,6 +2154,13 @@ namespace rts
         int64_t boundary_span[4] = { bounds_width_fixed, bounds_height_fixed, bounds_width_fixed, bounds_height_fixed };
         int64_t boundary_min_dist[4] = { min_dist_bottom, min_dist_right, min_dist_top, min_dist_left };
         int boundary_subdivides[4] = { 0, 0, 0, 0 };
+
+        int world_bound_chunk_id = chunks_count;
+        if (any_obstacle_touches_world_bounds)
+        {
+            chunk_seg_starts[world_bound_chunk_id] = segment_ax.size();
+            chunk_seg_ends[world_bound_chunk_id] = segment_ax.size();
+        }
 
         for (int b = 0; b < 4; b++)
         {
@@ -1609,11 +2183,12 @@ namespace rts
                 {
                     int64_t sub_x = boundary_start_x[b] + ((boundary_end_x[b] - boundary_start_x[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
                     int64_t sub_y = boundary_start_y[b] + ((boundary_end_y[b] - boundary_start_y[b]) * (int64_t)(s + 1)) / (int64_t)(subdivide_count + 1);
-                    PushWorkingSegment(previous_x, previous_y, sub_x, sub_y, 0, 0, 1, 1, -1, -1, 0);
+                    PushWorkingSegment(previous_x, previous_y, sub_x, sub_y, 0, 0, 1, 1, -1, -1, 0, world_bound_chunk_id);
                     previous_x = sub_x;
                     previous_y = sub_y;
                 }
-                PushWorkingSegment(previous_x, previous_y, boundary_end_x[b], boundary_end_y[b], 0, 0, 1, 1, -1, -1, 0);
+                PushWorkingSegment(previous_x, previous_y, boundary_end_x[b], boundary_end_y[b], 0, 0, 1, 1, -1, -1, 0, world_bound_chunk_id);
+                chunk_seg_ends[world_bound_chunk_id] = segment_ax.size();
             }
         }
 
@@ -1628,9 +2203,14 @@ namespace rts
         canonical_edge_is_world_bound.clear();
         canonical_edge_is_dirty.clear();
         canonical_edge_is_dynamic_constraint.clear();
+        canonical_edge_chunk_id.clear();
         dynamic_edge_contrib_edge.clear();
         dynamic_edge_contrib_obstacle.clear();
         dynamic_edge_contrib_sign.clear();
+
+        int overlap_pairs_count = chunk_overlap_a.size();
+        int initial_segments_count = segment_ax.size();
+        bool use_chunk_pair_mode = broadphase_ran && initial_segments_count > 0 && overlap_pairs_count <= initial_segments_count * 4;
 
         const int max_snap_passes = 4;
         const int max_cells_per_segment = 64;
@@ -1694,10 +2274,6 @@ namespace rts
             split_point_next.clear();
             segment_split_heads.resize(segments_count);
             segment_split_counts.resize(segments_count);
-            segment_cell_offsets.resize(segments_count);
-            segment_cell_counts.resize(segments_count);
-            segment_is_long.resize(segments_count);
-            segment_visited_stamps.resize(segments_count);
             segment_min_x.resize(segments_count);
             segment_max_x.resize(segments_count);
             segment_min_y.resize(segments_count);
@@ -1707,221 +2283,155 @@ namespace rts
             {
                 segment_split_heads[i] = -1;
                 segment_split_counts[i] = 0;
-                segment_cell_offsets[i] = 0;
-                segment_cell_counts[i] = 0;
-                segment_is_long[i] = 0;
-                segment_visited_stamps[i] = 0;
+                segment_min_x[i] = MinInt64(segment_ax[i], segment_bx[i]);
+                segment_max_x[i] = MaxInt64(segment_ax[i], segment_bx[i]);
+                segment_min_y[i] = MinInt64(segment_ay[i], segment_by[i]);
+                segment_max_y[i] = MaxInt64(segment_ay[i], segment_by[i]);
             }
 
-            int64_t length_sum = 0;
-            int non_bound_segments = 0;
-            for (int i = 0; i < segments_count; i++)
+            if (pass == 0 && use_chunk_pair_mode)
             {
-                if (segment_is_world_bound[i] == 0)
+                for (int c = 0; c < chunks_count; c++)
                 {
-                    int64_t span = MaxInt64(AbsInt64(segment_bx[i] - segment_ax[i]), AbsInt64(segment_by[i] - segment_ay[i]));
-                    length_sum += span;
-                    non_bound_segments++;
-                }
-            }
-
-            int64_t max_world_dim = MaxInt64(bounds_width_fixed, bounds_height_fixed);
-            int64_t min_cell_size = MaxInt64(16, max_world_dim / 256);
-            int64_t max_cell_size = MaxInt64(64, max_world_dim / 8);
-            int64_t average_span = non_bound_segments > 0 ? (length_sum / non_bound_segments) : min_cell_size;
-            int64_t cell_size = ClampInt64((average_span * 3) / 2, min_cell_size, max_cell_size);
-            if (cell_size < 16)
-            {
-                cell_size = 16;
-            }
-
-            grid_entry_cell_x.clear();
-            grid_entry_cell_y.clear();
-            grid_entry_segment.clear();
-            long_segments.clear();
-
-            for (int i = 0; i < segments_count; i++)
-            {
-                int64_t min_x = MinInt64(segment_ax[i], segment_bx[i]);
-                int64_t max_x = MaxInt64(segment_ax[i], segment_bx[i]);
-                int64_t min_y = MinInt64(segment_ay[i], segment_by[i]);
-                int64_t max_y = MaxInt64(segment_ay[i], segment_by[i]);
-
-                segment_min_x[i] = min_x;
-                segment_max_x[i] = max_x;
-                segment_min_y[i] = min_y;
-                segment_max_y[i] = max_y;
-
-                if (!filter_by_dirty)
-                {
-                    int cell_start = grid_entry_segment.size();
-                    if (CollectSegmentGridCells(
-                            segment_ax[i],
-                            segment_ay[i],
-                            segment_bx[i],
-                            segment_by[i],
-                            min_x,
-                            max_x,
-                            min_y,
-                            max_y,
-                            cell_size,
-                            max_cells_per_segment,
-                            grid_entry_cell_x,
-                            grid_entry_cell_y))
+                    int s_start = chunk_seg_starts[c];
+                    int s_end = chunk_seg_ends[c];
+                    if (s_end - s_start > 1)
                     {
-                        int cell_end = grid_entry_cell_x.size();
-                        int added_cells = cell_end - cell_start;
-                        segment_cell_offsets[i] = cell_start;
-                        segment_cell_counts[i] = added_cells;
-                        for (int c = 0; c < added_cells; c++)
+                        int obs_c = chunk_obs_id[c];
+                        if (obs_is_convex[obs_c] == 0 && obs_is_self_simple[obs_c] == 0)
                         {
-                            grid_entry_segment.push_back(i);
+                            for (int i = s_start; i < s_end; i++)
+                            {
+                                for (int j = i + 1; j < s_end; j++)
+                                {
+                                    TestSegmentPair(i, j);
+                                }
+                            }
                         }
                     }
-                    else
-                    {
-                        segment_is_long[i] = 1;
-                        long_segments.push_back(i);
-                    }
                 }
-            }
 
-            if (filter_by_dirty)
-            {
-                int dirty_count = dirty_segments_list.size();
-                for (int d = 0; d < dirty_count; d++)
+                for (int p = 0; p < overlap_pairs_count; p++)
                 {
-                    int i = dirty_segments_list[d];
-                    int cell_start = grid_entry_segment.size();
-                    if (CollectSegmentGridCells(
-                            segment_ax[i],
-                            segment_ay[i],
-                            segment_bx[i],
-                            segment_by[i],
-                            segment_min_x[i],
-                            segment_max_x[i],
-                            segment_min_y[i],
-                            segment_max_y[i],
-                            cell_size,
-                            max_cells_per_segment,
-                            grid_entry_cell_x,
-                            grid_entry_cell_y))
+                    int ca = chunk_overlap_a[p];
+                    int cb = chunk_overlap_b[p];
+                    int a_start = chunk_seg_starts[ca];
+                    int a_end = chunk_seg_ends[ca];
+                    int b_start = chunk_seg_starts[cb];
+                    int b_end = chunk_seg_ends[cb];
+                    if (a_start < a_end && b_start < b_end)
                     {
-                        int cell_end = grid_entry_cell_x.size();
-                        int added_cells = cell_end - cell_start;
-                        segment_cell_offsets[i] = cell_start;
-                        segment_cell_counts[i] = added_cells;
-                        for (int c = 0; c < added_cells; c++)
+                        bool skip_same_simple = false;
+                        if (ca < chunks_count && cb < chunks_count)
                         {
-                            grid_entry_segment.push_back(i);
+                            int obs_a = chunk_obs_id[ca];
+                            if (obs_a == chunk_obs_id[cb] && (obs_is_convex[obs_a] != 0 || obs_is_self_simple[obs_a] != 0))
+                            {
+                                skip_same_simple = true;
+                            }
+                        }
+                        if (!skip_same_simple)
+                        {
+                            for (int i = a_start; i < a_end; i++)
+                            {
+                                for (int j = b_start; j < b_end; j++)
+                                {
+                                    TestSegmentPair(i, j);
+                                }
+                            }
                         }
                     }
-                    else
-                    {
-                        segment_is_long[i] = 1;
-                        long_segments.push_back(i);
-                    }
                 }
             }
-
-            int entries_count = grid_entry_segment.size();
-            if (entries_count > 0)
+            else
             {
-                const int max_grid_buckets = 1 << 22;
-                int target_minimum_buckets = entries_count > (max_grid_buckets / 2) ? max_grid_buckets : entries_count * 2;
-                int target_buckets = 64;
-                int power_steps = 0;
-                while (target_buckets < target_minimum_buckets && target_buckets < max_grid_buckets && power_steps < 32)
+                segment_cell_offsets.resize(segments_count);
+                segment_cell_counts.resize(segments_count);
+                segment_is_long.resize(segments_count);
+                segment_visited_stamps.resize(segments_count);
+
+                for (int i = 0; i < segments_count; i++)
                 {
-                    target_buckets = target_buckets * 2;
-                    power_steps++;
-                }
-                if (power_steps >= 32)
-                {
-                    Debug::log("FixedPointGridNavMeshBuilder segment grid bucket step limit reached");
+                    segment_cell_offsets[i] = 0;
+                    segment_cell_counts[i] = 0;
+                    segment_is_long[i] = 0;
+                    segment_visited_stamps[i] = 0;
                 }
 
-                grid_active_buckets = target_buckets;
-                grid_bucket_mask = target_buckets - 1;
+                int64_t length_sum = 0;
+                int non_bound_segments = 0;
+                for (int i = 0; i < segments_count; i++)
+                {
+                    if (segment_is_world_bound[i] == 0)
+                    {
+                        int64_t span = MaxInt64(AbsInt64(segment_bx[i] - segment_ax[i]), AbsInt64(segment_by[i] - segment_ay[i]));
+                        length_sum += span;
+                        non_bound_segments++;
+                    }
+                }
 
-                if ((int)grid_bucket_starts.size() < target_buckets + 1)
+                int64_t max_world_dim = MaxInt64(bounds_width_fixed, bounds_height_fixed);
+                int64_t min_cell_size = MaxInt64(16, max_world_dim / 256);
+                int64_t max_cell_size = MaxInt64(64, max_world_dim / 8);
+                int64_t average_span = non_bound_segments > 0 ? (length_sum / non_bound_segments) : min_cell_size;
+                int64_t target_cell_size = ClampInt64((average_span * 3) / 2, min_cell_size, max_cell_size);
+                const int max_flat_grid_cells = 16384;
+                int cell_shift = ComputeGridShift(target_cell_size, bounds_width_fixed, bounds_height_fixed, max_flat_grid_cells);
+                int grid_cols = (int)(bounds_width_fixed >> cell_shift) + 1;
+                int grid_rows = (int)(bounds_height_fixed >> cell_shift) + 1;
+                int total_cells = grid_cols * grid_rows;
+
+                grid_entry_cells.clear();
+                grid_entry_segment.clear();
+                long_segments.clear();
+
+                if ((int)grid_bucket_starts.size() < total_cells + 1)
                 {
-                    grid_bucket_starts.resize(target_buckets + 1);
+                    grid_bucket_starts.resize(total_cells + 1);
                 }
-                if ((int)grid_bucket_cursors.size() < target_buckets)
+                if ((int)grid_bucket_cursors.size() < total_cells)
                 {
-                    grid_bucket_cursors.resize(target_buckets);
+                    grid_bucket_cursors.resize(total_cells);
                 }
-                for (int b = 0; b < target_buckets; b++)
+                for (int b = 0; b < total_cells; b++)
                 {
                     grid_bucket_cursors[b] = 0;
-                }
-
-                grid_entry_buckets.resize(entries_count);
-                grid_sorted_segment.resize(entries_count);
-                grid_sorted_cell_x.resize(entries_count);
-                grid_sorted_cell_y.resize(entries_count);
-
-                for (int e = 0; e < entries_count; e++)
-                {
-                    int bucket = HashGridCell(grid_entry_cell_x[e], grid_entry_cell_y[e], grid_bucket_mask);
-                    grid_entry_buckets[e] = bucket;
-                    grid_bucket_cursors[bucket]++;
-                }
-
-                int running = 0;
-                for (int b = 0; b < target_buckets; b++)
-                {
-                    grid_bucket_starts[b] = running;
-                    int count = grid_bucket_cursors[b];
-                    grid_bucket_cursors[b] = running;
-                    running += count;
-                }
-                grid_bucket_starts[target_buckets] = running;
-
-                for (int e = 0; e < entries_count; e++)
-                {
-                    int bucket = grid_entry_buckets[e];
-                    int slot = grid_bucket_cursors[bucket];
-                    grid_bucket_cursors[bucket] = slot + 1;
-                    grid_sorted_segment[slot] = grid_entry_segment[e];
-                    grid_sorted_cell_x[slot] = grid_entry_cell_x[e];
-                    grid_sorted_cell_y[slot] = grid_entry_cell_y[e];
                 }
 
                 if (!filter_by_dirty)
                 {
                     for (int i = 0; i < segments_count; i++)
                     {
-                        if (segment_is_long[i] == 0)
+                        int cell_start = grid_entry_cells.size();
+                        if (CollectSegmentGridCellsFlat(
+                                segment_ax[i],
+                                segment_ay[i],
+                                segment_bx[i],
+                                segment_by[i],
+                                segment_min_x[i],
+                                segment_max_x[i],
+                                segment_min_y[i],
+                                segment_max_y[i],
+                                cell_shift,
+                                grid_rows,
+                                max_cells_per_segment,
+                                grid_entry_cells))
                         {
-                            int obs_i = segment_obstacle_id[i];
-                            int stamp = i + 1;
-                            int offset = segment_cell_offsets[i];
-                            int cell_count = segment_cell_counts[i];
-                            for (int c = 0; c < cell_count; c++)
+                            int cell_end = grid_entry_cells.size();
+                            int added_cells = cell_end - cell_start;
+                            segment_cell_offsets[i] = cell_start;
+                            segment_cell_counts[i] = added_cells;
+                            for (int c = 0; c < added_cells; c++)
                             {
-                                int entry_index = offset + c;
-                                int cell_x = grid_entry_cell_x[entry_index];
-                                int cell_y = grid_entry_cell_y[entry_index];
-                                int bucket = grid_entry_buckets[entry_index];
-
-                                int slot_start = grid_bucket_starts[bucket];
-                                int slot_end = grid_bucket_starts[bucket + 1];
-                                for (int slot = slot_start; slot < slot_end; slot++)
-                                {
-                                    int j = grid_sorted_segment[slot];
-                                    if (j > i &&
-                                        (obs_i < 0 || obs_i != segment_obstacle_id[j]) &&
-                                        grid_sorted_cell_x[slot] == cell_x &&
-                                        grid_sorted_cell_y[slot] == cell_y &&
-                                        segment_visited_stamps[j] != stamp)
-                                    {
-                                        segment_visited_stamps[j] = stamp;
-                                        TestSegmentPair(i, j);
-                                    }
-                                }
+                                int cell = grid_entry_cells[cell_start + c];
+                                grid_entry_segment.push_back(i);
+                                grid_bucket_cursors[cell]++;
                             }
+                        }
+                        else
+                        {
+                            segment_is_long[i] = 1;
+                            long_segments.push_back(i);
                         }
                     }
                 }
@@ -1931,133 +2441,283 @@ namespace rts
                     for (int d = 0; d < dirty_count; d++)
                     {
                         int i = dirty_segments_list[d];
-                        if (segment_is_long[i] == 0)
+                        int cell_start = grid_entry_cells.size();
+                        if (CollectSegmentGridCellsFlat(
+                                segment_ax[i],
+                                segment_ay[i],
+                                segment_bx[i],
+                                segment_by[i],
+                                segment_min_x[i],
+                                segment_max_x[i],
+                                segment_min_y[i],
+                                segment_max_y[i],
+                                cell_shift,
+                                grid_rows,
+                                max_cells_per_segment,
+                                grid_entry_cells))
                         {
-                            int stamp = i + 1;
-                            int offset = segment_cell_offsets[i];
-                            int cell_count = segment_cell_counts[i];
-                            for (int c = 0; c < cell_count; c++)
+                            int cell_end = grid_entry_cells.size();
+                            int added_cells = cell_end - cell_start;
+                            segment_cell_offsets[i] = cell_start;
+                            segment_cell_counts[i] = added_cells;
+                            for (int c = 0; c < added_cells; c++)
                             {
-                                int entry_index = offset + c;
-                                int cell_x = grid_entry_cell_x[entry_index];
-                                int cell_y = grid_entry_cell_y[entry_index];
-                                int bucket = grid_entry_buckets[entry_index];
+                                int cell = grid_entry_cells[cell_start + c];
+                                grid_entry_segment.push_back(i);
+                                grid_bucket_cursors[cell]++;
+                            }
+                        }
+                        else
+                        {
+                            segment_is_long[i] = 1;
+                            long_segments.push_back(i);
+                        }
+                    }
+                }
 
-                                int slot_start = grid_bucket_starts[bucket];
-                                int slot_end = grid_bucket_starts[bucket + 1];
-                                for (int slot = slot_start; slot < slot_end; slot++)
+                int entries_count = grid_entry_segment.size();
+                if (entries_count > 0)
+                {
+                    int running = 0;
+                    for (int b = 0; b < total_cells; b++)
+                    {
+                        grid_bucket_starts[b] = running;
+                        int count = grid_bucket_cursors[b];
+                        grid_bucket_cursors[b] = running;
+                        running += count;
+                    }
+                    grid_bucket_starts[total_cells] = running;
+
+                    grid_sorted_segment.resize(entries_count);
+                    for (int e = 0; e < entries_count; e++)
+                    {
+                        int cell = grid_entry_cells[e];
+                        int slot = grid_bucket_cursors[cell];
+                        grid_bucket_cursors[cell] = slot + 1;
+                        grid_sorted_segment[slot] = grid_entry_segment[e];
+                    }
+
+                    if (!filter_by_dirty)
+                    {
+                        for (int i = 0; i < segments_count; i++)
+                        {
+                            if (segment_is_long[i] == 0)
+                            {
+                                int obs_i = segment_obstacle_id[i];
+                                int stamp = i + 1;
+                                int offset = segment_cell_offsets[i];
+                                int cell_count = segment_cell_counts[i];
+                                for (int c = 0; c < cell_count; c++)
                                 {
-                                    int j = grid_sorted_segment[slot];
-                                    if (j > i &&
-                                        grid_sorted_cell_x[slot] == cell_x &&
-                                        grid_sorted_cell_y[slot] == cell_y &&
-                                        segment_visited_stamps[j] != stamp)
+                                    int cell = grid_entry_cells[offset + c];
+                                    int slot_start = grid_bucket_starts[cell];
+                                    int slot_end = grid_bucket_starts[cell + 1];
+                                    for (int slot = slot_start; slot < slot_end; slot++)
                                     {
-                                        segment_visited_stamps[j] = stamp;
-                                        TestSegmentPair(i, j);
+                                        int j = grid_sorted_segment[slot];
+                                        if (j > i &&
+                                            (obs_i < 0 || obs_i != segment_obstacle_id[j]) &&
+                                            segment_visited_stamps[j] != stamp)
+                                        {
+                                            segment_visited_stamps[j] = stamp;
+                                            TestSegmentPair(i, j);
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-
-                    for (int j = 0; j < segments_count; j++)
+                    else
                     {
-                        if (segment_is_dirty[j] == 0)
+                        int dirty_count = dirty_segments_list.size();
+                        for (int d = 0; d < dirty_count; d++)
                         {
-                            if (segment_max_x[j] >= dirty_min_x &&
-                                segment_min_x[j] <= dirty_max_x &&
-                                segment_max_y[j] >= dirty_min_y &&
-                                segment_min_y[j] <= dirty_max_y)
+                            int i = dirty_segments_list[d];
+                            if (segment_is_long[i] == 0)
                             {
-                                probe_cell_x.clear();
-                                probe_cell_y.clear();
-                                if (CollectSegmentGridCells(
-                                        segment_ax[j],
-                                        segment_ay[j],
-                                        segment_bx[j],
-                                        segment_by[j],
-                                        segment_min_x[j],
-                                        segment_max_x[j],
-                                        segment_min_y[j],
-                                        segment_max_y[j],
-                                        cell_size,
-                                        max_cells_per_segment,
-                                        probe_cell_x,
-                                        probe_cell_y))
+                                int stamp = i + 1;
+                                int offset = segment_cell_offsets[i];
+                                int cell_count = segment_cell_counts[i];
+                                for (int c = 0; c < cell_count; c++)
                                 {
-                                    int stamp = j + 1;
-                                    int probe_cells_count = probe_cell_x.size();
-                                    for (int c = 0; c < probe_cells_count; c++)
+                                    int cell = grid_entry_cells[offset + c];
+                                    int slot_start = grid_bucket_starts[cell];
+                                    int slot_end = grid_bucket_starts[cell + 1];
+                                    for (int slot = slot_start; slot < slot_end; slot++)
                                     {
-                                        int cell_x = probe_cell_x[c];
-                                        int cell_y = probe_cell_y[c];
-                                        int bucket = HashGridCell(cell_x, cell_y, grid_bucket_mask);
-                                        int slot_start = grid_bucket_starts[bucket];
-                                        int slot_end = grid_bucket_starts[bucket + 1];
-                                        for (int slot = slot_start; slot < slot_end; slot++)
+                                        int j = grid_sorted_segment[slot];
+                                        if (j > i && segment_visited_stamps[j] != stamp)
                                         {
-                                            int i = grid_sorted_segment[slot];
-                                            if (grid_sorted_cell_x[slot] == cell_x &&
-                                                grid_sorted_cell_y[slot] == cell_y &&
-                                                segment_visited_stamps[i] != stamp)
+                                            segment_visited_stamps[j] = stamp;
+                                            TestSegmentPair(i, j);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        for (int j = 0; j < segments_count; j++)
+                        {
+                            if (segment_is_dirty[j] == 0)
+                            {
+                                if (segment_max_x[j] >= dirty_min_x &&
+                                    segment_min_x[j] <= dirty_max_x &&
+                                    segment_max_y[j] >= dirty_min_y &&
+                                    segment_min_y[j] <= dirty_max_y)
+                                {
+                                    int cx0 = (int)(ClampInt64(segment_min_x[j] - 1, 0, bounds_width_fixed) >> cell_shift);
+                                    int cx1 = (int)(ClampInt64(segment_max_x[j] + 1, 0, bounds_width_fixed) >> cell_shift);
+                                    int cy0 = (int)(ClampInt64(segment_min_y[j] - 1, 0, bounds_height_fixed) >> cell_shift);
+                                    int cy1 = (int)(ClampInt64(segment_max_y[j] + 1, 0, bounds_height_fixed) >> cell_shift);
+
+                                    if (cx0 == cx1 && cy0 == cy1)
+                                    {
+                                        int cell = cx0 * grid_rows + cy0;
+                                        int slot_start = grid_bucket_starts[cell];
+                                        int slot_end = grid_bucket_starts[cell + 1];
+                                        if (slot_start < slot_end)
+                                        {
+                                            int stamp = j + 1;
+                                            for (int slot = slot_start; slot < slot_end; slot++)
                                             {
-                                                segment_visited_stamps[i] = stamp;
-                                                TestSegmentPair(j, i);
+                                                int i = grid_sorted_segment[slot];
+                                                if (segment_visited_stamps[i] != stamp)
+                                                {
+                                                    segment_visited_stamps[i] = stamp;
+                                                    TestSegmentPair(j, i);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    else
+                                    {
+                                        int64_t span_cx = (int64_t)(cx1 - cx0 + 1);
+                                        int64_t span_cy = (int64_t)(cy1 - cy0 + 1);
+                                        if (cx0 == cx1 || cy0 == cy1 || span_cx * span_cy <= 16)
+                                        {
+                                            if (span_cx * span_cy <= max_cells_per_segment)
+                                            {
+                                                int stamp = j + 1;
+                                                for (int cx = cx0; cx <= cx1; cx++)
+                                                {
+                                                    int col_base = cx * grid_rows;
+                                                    for (int cy = cy0; cy <= cy1; cy++)
+                                                    {
+                                                        int cell = col_base + cy;
+                                                        int slot_start = grid_bucket_starts[cell];
+                                                        int slot_end = grid_bucket_starts[cell + 1];
+                                                        for (int slot = slot_start; slot < slot_end; slot++)
+                                                        {
+                                                            int i = grid_sorted_segment[slot];
+                                                            if (segment_visited_stamps[i] != stamp)
+                                                            {
+                                                                segment_visited_stamps[i] = stamp;
+                                                                TestSegmentPair(j, i);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            else
+                                            {
+                                                for (int d = 0; d < dirty_count; d++)
+                                                {
+                                                    int i = dirty_segments_list[d];
+                                                    if (segment_is_long[i] == 0)
+                                                    {
+                                                        TestSegmentPair(j, i);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        else
+                                        {
+                                            probe_cells.clear();
+                                            if (CollectSegmentGridCellsFlat(
+                                                    segment_ax[j],
+                                                    segment_ay[j],
+                                                    segment_bx[j],
+                                                    segment_by[j],
+                                                    segment_min_x[j],
+                                                    segment_max_x[j],
+                                                    segment_min_y[j],
+                                                    segment_max_y[j],
+                                                    cell_shift,
+                                                    grid_rows,
+                                                    max_cells_per_segment,
+                                                    probe_cells))
+                                            {
+                                                int stamp = j + 1;
+                                                int probe_cells_count = probe_cells.size();
+                                                for (int c = 0; c < probe_cells_count; c++)
+                                                {
+                                                    int cell = probe_cells[c];
+                                                    int slot_start = grid_bucket_starts[cell];
+                                                    int slot_end = grid_bucket_starts[cell + 1];
+                                                    for (int slot = slot_start; slot < slot_end; slot++)
+                                                    {
+                                                        int i = grid_sorted_segment[slot];
+                                                        if (segment_visited_stamps[i] != stamp)
+                                                        {
+                                                            segment_visited_stamps[i] = stamp;
+                                                            TestSegmentPair(j, i);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            else
+                                            {
+                                                for (int d = 0; d < dirty_count; d++)
+                                                {
+                                                    int i = dirty_segments_list[d];
+                                                    if (segment_is_long[i] == 0)
+                                                    {
+                                                        TestSegmentPair(j, i);
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                                else
+                            }
+                        }
+                    }
+                }
+
+                int long_segments_count = long_segments.size();
+                if (!filter_by_dirty)
+                {
+                    for (int l = 0; l < long_segments_count; l++)
+                    {
+                        int long_segment = long_segments[l];
+                        int obs_long = segment_obstacle_id[long_segment];
+                        for (int j = 0; j < segments_count; j++)
+                        {
+                            if (j != long_segment && (obs_long < 0 || obs_long != segment_obstacle_id[j]))
+                            {
+                                bool already_tested_pair = segment_is_long[j] != 0 && j < long_segment;
+                                if (!already_tested_pair)
                                 {
-                                    for (int d = 0; d < dirty_count; d++)
-                                    {
-                                        int i = dirty_segments_list[d];
-                                        if (segment_is_long[i] == 0)
-                                        {
-                                            TestSegmentPair(j, i);
-                                        }
-                                    }
+                                    TestSegmentPair(long_segment, j);
                                 }
                             }
                         }
                     }
                 }
-            }
-
-            int long_segments_count = long_segments.size();
-            if (!filter_by_dirty)
-            {
-                for (int l = 0; l < long_segments_count; l++)
+                else
                 {
-                    int long_segment = long_segments[l];
-                    int obs_long = segment_obstacle_id[long_segment];
-                    for (int j = 0; j < segments_count; j++)
+                    for (int l = 0; l < long_segments_count; l++)
                     {
-                        if (j != long_segment && (obs_long < 0 || obs_long != segment_obstacle_id[j]))
+                        int long_segment = long_segments[l];
+                        for (int j = 0; j < segments_count; j++)
                         {
-                            bool already_tested_pair = segment_is_long[j] != 0 && j < long_segment;
-                            if (!already_tested_pair)
+                            if (j != long_segment)
                             {
-                                TestSegmentPair(long_segment, j);
-                            }
-                        }
-                    }
-                }
-            }
-            else
-            {
-                for (int l = 0; l < long_segments_count; l++)
-                {
-                    int long_segment = long_segments[l];
-                    for (int j = 0; j < segments_count; j++)
-                    {
-                        if (j != long_segment)
-                        {
-                            bool already_tested_pair = segment_is_dirty[j] != 0 && segment_is_long[j] != 0 && j < long_segment;
-                            if (!already_tested_pair)
-                            {
-                                TestSegmentPair(long_segment, j);
+                                bool already_tested_pair = segment_is_dirty[j] != 0 && segment_is_long[j] != 0 && j < long_segment;
+                                if (!already_tested_pair)
+                                {
+                                    TestSegmentPair(long_segment, j);
+                                }
                             }
                         }
                     }
@@ -2070,7 +2730,7 @@ namespace rts
                 break;
             }
 
-            int maximum_vertices = segments_count * 2 + total_splits + 8;
+            int maximum_vertices = (segments_count * 3) / 2 + total_splits + 8;
             int vertex_table_size = 64;
             const int max_hash_table_size = 1 << 23;
             int target_vertex_table = maximum_vertices > (max_hash_table_size / 2) ? max_hash_table_size : maximum_vertices * 2;
@@ -2116,6 +2776,7 @@ namespace rts
             canonical_edge_is_world_bound.clear();
             canonical_edge_is_dirty.clear();
             canonical_edge_is_dynamic_constraint.clear();
+            canonical_edge_chunk_id.clear();
             dynamic_edge_contrib_edge.clear();
             dynamic_edge_contrib_obstacle.clear();
             dynamic_edge_contrib_sign.clear();
@@ -2124,6 +2785,11 @@ namespace rts
             {
                 edge_hash_table[h] = -1;
             }
+
+            bool has_last_vertex = false;
+            int64_t last_vx = 0;
+            int64_t last_vy = 0;
+            int last_v_index = -1;
 
             for (int i = 0; i < segments_count; i++)
             {
@@ -2136,13 +2802,37 @@ namespace rts
                 unsigned char is_world_bound = segment_is_world_bound[i];
                 int dynamic_obs_idx = segment_dynamic_obstacle_index[i];
                 int dynamic_dir = segment_dynamic_direction[i];
+                int seg_chunk = segment_chunk_id[i];
+
+                int start_v = -1;
+                if (has_last_vertex && ax == last_vx && ay == last_vy)
+                {
+                    start_v = last_v_index;
+                }
+                else
+                {
+                    start_v = FindOrInsertVertex(ax, ay);
+                }
+
+                int end_v = -1;
+                if (bx == ax && by == ay)
+                {
+                    end_v = start_v;
+                }
+                else
+                {
+                    end_v = FindOrInsertVertex(bx, by);
+                }
+
+                has_last_vertex = true;
+                last_vx = bx;
+                last_vy = by;
+                last_v_index = end_v;
 
                 int splits_count = segment_split_counts[i];
                 if (splits_count == 0)
                 {
-                    int p = FindOrInsertVertex(ax, ay);
-                    int q = FindOrInsertVertex(bx, by);
-                    InsertCanonicalDirectedEdge(p, q, unwalkable_delta, walkable_delta, is_world_bound, 0, dynamic_obs_idx, dynamic_dir);
+                    InsertCanonicalDirectedEdge(start_v, end_v, unwalkable_delta, walkable_delta, is_world_bound, 0, dynamic_obs_idx, dynamic_dir, seg_chunk);
                 }
                 else
                 {
@@ -2189,25 +2879,181 @@ namespace rts
                         temporary_split_order[b + 1] = key_index;
                     }
 
-                    int previous_vertex = FindOrInsertVertex(ax, ay);
-                    int end_vertex = FindOrInsertVertex(bx, by);
+                    int previous_vertex = start_v;
                     for (int s = 0; s < collected; s++)
                     {
                         int order_index = temporary_split_order[s];
                         int split_vertex = FindOrInsertVertex(temporary_split_x[order_index], temporary_split_y[order_index]);
-                        if (split_vertex != previous_vertex && split_vertex != end_vertex)
+                        if (split_vertex != previous_vertex && split_vertex != end_v)
                         {
-                            InsertCanonicalDirectedEdge(previous_vertex, split_vertex, unwalkable_delta, walkable_delta, is_world_bound, 1, dynamic_obs_idx, dynamic_dir);
+                            InsertCanonicalDirectedEdge(previous_vertex, split_vertex, unwalkable_delta, walkable_delta, is_world_bound, 1, dynamic_obs_idx, dynamic_dir, seg_chunk);
                             previous_vertex = split_vertex;
                         }
                     }
-                    InsertCanonicalDirectedEdge(previous_vertex, end_vertex, unwalkable_delta, walkable_delta, is_world_bound, 1, dynamic_obs_idx, dynamic_dir);
+                    InsertCanonicalDirectedEdge(previous_vertex, end_v, unwalkable_delta, walkable_delta, is_world_bound, 1, dynamic_obs_idx, dynamic_dir, seg_chunk);
                 }
             }
 
             if (total_splits == 0)
             {
                 break;
+            }
+
+            if (pass == 0 && use_chunk_pair_mode)
+            {
+                int canonical_edges_count = canonical_edge_u.size();
+                chunk_edge_counts.resize(total_active_chunks);
+                chunk_has_dirty_edge.resize(total_active_chunks);
+                for (int c = 0; c < total_active_chunks; c++)
+                {
+                    chunk_edge_counts[c] = 0;
+                    chunk_has_dirty_edge[c] = 0;
+                }
+
+                segment_min_x.resize(canonical_edges_count);
+                segment_max_x.resize(canonical_edges_count);
+                segment_min_y.resize(canonical_edges_count);
+                segment_max_y.resize(canonical_edges_count);
+
+                for (int e = 0; e < canonical_edges_count; e++)
+                {
+                    bool is_active_edge =
+                        canonical_edge_base_unwalkable_delta[e] != 0 ||
+                        canonical_edge_base_walkable_delta[e] != 0 ||
+                        canonical_edge_is_world_bound[e] != 0 ||
+                        canonical_edge_is_dynamic_constraint[e] != 0;
+                    if (is_active_edge)
+                    {
+                        int c = canonical_edge_chunk_id[e];
+                        if (c >= 0 && c < total_active_chunks)
+                        {
+                            chunk_edge_counts[c]++;
+                            if (canonical_edge_is_dirty[e] != 0)
+                            {
+                                chunk_has_dirty_edge[c] = 1;
+                            }
+                            int u = canonical_edge_u[e];
+                            int v = canonical_edge_v[e];
+                            int64_t ux = vertex_x[u];
+                            int64_t uy = vertex_y[u];
+                            int64_t vx = vertex_x[v];
+                            int64_t vy = vertex_y[v];
+                            segment_min_x[e] = MinInt64(ux, vx);
+                            segment_max_x[e] = MaxInt64(ux, vx);
+                            segment_min_y[e] = MinInt64(uy, vy);
+                            segment_max_y[e] = MaxInt64(uy, vy);
+                        }
+                    }
+                }
+
+                chunk_edge_starts.resize(total_active_chunks + 1);
+                int edge_running = 0;
+                for (int c = 0; c < total_active_chunks; c++)
+                {
+                    chunk_edge_starts[c] = edge_running;
+                    int cnt = chunk_edge_counts[c];
+                    chunk_edge_counts[c] = edge_running;
+                    edge_running += cnt;
+                }
+                chunk_edge_starts[total_active_chunks] = edge_running;
+
+                chunk_sorted_edges.resize(edge_running);
+                for (int e = 0; e < canonical_edges_count; e++)
+                {
+                    bool is_active_edge =
+                        canonical_edge_base_unwalkable_delta[e] != 0 ||
+                        canonical_edge_base_walkable_delta[e] != 0 ||
+                        canonical_edge_is_world_bound[e] != 0 ||
+                        canonical_edge_is_dynamic_constraint[e] != 0;
+                    if (is_active_edge)
+                    {
+                        int c = canonical_edge_chunk_id[e];
+                        if (c >= 0 && c < total_active_chunks)
+                        {
+                            int slot = chunk_edge_counts[c];
+                            chunk_edge_counts[c] = slot + 1;
+                            chunk_sorted_edges[slot] = e;
+                        }
+                    }
+                }
+
+                bool any_pass1_split = false;
+                for (int c = 0; c < total_active_chunks; c++)
+                {
+                    if (any_pass1_split)
+                    {
+                        break;
+                    }
+                    if (chunk_has_dirty_edge[c] != 0)
+                    {
+                        int e_start = chunk_edge_starts[c];
+                        int e_end = chunk_edge_starts[c + 1];
+                        for (int a_idx = e_start; a_idx < e_end; a_idx++)
+                        {
+                            if (any_pass1_split)
+                            {
+                                break;
+                            }
+                            int e1 = chunk_sorted_edges[a_idx];
+                            unsigned char d1 = canonical_edge_is_dirty[e1];
+                            for (int b_idx = a_idx + 1; b_idx < e_end; b_idx++)
+                            {
+                                int e2 = chunk_sorted_edges[b_idx];
+                                if (d1 != 0 || canonical_edge_is_dirty[e2] != 0)
+                                {
+                                    if (HasCanonicalEdgePairSplit(e1, e2))
+                                    {
+                                        any_pass1_split = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for (int p = 0; p < overlap_pairs_count; p++)
+                {
+                    if (any_pass1_split)
+                    {
+                        break;
+                    }
+                    int ca = chunk_overlap_a[p];
+                    int cb = chunk_overlap_b[p];
+                    if (chunk_has_dirty_edge[ca] != 0 || chunk_has_dirty_edge[cb] != 0)
+                    {
+                        int a_start = chunk_edge_starts[ca];
+                        int a_end = chunk_edge_starts[ca + 1];
+                        int b_start = chunk_edge_starts[cb];
+                        int b_end = chunk_edge_starts[cb + 1];
+                        for (int a_idx = a_start; a_idx < a_end; a_idx++)
+                        {
+                            if (any_pass1_split)
+                            {
+                                break;
+                            }
+                            int e1 = chunk_sorted_edges[a_idx];
+                            unsigned char d1 = canonical_edge_is_dirty[e1];
+                            for (int b_idx = b_start; b_idx < b_end; b_idx++)
+                            {
+                                int e2 = chunk_sorted_edges[b_idx];
+                                if (d1 != 0 || canonical_edge_is_dirty[e2] != 0)
+                                {
+                                    if (HasCanonicalEdgePairSplit(e1, e2))
+                                    {
+                                        any_pass1_split = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!any_pass1_split)
+                {
+                    break;
+                }
             }
 
             if (pass + 1 < max_snap_passes)
@@ -2223,6 +3069,7 @@ namespace rts
                 segment_obstacle_id.clear();
                 segment_dynamic_obstacle_index.clear();
                 segment_dynamic_direction.clear();
+                segment_chunk_id.clear();
 
                 int canonical_edges_count = canonical_edge_u.size();
                 for (int e = 0; e < canonical_edges_count; e++)
@@ -2244,7 +3091,8 @@ namespace rts
                             canonical_edge_is_dirty[e],
                             -1,
                             -1,
-                            0);
+                            0,
+                            canonical_edge_chunk_id[e]);
                     }
                 }
 
@@ -2265,7 +3113,8 @@ namespace rts
                         canonical_edge_is_dirty[e],
                         -1,
                         dynamic_edge_contrib_obstacle[k],
-                        dynamic_edge_contrib_sign[k]);
+                        dynamic_edge_contrib_sign[k],
+                        canonical_edge_chunk_id[e]);
                 }
             }
         }

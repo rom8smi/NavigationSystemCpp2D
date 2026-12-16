@@ -41,29 +41,23 @@ namespace rts
         vector<int> segment_obstacle_id;
         vector<int> segment_dynamic_obstacle_index;
         vector<int> segment_dynamic_direction;
+        vector<int> segment_chunk_id;
         vector<int64_t> segment_min_x;
         vector<int64_t> segment_max_x;
         vector<int64_t> segment_min_y;
         vector<int64_t> segment_max_y;
 
-        int grid_active_buckets;
-        int grid_bucket_mask;
         vector<int> grid_bucket_starts;
         vector<int> grid_bucket_cursors;
-        vector<int> grid_entry_buckets;
-        vector<int> grid_entry_cell_x;
-        vector<int> grid_entry_cell_y;
+        vector<int> grid_entry_cells;
         vector<int> grid_entry_segment;
         vector<int> grid_sorted_segment;
-        vector<int> grid_sorted_cell_x;
-        vector<int> grid_sorted_cell_y;
         vector<int> segment_cell_offsets;
         vector<int> segment_cell_counts;
         vector<int> segment_visited_stamps;
         vector<int> long_segments;
         vector<int> dirty_segments_list;
-        vector<int> probe_cell_x;
-        vector<int> probe_cell_y;
+        vector<int> probe_cells;
 
         vector<int64_t> obs_poly_x;
         vector<int64_t> obs_poly_y;
@@ -74,6 +68,7 @@ namespace rts
         vector<int64_t> obs_min_y;
         vector<int64_t> obs_max_y;
         vector<unsigned char> obs_is_convex;
+        vector<unsigned char> obs_is_self_simple;
         vector<unsigned char> obs_touches_bounds;
         vector<unsigned char> obs_is_isolated;
 
@@ -87,6 +82,16 @@ namespace rts
         vector<int> chunk_cell_counts;
         vector<int> chunk_visited_stamps;
         vector<int> long_chunks;
+        vector<int> obs_chunk_starts;
+        vector<int> obs_chunk_counts;
+        vector<int> chunk_overlap_a;
+        vector<int> chunk_overlap_b;
+        vector<int> chunk_seg_starts;
+        vector<int> chunk_seg_ends;
+        vector<int> chunk_edge_counts;
+        vector<int> chunk_edge_starts;
+        vector<int> chunk_sorted_edges;
+        vector<unsigned char> chunk_has_dirty_edge;
 
         bool has_static_cache;
         int cached_static_obstacles_count;
@@ -106,6 +111,7 @@ namespace rts
         vector<int64_t> cached_static_max_x;
         vector<int64_t> cached_static_max_y;
         vector<unsigned char> cached_static_is_convex;
+        vector<unsigned char> cached_static_is_self_simple;
         vector<unsigned char> cached_static_touches_bounds;
         vector<int64_t> cached_static_chunk_min_x;
         vector<int64_t> cached_static_chunk_min_y;
@@ -137,6 +143,7 @@ namespace rts
         vector<unsigned char> canonical_edge_is_world_bound;
         vector<unsigned char> canonical_edge_is_dirty;
         vector<unsigned char> canonical_edge_is_dynamic_constraint;
+        vector<int> canonical_edge_chunk_id;
         vector<int> edge_hash_table;
 
         vector<int> dynamic_edge_contrib_edge;
@@ -178,7 +185,29 @@ namespace rts
             int64_t area2,
             int64_t poly_width,
             int64_t poly_height);
-        static int HashGridCell(int cell_x, int cell_y, int bucket_mask);
+        static bool SegmentsCanInteractSamePolygon(
+            int64_t ax,
+            int64_t ay,
+            int64_t bx,
+            int64_t by,
+            int64_t cx,
+            int64_t cy,
+            int64_t dx,
+            int64_t dy);
+        static bool CheckPolygonSelfSimple(
+            const vector<int64_t> &xs,
+            const vector<int64_t> &ys,
+            int start,
+            int count,
+            int64_t poly_min_x,
+            int64_t poly_max_x,
+            int64_t poly_min_y,
+            int64_t poly_max_y);
+        static int ComputeGridShift(
+            int64_t target_cell_size,
+            int64_t width_fixed,
+            int64_t height_fixed,
+            int max_total_cells);
         static uint64_t HashVertexKey(int64_t x, int64_t y);
         static uint64_t HashEdgeKey(int u, int v);
         static void ClipPolygonAgainstHalfplane(
@@ -190,7 +219,7 @@ namespace rts
             vector<double> &output_y);
 
         void InvalidateStaticObstacleCache();
-        bool CollectSegmentGridCells(
+        bool CollectSegmentGridCellsFlat(
             int64_t ax,
             int64_t ay,
             int64_t bx,
@@ -199,13 +228,14 @@ namespace rts
             int64_t max_x,
             int64_t min_y,
             int64_t max_y,
-            int64_t cell_size,
+            int cell_shift,
+            int grid_rows,
             int max_cells,
-            vector<int> &out_cell_x,
-            vector<int> &out_cell_y);
+            vector<int> &out_cells);
         void PrepareObstaclePolygon(
             Obstacle &obstacle,
             Aabb &world_bounds,
+            bool compute_self_simple,
             int64_t &min_dist_bottom,
             int64_t &min_dist_right,
             int64_t &min_dist_top,
@@ -220,6 +250,7 @@ namespace rts
             vector<int64_t> &dest_max_x,
             vector<int64_t> &dest_max_y,
             vector<unsigned char> &dest_is_convex,
+            vector<unsigned char> &dest_is_self_simple,
             vector<unsigned char> &dest_touches_bounds,
             vector<int64_t> &dest_chunk_min_x,
             vector<int64_t> &dest_chunk_min_y,
@@ -240,7 +271,8 @@ namespace rts
             unsigned char is_dirty,
             int obstacle_id,
             int dynamic_obstacle_index,
-            int dynamic_direction);
+            int dynamic_direction,
+            int chunk_id);
         void AddSplitPointToSegment(int segment_index, int64_t x, int64_t y);
         void CheckPointSnappedToSegment(
             int segment_index,
@@ -256,6 +288,20 @@ namespace rts
             int64_t max_y,
             int64_t dax,
             int64_t day);
+        static bool HasPointSnappedToSegment(
+            int64_t px,
+            int64_t py,
+            int64_t ax,
+            int64_t ay,
+            int64_t bx,
+            int64_t by,
+            int64_t min_x,
+            int64_t max_x,
+            int64_t min_y,
+            int64_t max_y,
+            int64_t dax,
+            int64_t day);
+        bool HasCanonicalEdgePairSplit(int e1, int e2);
         void TestSegmentPair(int i, int j);
         int FindOrInsertVertex(int64_t x, int64_t y);
         void InsertCanonicalDirectedEdge(
@@ -266,7 +312,8 @@ namespace rts
             unsigned char is_world_bound,
             unsigned char is_dirty,
             int dynamic_obstacle_index,
-            int dynamic_direction);
+            int dynamic_direction,
+            int chunk_id);
         void LookupCanonicalEdgeDelta(
             int p,
             int q,
