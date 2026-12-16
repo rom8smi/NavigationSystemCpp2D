@@ -55,7 +55,7 @@ namespace rts
         button_names.push_back("Pause");
         button_names.push_back("Control: Camera");
         button_names.push_back("Solver: PBD");
-        button_names.push_back("NavMesh: FixedPoint");
+        button_names.push_back("NavMesh: Tiled");
         button_names.push_back("Show Paths");
         button_names.push_back("Hide NavMesh");
         button_names.push_back("Hide Obstacles");

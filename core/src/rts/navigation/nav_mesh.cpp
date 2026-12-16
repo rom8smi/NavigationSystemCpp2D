@@ -10,7 +10,7 @@ namespace rts
         smallestHullEdgeSize = 0.0f;
         totalNumberOfWorldBoundCorners = 0;
         build_version = 0;
-        builder_mode = NavMeshBuilderMode::FIXED_POINT_GRID;
+        builder_mode = NavMeshBuilderMode::TILED_FIXED_POINT;
         unwalkable_components_count = 0;
         built_obstacles_count = -1;
         static_obstacles_count = 0;
