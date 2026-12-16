@@ -18,9 +18,6 @@ namespace rts
 
         last_nav_mesh_build_version = -1;
         current_step = 0;
-        macro_prepare_interval = 6;
-        last_macro_prepare_step = -1000;
-        last_prepared_agents_count = -1;
         current_stamp = 0;
         current_source_stamp = 0;
         macro_regions_count = 0;
@@ -40,8 +37,6 @@ namespace rts
     {
         last_nav_mesh_build_version = -1;
         current_step = 0;
-        last_macro_prepare_step = -1000;
-        last_prepared_agents_count = -1;
         current_stamp = 0;
         current_source_stamp = 0;
         macro_regions_count = 0;
@@ -1299,71 +1294,6 @@ namespace rts
 
         current_step++;
 
-        bool need_full_macro =
-            nav_mesh_changed ||
-            (agents_count != last_prepared_agents_count) ||
-            ((current_step - last_macro_prepare_step) >= macro_prepare_interval);
-
-        if (!need_full_macro)
-        {
-            int new_dest_orders = 0;
-            for (int i = 0; i < agents_count; i++)
-            {
-                if (agents[i].speed > 0.0f && agents[i].destinationUpdateNeeded)
-                {
-                    new_dest_orders++;
-                    if (new_dest_orders >= flow_field_min_group_size)
-                    {
-                        need_full_macro = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        if (!need_full_macro)
-        {
-            for (int i = 0; i < agents_count; i++)
-            {
-                int slot = goal_slot_by_agent[i];
-                if (slot != -1)
-                {
-                    if (!agents[i].followingPath || agents[i].speed <= 0.0f)
-                    {
-                        goal_slot_by_agent[i] = -1;
-                        agent_was_flow_field[i] = 0;
-                    }
-                    else if (agents[i].destinationUpdateNeeded)
-                    {
-                        goal_slot_by_agent[i] = -1;
-                        agent_was_flow_field[i] = 0;
-                    }
-                    else
-                    {
-                        int cur_tri = agents[i].current_triangle;
-                        if (cur_tri < 0 || cur_tri >= triangles_count || !flow_fields[slot].IsTriangleCovered(cur_tri))
-                        {
-                            if (cur_tri < 0 || cur_tri >= triangles_count || nav_mesh.trianglesWalkability[cur_tri] != -1)
-                            {
-                                cur_tri = nav_mesh.FindWalkableTriangleForPoint(agent_positions[i]);
-                                agents[i].current_triangle = cur_tri;
-                            }
-                            if (cur_tri < 0 || cur_tri >= triangles_count || !flow_fields[slot].IsTriangleCovered(cur_tri))
-                            {
-                                goal_slot_by_agent[i] = -1;
-                                agent_was_flow_field[i] = 0;
-                                agents[i].destinationUpdateNeeded = true;
-                            }
-                        }
-                    }
-                }
-            }
-            return;
-        }
-
-        last_macro_prepare_step = current_step;
-        last_prepared_agents_count = agents_count;
-
         int prev_agents_count = agent_cached_goal_version.size();
 
         goal_slot_by_agent.resize(agents_count);
@@ -1401,15 +1331,6 @@ namespace rts
             agent_meso_cache_version[k] = -1;
             agent_meso_cache_countdown[k] = 0;
             agent_meso_cache_target[k] = Float2(0.0f, 0.0f);
-        }
-
-        for (int i = 0; i < agents_count; i++)
-        {
-            goal_slot_by_agent[i] = -1;
-            agent_goal_triangle[i] = -1;
-            agent_own_goal_triangle[i] = -1;
-            agent_goal_clamped[i] = 0;
-            agent_next_in_goal_group[i] = -1;
         }
 
         int prev_touched_count = touched_triangles.size();
@@ -1456,14 +1377,23 @@ namespace rts
 
         for (int i = 0; i < agents_count; i++)
         {
+            goal_slot_by_agent[i] = -1;
+            agent_goal_triangle[i] = -1;
+            agent_own_goal_triangle[i] = -1;
+            agent_goal_clamped[i] = 0;
+            agent_next_in_goal_group[i] = -1;
+
             if (agents[i].speed > 0.0f)
             {
                 int cur_tri = agents[i].current_triangle;
                 bool cur_tri_valid =
                     cur_tri >= 0 &&
                     cur_tri < triangles_count &&
-                    nav_mesh.trianglesWalkability[cur_tri] == -1 &&
-                    nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], cur_tri);
+                    nav_mesh.trianglesWalkability[cur_tri] == -1;
+                if (cur_tri_valid && (agents[i].destinationUpdateNeeded || agents[i].wall_contact_steps > 0))
+                {
+                    cur_tri_valid = nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], cur_tri);
+                }
 
                 if (!cur_tri_valid)
                 {
@@ -1630,14 +1560,6 @@ namespace rts
                             }
                         }
                     }
-                    if (!is_safe)
-                    {
-                        if (nav_mesh.CanPointsBeReachedInStraightLine(anchor_pos, pos))
-                        {
-                            is_safe = true;
-                        }
-                    }
-
                     if (is_safe)
                     {
                         matched_anchor = anchor_tri;
@@ -1996,11 +1918,25 @@ namespace rts
             if (!tri_matches &&
                 cached_tri >= 0 &&
                 cached_tri < triangles_count &&
-                flow_fields[slot].IsTriangleCovered(cached_tri) &&
-                flow_fields[slot].triangle_next_triangle[cached_tri] == cur_tri)
+                flow_fields[slot].IsTriangleCovered(cached_tri))
             {
-                tri_matches = true;
-                agent_meso_cache_tri[agent_index] = cur_tri;
+                int next1 = flow_fields[slot].triangle_next_triangle[cached_tri];
+                if (next1 == cur_tri)
+                {
+                    tri_matches = true;
+                    agent_meso_cache_tri[agent_index] = cur_tri;
+                }
+                else
+                {
+                    if (next1 >= 0 &&
+                        next1 < triangles_count &&
+                        flow_fields[slot].IsTriangleCovered(next1) &&
+                        flow_fields[slot].triangle_next_triangle[next1] == cur_tri)
+                    {
+                        tri_matches = true;
+                        agent_meso_cache_tri[agent_index] = cur_tri;
+                    }
+                }
             }
 
             if (tri_matches)
@@ -2036,8 +1972,8 @@ namespace rts
         Float2 result_target = final_goal;
         bool has_result = false;
         int forward_hops = 0;
-        const int max_hops = 28;
-        const int max_loop_iters = 52;
+        const int max_hops = 24;
+        const int max_loop_iters = 48;
 
         for (int iter = 0; iter < max_loop_iters; iter++)
         {
