@@ -13,6 +13,7 @@ namespace rts
         active_agents_count = 0;
         field_stamp = 0;
         is_complete = false;
+        last_build_congestion_sum = 0.0f;
     }
 
     void NavMeshFlowField::Clear()
@@ -25,6 +26,7 @@ namespace rts
         last_rebuilt_step = -1;
         active_agents_count = 0;
         is_complete = false;
+        last_build_congestion_sum = 0.0f;
     }
 
     bool NavMeshFlowField::IsTriangleCovered(int tri)

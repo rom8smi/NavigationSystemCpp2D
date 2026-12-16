@@ -53,12 +53,21 @@ namespace rts
         }
 
         bool reached_goal = false;
+        bool request_astar_fallback = false;
         Float2 steer_target = flow_field_manager.ComputeMesoSteerTarget(
             agent_index,
             position,
             agent,
             nav_mesh,
-            reached_goal);
+            reached_goal,
+            request_astar_fallback);
+
+        if (request_astar_fallback)
+        {
+            flow_field_manager.goal_slot_by_agent[agent_index] = -1;
+            agent.destinationUpdateNeeded = true;
+            return false;
+        }
 
         if (reached_goal)
         {
@@ -79,7 +88,21 @@ namespace rts
         agent.currentWaypointIndex = 0;
 
         Float2 relative = steer_target - position;
-        agent.pathVelocity = relative.normalized();
+        Float2 desired_dir = relative.normalized();
+        if (agent.wall_contact_steps == 0 &&
+            desired_dir.length_squared() > 0.5f &&
+            agent.pathVelocity.length_squared() > 0.5f)
+        {
+            float align_dot = desired_dir.x * agent.pathVelocity.x + desired_dir.y * agent.pathVelocity.y;
+            if (align_dot > 0.55f)
+            {
+                Float2 blended = Float2(
+                    agent.pathVelocity.x * 0.35f + desired_dir.x * 0.65f,
+                    agent.pathVelocity.y * 0.35f + desired_dir.y * 0.65f);
+                desired_dir = blended.normalized();
+            }
+        }
+        agent.pathVelocity = desired_dir;
         return true;
     }
 

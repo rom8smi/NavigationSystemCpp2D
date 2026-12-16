@@ -21,6 +21,7 @@ namespace rts
         int max_refresh_builds_per_step;
         float congestion_weight;
         float max_congestion_multiplier;
+        float goal_cluster_cell_size;
 
         int last_nav_mesh_build_version;
         int current_step;
@@ -32,8 +33,33 @@ namespace rts
         vector<float> triangle_congestion;
         vector<int> touched_triangles;
 
+        vector<float> triangle_diffused_congestion;
+        vector<int> diffused_touched_triangles;
+        vector<unsigned char> diffused_touched_marks;
+        vector<float> halfedge_length;
+
+        int macro_regions_count;
+        vector<int> triangle_macro_region;
+        vector<Float2> macro_region_centroid;
+        vector<float> macro_region_area;
+        vector<int> macro_region_agent_count;
+        vector<float> macro_region_congestion;
+        vector<int> touched_macro_regions;
+        vector<int> macro_edge_starts;
+        vector<int> macro_edge_targets;
+        vector<float> macro_edge_lengths;
+        vector<float> macro_dist;
+        vector<int> macro_parent;
+        vector<int> macro_source_stamps;
+        int current_macro_source_stamp;
+        vector<int> macro_corridor_stamps;
+        int current_macro_corridor_stamp;
+        vector<int> macro_bfs_queue;
+        vector<int> macro_source_region_list;
+
         vector<int> goal_slot_by_agent;
         vector<int> agent_goal_triangle;
+        vector<int> agent_own_goal_triangle;
         vector<Float2> agent_resolved_goal;
         vector<unsigned char> agent_goal_clamped;
 
@@ -44,6 +70,19 @@ namespace rts
         vector<Float2> agent_cached_resolved_goal;
         vector<unsigned char> agent_cached_goal_clamped;
         vector<unsigned char> agent_was_flow_field;
+
+        vector<int> raw_goal_triangle_touched;
+        vector<int> raw_goal_triangle_representative;
+        vector<int> raw_goal_triangle_cluster_anchor;
+        int goal_cluster_bucket_count;
+        vector<int> goal_cluster_bucket_heads;
+        vector<int> goal_cluster_touched_buckets;
+        vector<int> goal_cluster_entry_cell_x;
+        vector<int> goal_cluster_entry_cell_y;
+        vector<int> goal_cluster_entry_region;
+        vector<int> goal_cluster_entry_anchor_tri;
+        vector<Float2> goal_cluster_entry_anchor_pos;
+        vector<int> goal_cluster_entry_next;
 
         vector<int> goal_triangle_agent_counts;
         vector<int> goal_triangle_touched;
@@ -70,12 +109,22 @@ namespace rts
         NavMeshFlowFieldManager();
         void Reset();
         void SyncWithNavMesh(NavMesh &nav_mesh);
-        void HeapClear(int triangles_count);
-        void HeapPushOrDecrease(int tri, float cost);
+        void BuildMacroRegionGraph(NavMesh &nav_mesh);
+        void HeapClear(int items_count);
+        void HeapPushOrDecrease(int item, float cost);
         int HeapPopMin();
         static float Orient2D(const Float2 &a, const Float2 &b, const Float2 &c);
-        static Float2 ComputeInsetPortalPoint(const Float2 &a, const Float2 &b, const Float2 &anchor, float inset_max);
+        static Float2 ComputeInsetPortalPoint(const Float2 &a, const Float2 &b, float edge_len, const Float2 &anchor, float inset_max);
         static Float2 ComputeInsetCornerTarget(const Float2 &corner_pos, int other_vertex, NavMesh &nav_mesh);
+        static Float2 ComputeLaneInsetCornerTarget(
+            const Float2 &position,
+            const Float2 &apex,
+            const Float2 &corner_pos,
+            int other_vertex,
+            bool has_opposite_ray,
+            const Float2 &opposite_ray_pos,
+            bool is_left_corner,
+            NavMesh &nav_mesh);
         void BuildFlowField(
             int slot,
             int goal_triangle,
@@ -92,7 +141,8 @@ namespace rts
             const Float2 &position,
             Agent &agent,
             NavMesh &nav_mesh,
-            bool &out_reached_goal);
+            bool &out_reached_goal,
+            bool &out_request_astar_fallback);
     };
 }
 

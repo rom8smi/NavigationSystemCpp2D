@@ -19,7 +19,9 @@ namespace rts
         int active_agents_count;
         int field_stamp;
         bool is_complete;
+        float last_build_congestion_sum;
         vector<int> triangle_stamp;
+        vector<float> triangle_built_congestion;
         vector<float> triangle_cost;
         vector<int> triangle_next_halfedge;
         vector<int> triangle_next_triangle;
