@@ -30,6 +30,10 @@ namespace rts
         UIColorRect selection_rect_ui;
 
         vector<int> selected_agents;
+        vector<Float2> render_path_points;
+        vector<int> render_path_starts;
+        vector<int> render_path_counts;
+        vector<Float2> trace_waypoint_buffer;
         bool is_selecting;
         bool is_box_selecting;
         bool prev_left_pressed;

@@ -30,7 +30,7 @@ namespace rts
 
         NavMeshFlowField();
         void Clear();
-        bool IsTriangleCovered(int tri);
+        bool IsTriangleCovered(int tri) const;
     };
 }
 

@@ -31,7 +31,7 @@ namespace rts
         flow_field_manager.PrepareFlowFields(agents, agent_positions, nav_mesh);
     }
 
-    bool HierarchicalCrowdSolver::IsFlowFieldAgent(int agent_index)
+    bool HierarchicalCrowdSolver::IsFlowFieldAgent(int agent_index) const
     {
         int slots_count = flow_field_manager.goal_slot_by_agent.size();
         if (agent_index >= 0 && agent_index < slots_count)
@@ -39,6 +39,16 @@ namespace rts
             return flow_field_manager.goal_slot_by_agent[agent_index] != -1;
         }
         return false;
+    }
+
+    void HierarchicalCrowdSolver::TraceFlowFieldPath(
+        int agent_index,
+        const Float2 &position,
+        const Agent &agent,
+        const NavMesh &nav_mesh,
+        vector<Float2> &out_waypoints) const
+    {
+        flow_field_manager.TraceFlowFieldPath(agent_index, position, agent, nav_mesh, out_waypoints);
     }
 
     bool HierarchicalCrowdSolver::CalculateFlowFieldPathVelocity(

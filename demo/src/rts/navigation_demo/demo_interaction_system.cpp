@@ -1,6 +1,7 @@
 #include "demo_interaction_system.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/float_3x3.hpp"
+#include "rts/navigation/crowd_solver_mode.hpp"
 #include "rts/navigation_demo/navigation_tests/navigation_tests_scene_indices.hpp"
 
 namespace rts
@@ -98,6 +99,10 @@ namespace rts
         GodotUIRenderer &ui_renderer)
     {
         selected_agents.clear();
+        render_path_points.clear();
+        render_path_starts.clear();
+        render_path_counts.clear();
+        trace_waypoint_buffer.clear();
         is_selecting = false;
         is_box_selecting = false;
         update_selection_rect_ui(ui_renderer, Float2(0.0f, 0.0f), Float2(0.0f, 0.0f), false);
@@ -140,6 +145,10 @@ namespace rts
         GodotUIRenderer &ui_renderer)
     {
         selected_agents.clear();
+        render_path_points.clear();
+        render_path_starts.clear();
+        render_path_counts.clear();
+        trace_waypoint_buffer.clear();
         is_selecting = false;
         is_box_selecting = false;
         prev_left_pressed = false;
@@ -647,16 +656,47 @@ namespace rts
         }
 
         int path_agents_count = path_agent_indices.size();
+        render_path_points.clear();
+        render_path_starts.resize(path_agents_count);
+        render_path_counts.resize(path_agents_count);
+        bool use_hierarchical_trace =
+            navigation_system.agentsMover.crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW;
         int total_path_quads = 0;
+
         for (int i = 0; i < path_agents_count; i++)
         {
             int idx = path_agent_indices[i];
-            int wp_count = navigation_system.agents[idx].waypoints.size();
-            int start_wp = navigation_system.agents[idx].currentWaypointIndex;
-            if (start_wp < wp_count)
+            int start = render_path_points.size();
+            render_path_starts[i] = start;
+
+            if (use_hierarchical_trace &&
+                navigation_system.agentsMover.hierarchical_crowd_solver.IsFlowFieldAgent(idx))
             {
-                total_path_quads += (wp_count - start_wp) * 2;
+                navigation_system.agentsMover.hierarchical_crowd_solver.TraceFlowFieldPath(
+                    idx,
+                    navigation_system.agentPositions[idx],
+                    navigation_system.agents[idx],
+                    navigation_system.navMesh,
+                    trace_waypoint_buffer);
+                int trace_count = trace_waypoint_buffer.size();
+                for (int w = 0; w < trace_count; w++)
+                {
+                    render_path_points.push_back(trace_waypoint_buffer[w]);
+                }
             }
+            else
+            {
+                int wp_count = navigation_system.agents[idx].waypoints.size();
+                int start_wp = navigation_system.agents[idx].currentWaypointIndex;
+                for (int w = start_wp; w < wp_count; w++)
+                {
+                    render_path_points.push_back(navigation_system.agents[idx].waypoints[w]);
+                }
+            }
+
+            int count = (int)render_path_points.size() - start;
+            render_path_counts[i] = count;
+            total_path_quads += count * 2;
         }
 
         multimeshes_system.reset(paths_multimesh_index);
@@ -672,13 +712,13 @@ namespace rts
             for (int i = 0; i < path_agents_count; i++)
             {
                 int idx = path_agent_indices[i];
-                int wp_count = navigation_system.agents[idx].waypoints.size();
-                int start_wp = navigation_system.agents[idx].currentWaypointIndex;
+                int start = render_path_starts[i];
+                int count = render_path_counts[i];
                 Float2 prev_pos = navigation_system.agentPositions[idx];
 
-                for (int w = start_wp; w < wp_count; w++)
+                for (int w = 0; w < count; w++)
                 {
-                    Float2 cur_pos = navigation_system.agents[idx].waypoints[w];
+                    Float2 cur_pos = render_path_points[start + w];
                     Float2 diff = cur_pos - prev_pos;
                     float length = diff.length();
 

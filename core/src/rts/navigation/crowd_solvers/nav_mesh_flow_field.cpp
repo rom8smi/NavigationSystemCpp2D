@@ -37,7 +37,7 @@ namespace rts
         }
     }
 
-    bool NavMeshFlowField::IsTriangleCovered(int tri)
+    bool NavMeshFlowField::IsTriangleCovered(int tri) const
     {
         int stamps_count = triangle_stamp.size();
         return tri >= 0 && tri < stamps_count && field_stamp > 0 && triangle_stamp[tri] == field_stamp;

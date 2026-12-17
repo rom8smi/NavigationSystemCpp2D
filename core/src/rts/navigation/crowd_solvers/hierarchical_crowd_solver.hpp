@@ -50,7 +50,13 @@ namespace rts
             vector<Agent> &agents,
             vector<Float2> &agent_positions,
             NavMesh &nav_mesh);
-        bool IsFlowFieldAgent(int agent_index);
+        bool IsFlowFieldAgent(int agent_index) const;
+        void TraceFlowFieldPath(
+            int agent_index,
+            const Float2 &position,
+            const Agent &agent,
+            const NavMesh &nav_mesh,
+            vector<Float2> &out_waypoints) const;
         bool CalculateFlowFieldPathVelocity(
             int agent_index,
             const Float2 &position,

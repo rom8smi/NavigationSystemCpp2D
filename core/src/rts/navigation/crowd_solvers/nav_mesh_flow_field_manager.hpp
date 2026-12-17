@@ -129,6 +129,10 @@ namespace rts
         vector<int> agent_meso_cache_countdown;
         vector<Float2> agent_meso_cache_target;
 
+        vector<Float2> agent_stuck_anchor_pos;
+        vector<int> agent_stuck_steps;
+        vector<int> agent_astar_fallback_until_step;
+
         vector<int> fast_attach_agents;
         vector<int> fast_attach_slots;
         vector<int> fast_detach_agents;
@@ -166,7 +170,9 @@ namespace rts
             bool has_opposite_ray,
             const Float2 &opposite_ray_pos,
             bool is_left_corner,
-            NavMesh &nav_mesh);
+            const NavMesh &nav_mesh);
+        static Float2 ComputeTriangleExitMidpoint(int tri, int exit_halfedge, const NavMesh &nav_mesh);
+        static Float2 ComputeTriangleCentroid(int tri, const NavMesh &nav_mesh);
         void BuildFlowField(
             int slot,
             int goal_triangle,
@@ -187,6 +193,12 @@ namespace rts
             NavMesh &nav_mesh,
             bool &out_reached_goal,
             bool &out_request_astar_fallback);
+        void TraceFlowFieldPath(
+            int agent_index,
+            const Float2 &position,
+            const Agent &agent,
+            const NavMesh &nav_mesh,
+            vector<Float2> &out_waypoints) const;
     };
 }
 
