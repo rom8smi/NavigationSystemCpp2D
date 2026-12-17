@@ -477,6 +477,17 @@ namespace rts
         navigation_system.obstacles.clear();
         navigation_system.unextended_obstacles.clear();
 
+        if (navigation_tests_scene.has_manual_world_bounds)
+        {
+            navigation_system.worldBounds = navigation_tests_scene.manual_world_bounds;
+
+            navigation_system.paddedWorldBounds = Aabb{
+                .minX = navigation_tests_scene.manual_world_bounds.minX + epsilon,
+                .maxX = navigation_tests_scene.manual_world_bounds.maxX - epsilon,
+                .minY = navigation_tests_scene.manual_world_bounds.minY + epsilon,
+                .maxY = navigation_tests_scene.manual_world_bounds.maxY - epsilon};
+        }
+
         int manual_obstacle_spawners_count = navigation_tests_scene.manual_obstacle_spawners.size();
 
         for (int i = 0; i < manual_obstacle_spawners_count; i++)
@@ -492,16 +503,6 @@ namespace rts
         }
 
         int manual_obstacles_count = navigation_tests_scene.manual_obstacles.size();
-        if (navigation_tests_scene.has_manual_world_bounds)
-        {
-            navigation_system.worldBounds = navigation_tests_scene.manual_world_bounds;
-
-            navigation_system.paddedWorldBounds = Aabb{
-                .minX = navigation_tests_scene.manual_world_bounds.minX + epsilon,
-                .maxX = navigation_tests_scene.manual_world_bounds.maxX - epsilon,
-                .minY = navigation_tests_scene.manual_world_bounds.minY + epsilon,
-                .maxY = navigation_tests_scene.manual_world_bounds.maxY - epsilon};
-        }
 
         for (int i = 0; i < manual_obstacles_count; i++)
         {

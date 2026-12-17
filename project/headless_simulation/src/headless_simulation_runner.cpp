@@ -42,6 +42,22 @@ namespace rts
 #endif
     }
 
+    double HeadlessSimulationRunner::get_peak_rss_megabytes()
+    {
+#ifndef _WIN32
+        struct rusage usage;
+        if (getrusage(RUSAGE_SELF, &usage) == 0)
+        {
+#ifdef __APPLE__
+            return static_cast<double>(usage.ru_maxrss) / (1024.0 * 1024.0);
+#else
+            return static_cast<double>(usage.ru_maxrss) / 1024.0;
+#endif
+        }
+#endif
+        return 0.0;
+    }
+
     bool HeadlessSimulationRunner::try_resolve_scene_indices(
         const string &scene_name,
         vector<int> &out_scene_indices,
@@ -69,6 +85,8 @@ namespace rts
             "opposing_corridor",
             "building_detour",
             "dense_crowd_crossing",
+            "large_scale_10k",
+            "large_scale_20k",
         };
 
         const int entry_indices[] = {
@@ -90,11 +108,15 @@ namespace rts
             NavigationTestsSceneIndices::OPPOSING_CORRIDOR,
             NavigationTestsSceneIndices::BUILDING_DETOUR,
             NavigationTestsSceneIndices::DENSE_CROWD_CROSSING,
+            NavigationTestsSceneIndices::LARGE_SCALE_10K,
+            NavigationTestsSceneIndices::LARGE_SCALE_20K,
         };
 
         int entry_count = sizeof(entry_names) / sizeof(entry_names[0]);
         int benchmark_count = 12;
         int diagnostics_start = 14;
+        int diagnostics_end = 18;
+        int stress_start = 18;
         if (scene_name == "all")
         {
             for (int i = 0; i < benchmark_count; i++)
@@ -106,7 +128,7 @@ namespace rts
         }
         if (scene_name == "diagnostics")
         {
-            for (int i = diagnostics_start; i < entry_count; i++)
+            for (int i = diagnostics_start; i < diagnostics_end; i++)
             {
                 out_scene_indices.push_back(entry_indices[i]);
                 out_scene_names.push_back(entry_names[i]);
@@ -120,7 +142,16 @@ namespace rts
                 out_scene_indices.push_back(entry_indices[i]);
                 out_scene_names.push_back(entry_names[i]);
             }
-            for (int i = diagnostics_start; i < entry_count; i++)
+            for (int i = diagnostics_start; i < diagnostics_end; i++)
+            {
+                out_scene_indices.push_back(entry_indices[i]);
+                out_scene_names.push_back(entry_names[i]);
+            }
+            return true;
+        }
+        if (scene_name == "stress")
+        {
+            for (int i = stress_start; i < entry_count; i++)
             {
                 out_scene_indices.push_back(entry_indices[i]);
                 out_scene_names.push_back(entry_names[i]);
@@ -549,14 +580,15 @@ namespace rts
                 parity_json << "    }";
             }
 
-            printf("  -> %s finished: %d/%d steps | avg_tick=%.3fms | final agents=%zu obstacles=%zu triangles=%zu\n",
+            printf("  -> %s finished: %d/%d steps | avg_tick=%.3fms | final agents=%zu obstacles=%zu triangles=%zu | peak_rss=%.1fMB\n",
                    scene_names[s].c_str(),
                    scene_completed_steps,
                    config.total_steps,
                    scene_avg_tick_ms,
                    main_system.navigation_system.agents.size(),
                    main_system.navigation_system.obstacles.size(),
-                   main_system.navigation_system.navMesh.allTriangles.size());
+                   main_system.navigation_system.navMesh.allTriangles.size(),
+                   get_peak_rss_megabytes());
             fflush(stdout);
 
             if (termination_reason != "completed")
@@ -588,6 +620,7 @@ namespace rts
                main_system.navigation_system.agents.size(),
                main_system.navigation_system.obstacles.size(),
                main_system.navigation_system.navMesh.allTriangles.size());
+        printf("Peak RSS        : %.2f MB\n", get_peak_rss_megabytes());
         if (is_performance_mode && config.export_debug_agents_mover)
         {
             printf("Exported        : %s\n", (absolute_output_directory / "DebugAgentsMover.dat").string().c_str());

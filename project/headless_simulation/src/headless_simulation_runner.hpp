@@ -16,6 +16,7 @@ namespace rts
         static void handle_signal(int signal_number);
         static void install_signal_handlers();
         static void lower_process_priority();
+        static double get_peak_rss_megabytes();
         static bool try_resolve_scene_indices(
             const string &scene_name,
             vector<int> &out_scene_indices,

@@ -1,6 +1,8 @@
 #include "navigation_tests_scene.hpp"
 #include "navigation_tests_scene_indices.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
+#include "rts/math/random.hpp"
+#include "rts/math/math_utils.hpp"
 #include "rts/debug/debug.hpp"
 
 namespace rts
@@ -101,6 +103,14 @@ namespace rts
         else if (current_scene_index == NavigationTestsSceneIndices::DENSE_CROWD_CROSSING)
         {
             create_dense_crowd_crossing_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::LARGE_SCALE_10K)
+        {
+            create_large_scale_10k_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::LARGE_SCALE_20K)
+        {
+            create_large_scale_20k_scene();
         }
         else
         {
@@ -852,6 +862,215 @@ namespace rts
             .destination = Float2(0.0f, 32.0f),
             .agent_type = 0,
             .seed = 23});
+    }
+
+    bool NavigationTestsScene::does_rect_overlap_with_margin(
+        const Float2 &center_a,
+        float half_w_a,
+        float half_h_a,
+        const Float2 &center_b,
+        float half_w_b,
+        float half_h_b,
+        float margin)
+    {
+        float dx = MathUtils::abs(center_a.x - center_b.x);
+        float dy = MathUtils::abs(center_a.y - center_b.y);
+        return dx < (half_w_a + half_w_b + margin) && dy < (half_h_a + half_h_b + margin);
+    }
+
+    void NavigationTestsScene::create_large_scale_battlefield_scene(
+        float world_half_extent,
+        int zone_grid_cols,
+        int zone_grid_rows,
+        int agents_per_army,
+        int scattered_obstacle_count,
+        uint64_t obstacle_seed)
+    {
+        has_manual_world_bounds = true;
+        manual_world_bounds = Aabb{
+            .minX = -world_half_extent,
+            .maxX = world_half_extent,
+            .minY = -world_half_extent,
+            .maxY = world_half_extent};
+
+        vector<Float2> army_keepout_centers;
+        vector<float> army_keepout_half_w;
+        vector<float> army_keepout_half_h;
+
+        vector<Float2> wall_keepout_centers;
+        vector<float> wall_keepout_half_w;
+        vector<float> wall_keepout_half_h;
+
+        float usable_span = world_half_extent * 1.6f;
+        float step_x = usable_span / static_cast<float>(zone_grid_cols);
+        float step_y = usable_span / static_cast<float>(zone_grid_rows);
+        float origin_x = -world_half_extent * 0.8f;
+        float origin_y = -world_half_extent * 0.8f;
+
+        int zone_index = 0;
+        for (int row = 0; row < zone_grid_rows; row++)
+        {
+            for (int col = 0; col < zone_grid_cols; col++)
+            {
+                float cx = origin_x + (static_cast<float>(col) + 0.5f) * step_x;
+                float cy = origin_y + (static_cast<float>(row) + 0.5f) * step_y;
+                bool horizontal = ((col + row) % 2) == 0;
+
+                Float2 army_a_center = horizontal ? Float2(cx - 50.0f, cy) : Float2(cx, cy - 50.0f);
+                Float2 army_b_center = horizontal ? Float2(cx + 50.0f, cy) : Float2(cx, cy + 50.0f);
+                Float2 army_a_dest = horizontal ? Float2(cx + 115.0f, cy) : Float2(cx, cy + 115.0f);
+                Float2 army_b_dest = horizontal ? Float2(cx - 115.0f, cy) : Float2(cx, cy - 115.0f);
+
+                Rgba army_a_color = horizontal ? Rgba(1.0f, 0.0f, 0.0f, 1.0f) : Rgba(0.0f, 0.8f, 0.0f, 1.0f);
+                Rgba army_b_color = horizontal ? Rgba(0.0f, 0.0f, 1.0f, 1.0f) : Rgba(1.0f, 0.8f, 0.0f, 1.0f);
+
+                manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+                    .color = army_a_color,
+                    .center = army_a_center,
+                    .size = Float2(70.0f, 70.0f),
+                    .number_to_spawn = agents_per_army,
+                    .destination = army_a_dest,
+                    .agent_type = 0,
+                    .seed = 1000 + zone_index * 2});
+
+                manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+                    .color = army_b_color,
+                    .center = army_b_center,
+                    .size = Float2(70.0f, 70.0f),
+                    .number_to_spawn = agents_per_army,
+                    .destination = army_b_dest,
+                    .agent_type = 0,
+                    .seed = 1000 + zone_index * 2 + 1});
+
+                army_keepout_centers.push_back(army_a_center);
+                army_keepout_half_w.push_back(35.0f);
+                army_keepout_half_h.push_back(35.0f);
+
+                army_keepout_centers.push_back(army_b_center);
+                army_keepout_half_w.push_back(35.0f);
+                army_keepout_half_h.push_back(35.0f);
+
+                army_keepout_centers.push_back(army_a_dest);
+                army_keepout_half_w.push_back(10.0f);
+                army_keepout_half_h.push_back(10.0f);
+
+                army_keepout_centers.push_back(army_b_dest);
+                army_keepout_half_w.push_back(10.0f);
+                army_keepout_half_h.push_back(10.0f);
+
+                Float3 center_bastion_size = horizontal ? Float3(10.0f, 4.0f, 26.0f) : Float3(26.0f, 4.0f, 10.0f);
+                Float3 wing_size = horizontal ? Float3(10.0f, 4.0f, 28.0f) : Float3(28.0f, 4.0f, 10.0f);
+
+                Float2 wing_pos_offset = horizontal ? Float2(0.0f, 44.0f) : Float2(44.0f, 0.0f);
+                Float2 center_bastion_pos = Float2(cx, cy);
+                Float2 wing_a_pos = center_bastion_pos - wing_pos_offset;
+                Float2 wing_b_pos = center_bastion_pos + wing_pos_offset;
+
+                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                    .center = center_bastion_pos,
+                    .size = center_bastion_size,
+                    .is_visible = true,
+                    .is_walkable = false});
+                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                    .center = wing_a_pos,
+                    .size = wing_size,
+                    .is_visible = true,
+                    .is_walkable = false});
+                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                    .center = wing_b_pos,
+                    .size = wing_size,
+                    .is_visible = true,
+                    .is_walkable = false});
+
+                wall_keepout_centers.push_back(center_bastion_pos);
+                wall_keepout_half_w.push_back(center_bastion_size.x * 0.5f);
+                wall_keepout_half_h.push_back(center_bastion_size.z * 0.5f);
+
+                wall_keepout_centers.push_back(wing_a_pos);
+                wall_keepout_half_w.push_back(wing_size.x * 0.5f);
+                wall_keepout_half_h.push_back(wing_size.z * 0.5f);
+
+                wall_keepout_centers.push_back(wing_b_pos);
+                wall_keepout_half_w.push_back(wing_size.x * 0.5f);
+                wall_keepout_half_h.push_back(wing_size.z * 0.5f);
+
+                zone_index++;
+            }
+        }
+
+        Random obstacle_random;
+        obstacle_random.set_seed(obstacle_seed);
+
+        float scatter_bound = world_half_extent * 0.90f;
+        int max_attempts = scattered_obstacle_count * 4;
+        int placed = 0;
+        int army_keepouts_count = army_keepout_centers.size();
+        int wall_keepouts_count = wall_keepout_centers.size();
+
+        for (int attempt = 0; attempt < max_attempts; attempt++)
+        {
+            if (placed < scattered_obstacle_count)
+            {
+                float ox = obstacle_random.next_float(-scatter_bound, scatter_bound);
+                float oy = obstacle_random.next_float(-scatter_bound, scatter_bound);
+                float ow = obstacle_random.next_float(10.0f, 30.0f);
+                float oh = obstacle_random.next_float(10.0f, 30.0f);
+                Float2 cand_center = Float2(ox, oy);
+                float cand_half_w = ow * 0.5f;
+                float cand_half_h = oh * 0.5f;
+
+                bool blocked = false;
+                for (int k = 0; k < army_keepouts_count; k++)
+                {
+                    if (!blocked && does_rect_overlap_with_margin(
+                                        cand_center,
+                                        cand_half_w,
+                                        cand_half_h,
+                                        army_keepout_centers[k],
+                                        army_keepout_half_w[k],
+                                        army_keepout_half_h[k],
+                                        6.0f))
+                    {
+                        blocked = true;
+                    }
+                }
+
+                for (int k = 0; k < wall_keepouts_count; k++)
+                {
+                    if (!blocked && does_rect_overlap_with_margin(
+                                        cand_center,
+                                        cand_half_w,
+                                        cand_half_h,
+                                        wall_keepout_centers[k],
+                                        wall_keepout_half_w[k],
+                                        wall_keepout_half_h[k],
+                                        4.0f))
+                    {
+                        blocked = true;
+                    }
+                }
+
+                if (!blocked)
+                {
+                    manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                        .center = cand_center,
+                        .size = Float3(ow, 4.0f, oh),
+                        .is_visible = true,
+                        .is_walkable = false});
+                    placed++;
+                }
+            }
+        }
+    }
+
+    void NavigationTestsScene::create_large_scale_10k_scene()
+    {
+        create_large_scale_battlefield_scene(500.0f, 2, 2, 1250, 120, 7001ULL);
+    }
+
+    void NavigationTestsScene::create_large_scale_20k_scene()
+    {
+        create_large_scale_battlefield_scene(1000.0f, 4, 2, 1250, 240, 9001ULL);
     }
 
     void NavigationTestsScene::reset()

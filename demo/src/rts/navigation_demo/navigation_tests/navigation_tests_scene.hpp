@@ -13,6 +13,7 @@
 #include "random_dynamic_agent.hpp"
 #include "rts/navigation/obstacle.hpp"
 #include "rts/navigation/aabb.hpp"
+#include <cstdint>
 #include <vector>
 
 using namespace std;
@@ -62,6 +63,23 @@ namespace rts
         void create_opposing_corridor_scene();
         void create_building_detour_scene();
         void create_dense_crowd_crossing_scene();
+        void create_large_scale_10k_scene();
+        void create_large_scale_20k_scene();
+        void create_large_scale_battlefield_scene(
+            float world_half_extent,
+            int zone_grid_cols,
+            int zone_grid_rows,
+            int agents_per_army,
+            int scattered_obstacle_count,
+            uint64_t obstacle_seed);
+        static bool does_rect_overlap_with_margin(
+            const Float2 &center_a,
+            float half_w_a,
+            float half_h_a,
+            const Float2 &center_b,
+            float half_w_b,
+            float half_h_b,
+            float margin);
         void reset();
     };
 }

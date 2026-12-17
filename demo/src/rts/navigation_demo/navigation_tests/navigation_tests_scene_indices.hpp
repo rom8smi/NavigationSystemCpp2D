@@ -25,6 +25,8 @@ namespace rts
         static constexpr int OPPOSING_CORRIDOR = 17;
         static constexpr int BUILDING_DETOUR = 18;
         static constexpr int DENSE_CROWD_CROSSING = 19;
+        static constexpr int LARGE_SCALE_10K = 20;
+        static constexpr int LARGE_SCALE_20K = 21;
     };
 }
 
