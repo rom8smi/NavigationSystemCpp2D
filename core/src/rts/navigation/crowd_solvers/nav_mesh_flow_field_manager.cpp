@@ -523,6 +523,11 @@ namespace rts
             {
                 agent_meso_cache_version[i] = -1;
             }
+            int slot_by_agent_count = goal_slot_by_agent.size();
+            for (int i = 0; i < slot_by_agent_count; i++)
+            {
+                goal_slot_by_agent[i] = -1;
+            }
 
             current_source_stamp = 0;
             current_refresh_stamp = 0;
@@ -1456,9 +1461,15 @@ namespace rts
                     cur_tri < triangles_count &&
                     nav_mesh.trianglesWalkability[cur_tri] == -1)
                 {
-                    if (agents[i].followingPath && i < slots_size && goal_slot_by_agent[i] != -1)
+                    int slot = (i < slots_size) ? goal_slot_by_agent[i] : -1;
+                    bool has_valid_slot =
+                        agents[i].followingPath &&
+                        slot >= 0 &&
+                        slot < max_flow_fields &&
+                        flow_fields[slot].nav_mesh_build_version == nav_mesh.build_version &&
+                        flow_fields[slot].goal_triangle != -1;
+                    if (has_valid_slot)
                     {
-                        int slot = goal_slot_by_agent[i];
                         if (triangle_occupancy[cur_tri] == 0.0f)
                         {
                             touched_triangles.push_back(cur_tri);
@@ -1735,6 +1746,17 @@ namespace rts
             fast_detach_agents.clear();
             fast_detach_needs_repath.clear();
 
+            bool has_active_flow_fields = false;
+            for (int s = 0; s < max_flow_fields; s++)
+            {
+                if (flow_fields[s].goal_triangle != -1 &&
+                    flow_fields[s].nav_mesh_build_version == nav_mesh.build_version)
+                {
+                    has_active_flow_fields = true;
+                    break;
+                }
+            }
+
             int unmatched_new_orders = 0;
             for (int i = 0; i < agents_count; i++)
             {
@@ -1748,11 +1770,13 @@ namespace rts
                         fast_detach_needs_repath.push_back(0);
                     }
                 }
+                else if (slot == -1 && !agents[i].destinationUpdateNeeded)
+                {
+                }
                 else
                 {
                     bool dest_changed =
                         agents[i].destinationUpdateNeeded ||
-                        agents[i].searchPathLater ||
                         (slot != -1 &&
                          (agent_cached_dest_x[i] != agents[i].destination.x ||
                           agent_cached_dest_y[i] != agents[i].destination.y));
@@ -1812,127 +1836,7 @@ namespace rts
                     }
                     else
                     {
-                        int cur_tri = agents[i].current_triangle;
-                        bool cur_tri_valid =
-                            cur_tri >= 0 &&
-                            cur_tri < triangles_count &&
-                            nav_mesh.trianglesWalkability[cur_tri] == -1 &&
-                            nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], cur_tri);
-                        if (!cur_tri_valid)
-                        {
-                            int found_tri = -1;
-                            if (cur_tri >= 0 && cur_tri < triangles_count)
-                            {
-                                int edge_base = 3 * cur_tri;
-                                if (edge_base + 2 < halfedges_count && edge_base + 2 < delaunator_triangles_count)
-                                {
-                                    for (int e = 0; e < 3; e++)
-                                    {
-                                        int opp = nav_mesh.delaunator.halfedges[edge_base + e];
-                                        if (opp >= 0)
-                                        {
-                                            int adj_tri = Delaunator::TriangleOfEdge(opp);
-                                            if (adj_tri >= 0 &&
-                                                adj_tri < triangles_count &&
-                                                nav_mesh.trianglesWalkability[adj_tri] == -1 &&
-                                                nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], adj_tri))
-                                            {
-                                                found_tri = adj_tri;
-                                                break;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (found_tri == -1)
-                            {
-                                found_tri = nav_mesh.FindWalkableTriangleForPoint(agent_positions[i]);
-                            }
-                            agents[i].current_triangle = found_tri;
-                            cur_tri = found_tri;
-                        }
-
-                        Float2 raw_dest = agents[i].destination;
-                        Float2 goal_pos = raw_dest;
-                        bool goal_clamped = false;
-                        int goal_tri = -1;
-                        if (agent_cached_goal_version[i] == nav_mesh.build_version &&
-                            agent_cached_dest_x[i] == raw_dest.x &&
-                            agent_cached_dest_y[i] == raw_dest.y)
-                        {
-                            goal_tri = agent_cached_goal_triangle[i];
-                            goal_pos = agent_cached_resolved_goal[i];
-                            goal_clamped = agent_cached_goal_clamped[i] != 0;
-                        }
-                        else
-                        {
-                            goal_tri = nav_mesh.FindWalkableTriangleForPoint(goal_pos);
-                            if (goal_tri == -1)
-                            {
-                                GetNearestWalkablePositionResult moved = nav_mesh.TryMoveToWalkableArea(goal_pos);
-                                if (moved.wasMoved)
-                                {
-                                    goal_pos = moved.position;
-                                    goal_clamped = true;
-                                    goal_tri = nav_mesh.FindWalkableTriangleForPoint(goal_pos);
-                                }
-                            }
-                            agent_cached_dest_x[i] = raw_dest.x;
-                            agent_cached_dest_y[i] = raw_dest.y;
-                            agent_cached_goal_version[i] = nav_mesh.build_version;
-                            agent_cached_goal_triangle[i] = goal_tri;
-                            agent_cached_resolved_goal[i] = goal_pos;
-                            agent_cached_goal_clamped[i] = goal_clamped ? 1 : 0;
-                        }
-
-                        int matched_slot = -1;
-                        if (goal_tri >= 0 && goal_tri < triangles_count && cur_tri >= 0 && cur_tri < triangles_count)
-                        {
-                            int cand_slot = triangle_to_field_slot[goal_tri];
-                            if (cand_slot >= 0 &&
-                                cand_slot < max_flow_fields &&
-                                flow_fields[cand_slot].goal_triangle == goal_tri &&
-                                flow_fields[cand_slot].nav_mesh_build_version == nav_mesh.build_version &&
-                                flow_fields[cand_slot].IsTriangleCovered(cur_tri))
-                            {
-                                matched_slot = cand_slot;
-                            }
-                            else
-                            {
-                                int g_edge_base = 3 * goal_tri;
-                                if (g_edge_base + 2 < halfedges_count)
-                                {
-                                    for (int e = 0; e < 3; e++)
-                                    {
-                                        int opp = nav_mesh.delaunator.halfedges[g_edge_base + e];
-                                        if (opp >= 0)
-                                        {
-                                            int adj_gt = Delaunator::TriangleOfEdge(opp);
-                                            if (adj_gt >= 0 && adj_gt < triangles_count)
-                                            {
-                                                int adj_slot = triangle_to_field_slot[adj_gt];
-                                                if (adj_slot >= 0 &&
-                                                    adj_slot < max_flow_fields &&
-                                                    flow_fields[adj_slot].goal_triangle == adj_gt &&
-                                                    flow_fields[adj_slot].nav_mesh_build_version == nav_mesh.build_version &&
-                                                    flow_fields[adj_slot].IsTriangleCovered(cur_tri))
-                                                {
-                                                    matched_slot = adj_slot;
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (matched_slot != -1)
-                        {
-                            fast_attach_agents.push_back(i);
-                            fast_attach_slots.push_back(matched_slot);
-                        }
-                        else
+                        if (!has_active_flow_fields)
                         {
                             if (slot != -1)
                             {
@@ -1940,10 +1844,147 @@ namespace rts
                                 fast_detach_needs_repath.push_back(agents[i].followingPath ? 1 : 0);
                             }
                             unmatched_new_orders++;
-                            if (unmatched_new_orders >= flow_field_min_group_size)
+                            if (unmatched_new_orders >= flow_field_min_group_size * 2)
                             {
                                 need_full_discovery = true;
                                 break;
+                            }
+                        }
+                        else
+                        {
+                            int cur_tri = agents[i].current_triangle;
+                            bool cur_tri_valid =
+                                cur_tri >= 0 &&
+                                cur_tri < triangles_count &&
+                                nav_mesh.trianglesWalkability[cur_tri] == -1 &&
+                                nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], cur_tri);
+                            if (!cur_tri_valid)
+                            {
+                                int found_tri = -1;
+                                if (cur_tri >= 0 && cur_tri < triangles_count)
+                                {
+                                    int edge_base = 3 * cur_tri;
+                                    if (edge_base + 2 < halfedges_count && edge_base + 2 < delaunator_triangles_count)
+                                    {
+                                        for (int e = 0; e < 3; e++)
+                                        {
+                                            int opp = nav_mesh.delaunator.halfedges[edge_base + e];
+                                            if (opp >= 0)
+                                            {
+                                                int adj_tri = Delaunator::TriangleOfEdge(opp);
+                                                if (adj_tri >= 0 &&
+                                                    adj_tri < triangles_count &&
+                                                    nav_mesh.trianglesWalkability[adj_tri] == -1 &&
+                                                    nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], adj_tri))
+                                                {
+                                                    found_tri = adj_tri;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (found_tri == -1)
+                                {
+                                    found_tri = nav_mesh.FindWalkableTriangleForPoint(agent_positions[i]);
+                                }
+                                agents[i].current_triangle = found_tri;
+                                cur_tri = found_tri;
+                            }
+
+                            Float2 raw_dest = agents[i].destination;
+                            Float2 goal_pos = raw_dest;
+                            bool goal_clamped = false;
+                            int goal_tri = -1;
+                            if (agent_cached_goal_version[i] == nav_mesh.build_version &&
+                                agent_cached_dest_x[i] == raw_dest.x &&
+                                agent_cached_dest_y[i] == raw_dest.y)
+                            {
+                                goal_tri = agent_cached_goal_triangle[i];
+                                goal_pos = agent_cached_resolved_goal[i];
+                                goal_clamped = agent_cached_goal_clamped[i] != 0;
+                            }
+                            else
+                            {
+                                goal_tri = nav_mesh.FindWalkableTriangleForPoint(goal_pos);
+                                if (goal_tri == -1)
+                                {
+                                    GetNearestWalkablePositionResult moved = nav_mesh.TryMoveToWalkableArea(goal_pos);
+                                    if (moved.wasMoved)
+                                    {
+                                        goal_pos = moved.position;
+                                        goal_clamped = true;
+                                        goal_tri = nav_mesh.FindWalkableTriangleForPoint(goal_pos);
+                                    }
+                                }
+                                agent_cached_dest_x[i] = raw_dest.x;
+                                agent_cached_dest_y[i] = raw_dest.y;
+                                agent_cached_goal_version[i] = nav_mesh.build_version;
+                                agent_cached_goal_triangle[i] = goal_tri;
+                                agent_cached_resolved_goal[i] = goal_pos;
+                                agent_cached_goal_clamped[i] = goal_clamped ? 1 : 0;
+                            }
+
+                            int matched_slot = -1;
+                            if (goal_tri >= 0 && goal_tri < triangles_count && cur_tri >= 0 && cur_tri < triangles_count)
+                            {
+                                int cand_slot = triangle_to_field_slot[goal_tri];
+                                if (cand_slot >= 0 &&
+                                    cand_slot < max_flow_fields &&
+                                    flow_fields[cand_slot].goal_triangle == goal_tri &&
+                                    flow_fields[cand_slot].nav_mesh_build_version == nav_mesh.build_version &&
+                                    flow_fields[cand_slot].IsTriangleCovered(cur_tri))
+                                {
+                                    matched_slot = cand_slot;
+                                }
+                                else
+                                {
+                                    int g_edge_base = 3 * goal_tri;
+                                    if (g_edge_base + 2 < halfedges_count)
+                                    {
+                                        for (int e = 0; e < 3; e++)
+                                        {
+                                            int opp = nav_mesh.delaunator.halfedges[g_edge_base + e];
+                                            if (opp >= 0)
+                                            {
+                                                int adj_gt = Delaunator::TriangleOfEdge(opp);
+                                                if (adj_gt >= 0 && adj_gt < triangles_count)
+                                                {
+                                                    int adj_slot = triangle_to_field_slot[adj_gt];
+                                                    if (adj_slot >= 0 &&
+                                                        adj_slot < max_flow_fields &&
+                                                        flow_fields[adj_slot].goal_triangle == adj_gt &&
+                                                        flow_fields[adj_slot].nav_mesh_build_version == nav_mesh.build_version &&
+                                                        flow_fields[adj_slot].IsTriangleCovered(cur_tri))
+                                                    {
+                                                        matched_slot = adj_slot;
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (matched_slot != -1)
+                            {
+                                fast_attach_agents.push_back(i);
+                                fast_attach_slots.push_back(matched_slot);
+                            }
+                            else
+                            {
+                                if (slot != -1)
+                                {
+                                    fast_detach_agents.push_back(i);
+                                    fast_detach_needs_repath.push_back(agents[i].followingPath ? 1 : 0);
+                                }
+                                unmatched_new_orders++;
+                                if (unmatched_new_orders >= flow_field_min_group_size * 2)
+                                {
+                                    need_full_discovery = true;
+                                    break;
+                                }
                             }
                         }
                     }
@@ -1991,6 +2032,7 @@ namespace rts
             }
         }
 
+        bool agent_indices_shifted = (last_prepared_agents_count >= 0 && agents_count < last_prepared_agents_count);
         last_macro_discovery_step = current_step;
         last_prepared_agents_count = agents_count;
 
@@ -2019,6 +2061,7 @@ namespace rts
 
         for (int k = prev_agents_count; k < agents_count; k++)
         {
+            goal_slot_by_agent[k] = -1;
             agent_cached_dest_x[k] = 0.0f;
             agent_cached_dest_y[k] = 0.0f;
             agent_cached_goal_version[k] = -1;
@@ -2033,6 +2076,14 @@ namespace rts
             agent_meso_cache_version[k] = -1;
             agent_meso_cache_countdown[k] = 0;
             agent_meso_cache_target[k] = Float2(0.0f, 0.0f);
+        }
+
+        if (nav_mesh_changed || agent_indices_shifted)
+        {
+            for (int k = 0; k < agents_count; k++)
+            {
+                goal_slot_by_agent[k] = -1;
+            }
         }
 
         int prev_dest_touched = dest_cell_touched_buckets.size();
@@ -2087,7 +2138,6 @@ namespace rts
 
         for (int i = 0; i < agents_count; i++)
         {
-            goal_slot_by_agent[i] = -1;
             agent_goal_triangle[i] = -1;
             agent_own_goal_triangle[i] = -1;
             agent_goal_clamped[i] = 0;
@@ -2098,49 +2148,150 @@ namespace rts
                 (agents[i].followingPath || agents[i].destinationUpdateNeeded || agents[i].searchPathLater))
             {
                 Float2 raw_dest = agents[i].destination;
-                int cx = MathUtils::floor(raw_dest.x * inv_dest_cell);
-                int cy = MathUtils::floor(raw_dest.y * inv_dest_cell);
-                int hash_val = (cx * 73856093) ^ (cy * 19349663);
-                int bucket = hash_val & dest_bucket_mask;
+                int matched_anchor_gt = -1;
+                int matched_own_gt = -1;
 
-                int found_cell = -1;
-                int entry_idx = dest_cell_bucket_heads[bucket];
-                int cell_iters = 0;
-                while (entry_idx != -1)
+                if (agent_cached_goal_version[i] == nav_mesh.build_version &&
+                    agent_cached_dest_x[i] == raw_dest.x &&
+                    agent_cached_dest_y[i] == raw_dest.y)
                 {
-                    if (cell_iters >= max_dest_cell_iters)
+                    int cached_gt = agent_cached_goal_triangle[i];
+                    int prev_slot = goal_slot_by_agent[i];
+                    if (prev_slot >= 0 &&
+                        prev_slot < max_flow_fields &&
+                        flow_fields[prev_slot].nav_mesh_build_version == nav_mesh.build_version)
                     {
-                        Debug::log("NavMeshFlowFieldManager::PrepareFlowFields exceeded max dest cell chain iterations.");
-                        break;
+                        int prev_gt = flow_fields[prev_slot].goal_triangle;
+                        if (prev_gt >= 0 &&
+                            prev_gt < triangles_count &&
+                            triangle_to_field_slot[prev_gt] == prev_slot)
+                        {
+                            matched_anchor_gt = prev_gt;
+                            matched_own_gt = (cached_gt >= 0 && cached_gt < triangles_count) ? cached_gt : prev_gt;
+                        }
                     }
-                    cell_iters++;
 
-                    if (dest_cell_x[entry_idx] == cx && dest_cell_y[entry_idx] == cy)
+                    if (matched_anchor_gt == -1 && cached_gt >= 0 && cached_gt < triangles_count)
                     {
-                        found_cell = entry_idx;
-                        break;
+                        int direct_slot = triangle_to_field_slot[cached_gt];
+                        if (direct_slot >= 0 &&
+                            direct_slot < max_flow_fields &&
+                            flow_fields[direct_slot].goal_triangle == cached_gt &&
+                            flow_fields[direct_slot].nav_mesh_build_version == nav_mesh.build_version)
+                        {
+                            matched_anchor_gt = cached_gt;
+                            matched_own_gt = cached_gt;
+                        }
                     }
-                    entry_idx = dest_cell_next_entry[entry_idx];
                 }
 
-                if (found_cell == -1)
+                if (matched_anchor_gt != -1)
                 {
-                    if (dest_cell_bucket_heads[bucket] == -1)
+                    int cur_tri = agents[i].current_triangle;
+                    bool cur_tri_valid =
+                        cur_tri >= 0 &&
+                        cur_tri < triangles_count &&
+                        nav_mesh.trianglesWalkability[cur_tri] == -1;
+                    if (cur_tri_valid && (agents[i].destinationUpdateNeeded || agents[i].wall_contact_steps > 0))
                     {
-                        dest_cell_touched_buckets.push_back(bucket);
+                        cur_tri_valid = nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], cur_tri);
                     }
-                    found_cell = dest_cell_x.size();
-                    dest_cell_x.push_back(cx);
-                    dest_cell_y.push_back(cy);
-                    dest_cell_count.push_back(0);
-                    dest_cell_first_agent.push_back(-1);
-                    dest_cell_next_entry.push_back(dest_cell_bucket_heads[bucket]);
-                    dest_cell_bucket_heads[bucket] = found_cell;
-                }
 
-                dest_cell_count[found_cell]++;
-                agent_next_in_dest_cell[i] = dest_cell_first_agent[found_cell];
-                dest_cell_first_agent[found_cell] = i;
+                    if (!cur_tri_valid)
+                    {
+                        int found_tri = -1;
+                        if (cur_tri >= 0 && cur_tri < triangles_count)
+                        {
+                            int edge_base = 3 * cur_tri;
+                            if (edge_base + 2 < halfedges_count && edge_base + 2 < delaunator_triangles_count)
+                            {
+                                for (int k = 0; k < 3; k++)
+                                {
+                                    int opp = nav_mesh.delaunator.halfedges[edge_base + k];
+                                    if (opp >= 0)
+                                    {
+                                        int adj_tri = Delaunator::TriangleOfEdge(opp);
+                                        if (adj_tri >= 0 &&
+                                            adj_tri < triangles_count &&
+                                            nav_mesh.trianglesWalkability[adj_tri] == -1 &&
+                                            nav_mesh.IsPointStrictlyInsideTriangle(agent_positions[i], adj_tri))
+                                        {
+                                            found_tri = adj_tri;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (found_tri == -1)
+                        {
+                            found_tri = nav_mesh.FindWalkableTriangleForPoint(agent_positions[i]);
+                        }
+                        cur_tri = found_tri;
+                        agents[i].current_triangle = cur_tri;
+                    }
+
+                    agent_own_goal_triangle[i] = matched_own_gt;
+                    agent_goal_triangle[i] = matched_anchor_gt;
+                    agent_resolved_goal[i] = agent_cached_resolved_goal[i];
+                    agent_goal_clamped[i] = agent_cached_goal_clamped[i];
+
+                    if (goal_triangle_agent_counts[matched_anchor_gt] == 0)
+                    {
+                        goal_triangle_touched.push_back(matched_anchor_gt);
+                        goal_triangle_representative_agent[matched_anchor_gt] = i;
+                    }
+                    goal_triangle_agent_counts[matched_anchor_gt]++;
+                    agent_next_in_goal_group[i] = goal_triangle_first_agent[matched_anchor_gt];
+                    goal_triangle_first_agent[matched_anchor_gt] = i;
+                }
+                else
+                {
+                    int cx = MathUtils::floor(raw_dest.x * inv_dest_cell);
+                    int cy = MathUtils::floor(raw_dest.y * inv_dest_cell);
+                    int hash_val = (cx * 73856093) ^ (cy * 19349663);
+                    int bucket = hash_val & dest_bucket_mask;
+
+                    int found_cell = -1;
+                    int entry_idx = dest_cell_bucket_heads[bucket];
+                    int cell_iters = 0;
+                    while (entry_idx != -1)
+                    {
+                        if (cell_iters >= max_dest_cell_iters)
+                        {
+                            Debug::log("NavMeshFlowFieldManager::PrepareFlowFields exceeded max dest cell chain iterations.");
+                            break;
+                        }
+                        cell_iters++;
+
+                        if (dest_cell_x[entry_idx] == cx && dest_cell_y[entry_idx] == cy)
+                        {
+                            found_cell = entry_idx;
+                            break;
+                        }
+                        entry_idx = dest_cell_next_entry[entry_idx];
+                    }
+
+                    if (found_cell == -1)
+                    {
+                        if (dest_cell_bucket_heads[bucket] == -1)
+                        {
+                            dest_cell_touched_buckets.push_back(bucket);
+                        }
+                        found_cell = dest_cell_x.size();
+                        dest_cell_x.push_back(cx);
+                        dest_cell_y.push_back(cy);
+                        dest_cell_count.push_back(0);
+                        dest_cell_first_agent.push_back(-1);
+                        dest_cell_next_entry.push_back(dest_cell_bucket_heads[bucket]);
+                        dest_cell_bucket_heads[bucket] = found_cell;
+                    }
+
+                    dest_cell_count[found_cell]++;
+                    agent_next_in_dest_cell[i] = dest_cell_first_agent[found_cell];
+                    dest_cell_first_agent[found_cell] = i;
+                }
             }
         }
 
@@ -2148,7 +2299,7 @@ namespace rts
         int max_cell_walk_iters = agents_count + 1;
         for (int c = 0; c < dest_cells_count; c++)
         {
-            if (dest_cell_count[c] >= flow_field_keep_group_size)
+            if (dest_cell_count[c] >= flow_field_min_group_size)
             {
                 int i = dest_cell_first_agent[c];
                 int walk_iters = 0;
@@ -2360,7 +2511,7 @@ namespace rts
 
         for (int c = 0; c < dest_cells_count; c++)
         {
-            if (dest_cell_count[c] >= flow_field_keep_group_size)
+            if (dest_cell_count[c] >= flow_field_min_group_size)
             {
                 int i = dest_cell_first_agent[c];
                 int walk_iters = 0;
@@ -2420,11 +2571,14 @@ namespace rts
 
             if (has_valid_slot)
             {
-                if (group_count >= flow_field_keep_group_size)
+                flow_fields[slot].active_agents_count = group_count;
+                if (group_count > 0)
                 {
                     flow_fields[slot].last_used_step = current_step;
-                    flow_fields[slot].active_agents_count = group_count;
+                }
 
+                if (group_count >= flow_field_keep_group_size)
+                {
                     bool rebuilt_for_coverage = false;
                     if (!flow_fields[slot].is_complete &&
                         (current_step - flow_fields[slot].last_rebuilt_step) >= 18 &&
@@ -2587,6 +2741,7 @@ namespace rts
 
         for (int i = 0; i < agents_count; i++)
         {
+            int assigned_slot = -1;
             int gt = agent_goal_triangle[i];
             if (gt >= 0 && gt < triangles_count)
             {
@@ -2601,7 +2756,7 @@ namespace rts
                         cur_tri < triangles_count &&
                         flow_fields[slot].IsTriangleCovered(cur_tri))
                     {
-                        goal_slot_by_agent[i] = slot;
+                        assigned_slot = slot;
                         agents[i].followingPath = true;
                         agents[i].destinationUpdateNeeded = false;
                         agents[i].searchPathLater = false;
@@ -2610,7 +2765,8 @@ namespace rts
                 }
             }
 
-            if (goal_slot_by_agent[i] == -1 &&
+            goal_slot_by_agent[i] = assigned_slot;
+            if (assigned_slot == -1 &&
                 agent_was_flow_field[i] != 0 &&
                 agents[i].followingPath)
             {
@@ -2621,7 +2777,7 @@ namespace rts
                     agents[i].followingPath = false;
                 }
             }
-            agent_was_flow_field[i] = (goal_slot_by_agent[i] != -1) ? 1 : 0;
+            agent_was_flow_field[i] = (assigned_slot != -1) ? 1 : 0;
         }
     }
 
