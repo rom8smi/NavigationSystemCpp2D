@@ -26,6 +26,7 @@ namespace rts
 
         is_paused = false;
         control_selected_agents = false;
+        cached_path_solver_mode = -1;
         show_paths = false;
         show_nav_mesh = true;
         show_obstacles = true;
@@ -103,6 +104,10 @@ namespace rts
         render_path_starts.clear();
         render_path_counts.clear();
         trace_waypoint_buffer.clear();
+        cached_path_points.clear();
+        cached_path_starts.clear();
+        cached_path_counts.clear();
+        cached_path_destinations.clear();
         is_selecting = false;
         is_box_selecting = false;
         update_selection_rect_ui(ui_renderer, Float2(0.0f, 0.0f), Float2(0.0f, 0.0f), false);
@@ -149,6 +154,11 @@ namespace rts
         render_path_starts.clear();
         render_path_counts.clear();
         trace_waypoint_buffer.clear();
+        cached_path_points.clear();
+        cached_path_starts.clear();
+        cached_path_counts.clear();
+        cached_path_destinations.clear();
+        cached_path_solver_mode = -1;
         is_selecting = false;
         is_box_selecting = false;
         prev_left_pressed = false;
@@ -196,6 +206,51 @@ namespace rts
         }
 
         selected_agents = remapped;
+
+        int max_new_idx = -1;
+        for (int i = 0; i < new_indices_count; i++)
+        {
+            if (new_indices[i] > max_new_idx)
+            {
+                max_new_idx = new_indices[i];
+            }
+        }
+        int prev_cached_count = cached_path_starts.size();
+        if (max_new_idx < 0 || prev_cached_count == 0)
+        {
+            cached_path_points.clear();
+            cached_path_starts.clear();
+            cached_path_counts.clear();
+            cached_path_destinations.clear();
+        }
+        else
+        {
+            vector<int> new_cached_starts;
+            vector<int> new_cached_counts;
+            vector<Float2> new_cached_destinations;
+            new_cached_starts.resize(max_new_idx + 1);
+            new_cached_counts.resize(max_new_idx + 1);
+            new_cached_destinations.resize(max_new_idx + 1);
+            for (int i = 0; i <= max_new_idx; i++)
+            {
+                new_cached_starts[i] = -1;
+                new_cached_counts[i] = 0;
+                new_cached_destinations[i] = Float2(0.0f, 0.0f);
+            }
+            for (int i = 0; i < new_indices_count; i++)
+            {
+                int mapped = new_indices[i];
+                if (mapped >= 0 && i < prev_cached_count)
+                {
+                    new_cached_starts[mapped] = cached_path_starts[i];
+                    new_cached_counts[mapped] = cached_path_counts[i];
+                    new_cached_destinations[mapped] = cached_path_destinations[i];
+                }
+            }
+            cached_path_starts = new_cached_starts;
+            cached_path_counts = new_cached_counts;
+            cached_path_destinations = new_cached_destinations;
+        }
     }
 
     void DemoInteractionSystem::process_input(
@@ -659,8 +714,19 @@ namespace rts
         render_path_points.clear();
         render_path_starts.resize(path_agents_count);
         render_path_counts.resize(path_agents_count);
+        int current_solver_mode = (int)navigation_system.agentsMover.crowd_solver_mode;
+        if (cached_path_solver_mode != current_solver_mode)
+        {
+            cached_path_points.clear();
+            cached_path_starts.clear();
+            cached_path_counts.clear();
+            cached_path_destinations.clear();
+            cached_path_solver_mode = current_solver_mode;
+        }
         bool use_hierarchical_trace =
             navigation_system.agentsMover.crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW;
+        int cached_slots_count = cached_path_starts.size();
+        int cached_points_count = cached_path_points.size();
         int total_path_quads = 0;
 
         for (int i = 0; i < path_agents_count; i++)
@@ -669,25 +735,59 @@ namespace rts
             int start = render_path_points.size();
             render_path_starts[i] = start;
 
-            if (use_hierarchical_trace &&
-                navigation_system.agentsMover.hierarchical_crowd_solver.IsFlowFieldAgent(idx))
+            if (use_hierarchical_trace)
             {
-                navigation_system.agentsMover.hierarchical_crowd_solver.TraceFlowFieldPath(
-                    idx,
-                    navigation_system.agentPositions[idx],
-                    navigation_system.agents[idx],
-                    navigation_system.navMesh,
-                    trace_waypoint_buffer);
-                int trace_count = trace_waypoint_buffer.size();
-                for (int w = 0; w < trace_count; w++)
+                bool traced =
+                    navigation_system.agentsMover.hierarchical_crowd_solver.IsFlowFieldAgent(idx) &&
+                    navigation_system.agentsMover.hierarchical_crowd_solver.TraceFlowFieldPath(
+                        idx,
+                        navigation_system.agentPositions[idx],
+                        navigation_system.agents[idx],
+                        navigation_system.navMesh,
+                        trace_waypoint_buffer);
+                if (traced)
                 {
-                    render_path_points.push_back(trace_waypoint_buffer[w]);
+                    int trace_count = trace_waypoint_buffer.size();
+                    for (int w = 0; w < trace_count; w++)
+                    {
+                        render_path_points.push_back(trace_waypoint_buffer[w]);
+                    }
+                }
+                else
+                {
+                    int wp_count = navigation_system.agents[idx].waypoints.size();
+                    bool used_cached_hold = false;
+                    if (idx >= 0 &&
+                        idx < cached_slots_count &&
+                        cached_path_starts[idx] >= 0 &&
+                        cached_path_counts[idx] > 0 &&
+                        cached_path_starts[idx] + cached_path_counts[idx] <= cached_points_count &&
+                        cached_path_destinations[idx].x == navigation_system.agents[idx].destination.x &&
+                        cached_path_destinations[idx].y == navigation_system.agents[idx].destination.y &&
+                        wp_count <= 1)
+                    {
+                        int c_start = cached_path_starts[idx];
+                        int c_count = cached_path_counts[idx];
+                        for (int w = 0; w < c_count; w++)
+                        {
+                            render_path_points.push_back(cached_path_points[c_start + w]);
+                        }
+                        used_cached_hold = true;
+                    }
+                    if (!used_cached_hold)
+                    {
+                        int start_wp = MathUtils::max(0, navigation_system.agents[idx].currentWaypointIndex);
+                        for (int w = start_wp; w < wp_count; w++)
+                        {
+                            render_path_points.push_back(navigation_system.agents[idx].waypoints[w]);
+                        }
+                    }
                 }
             }
             else
             {
                 int wp_count = navigation_system.agents[idx].waypoints.size();
-                int start_wp = navigation_system.agents[idx].currentWaypointIndex;
+                int start_wp = MathUtils::max(0, navigation_system.agents[idx].currentWaypointIndex);
                 for (int w = start_wp; w < wp_count; w++)
                 {
                     render_path_points.push_back(navigation_system.agents[idx].waypoints[w]);
@@ -697,6 +797,30 @@ namespace rts
             int count = (int)render_path_points.size() - start;
             render_path_counts[i] = count;
             total_path_quads += count * 2;
+        }
+
+        if (use_hierarchical_trace)
+        {
+            cached_path_points = render_path_points;
+            cached_path_starts.resize(agents_count);
+            cached_path_counts.resize(agents_count);
+            cached_path_destinations.resize(agents_count);
+            for (int a = 0; a < agents_count; a++)
+            {
+                cached_path_starts[a] = -1;
+                cached_path_counts[a] = 0;
+                cached_path_destinations[a] = Float2(0.0f, 0.0f);
+            }
+            for (int i = 0; i < path_agents_count; i++)
+            {
+                int idx = path_agent_indices[i];
+                if (idx >= 0 && idx < agents_count)
+                {
+                    cached_path_starts[idx] = render_path_starts[i];
+                    cached_path_counts[idx] = render_path_counts[i];
+                    cached_path_destinations[idx] = navigation_system.agents[idx].destination;
+                }
+            }
         }
 
         multimeshes_system.reset(paths_multimesh_index);

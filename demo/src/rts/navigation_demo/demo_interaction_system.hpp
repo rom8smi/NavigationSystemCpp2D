@@ -34,6 +34,11 @@ namespace rts
         vector<int> render_path_starts;
         vector<int> render_path_counts;
         vector<Float2> trace_waypoint_buffer;
+        vector<Float2> cached_path_points;
+        vector<int> cached_path_starts;
+        vector<int> cached_path_counts;
+        vector<Float2> cached_path_destinations;
+        int cached_path_solver_mode;
         bool is_selecting;
         bool is_box_selecting;
         bool prev_left_pressed;

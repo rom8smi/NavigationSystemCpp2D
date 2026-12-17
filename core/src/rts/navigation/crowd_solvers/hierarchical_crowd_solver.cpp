@@ -41,14 +41,19 @@ namespace rts
         return false;
     }
 
-    void HierarchicalCrowdSolver::TraceFlowFieldPath(
+    bool HierarchicalCrowdSolver::IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const
+    {
+        return flow_field_manager.IsFlowFieldSyncedWithNavMesh(nav_mesh);
+    }
+
+    bool HierarchicalCrowdSolver::TraceFlowFieldPath(
         int agent_index,
         const Float2 &position,
         const Agent &agent,
         const NavMesh &nav_mesh,
         vector<Float2> &out_waypoints) const
     {
-        flow_field_manager.TraceFlowFieldPath(agent_index, position, agent, nav_mesh, out_waypoints);
+        return flow_field_manager.TraceFlowFieldPath(agent_index, position, agent, nav_mesh, out_waypoints);
     }
 
     bool HierarchicalCrowdSolver::CalculateFlowFieldPathVelocity(

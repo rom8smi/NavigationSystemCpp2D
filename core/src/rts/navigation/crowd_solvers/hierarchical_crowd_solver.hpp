@@ -51,7 +51,8 @@ namespace rts
             vector<Float2> &agent_positions,
             NavMesh &nav_mesh);
         bool IsFlowFieldAgent(int agent_index) const;
-        void TraceFlowFieldPath(
+        bool IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const;
+        bool TraceFlowFieldPath(
             int agent_index,
             const Float2 &position,
             const Agent &agent,
