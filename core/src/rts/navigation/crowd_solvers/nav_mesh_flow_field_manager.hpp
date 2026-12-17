@@ -31,6 +31,7 @@ namespace rts
         int last_prepared_agents_count;
         bool macro_region_graph_dirty;
         bool halfedge_lengths_dirty;
+        bool vertex_obstacle_flags_dirty;
 
         vector<NavMeshFlowField> flow_fields;
         vector<int> triangle_to_field_slot;
@@ -45,6 +46,11 @@ namespace rts
         vector<int> diffused_touched_triangles;
         vector<unsigned char> diffused_touched_marks;
         vector<float> halfedge_length;
+
+        vector<unsigned char> vertex_is_obstacle_corner;
+        vector<float> vertex_congestion_sum;
+        vector<int> vertex_congestion_count;
+        vector<int> touched_vertices;
 
         vector<int> refresh_prev_next_triangle;
         vector<int> refresh_prev_stamps;
@@ -140,6 +146,7 @@ namespace rts
         void SyncWithNavMesh(NavMesh &nav_mesh);
         void EnsureHalfedgeLengths(NavMesh &nav_mesh);
         void EnsureMacroRegionGraph(NavMesh &nav_mesh);
+        void EnsureVertexObstacleFlags(NavMesh &nav_mesh);
         void BuildMacroRegionGraph(NavMesh &nav_mesh);
         float GetDecayedTriangleCongestion(int tri);
         float GetDecayedMacroCongestion(int region);
@@ -155,6 +162,7 @@ namespace rts
             const Float2 &apex,
             const Float2 &corner_pos,
             int other_vertex,
+            bool is_obstacle_corner,
             bool has_opposite_ray,
             const Float2 &opposite_ray_pos,
             bool is_left_corner,

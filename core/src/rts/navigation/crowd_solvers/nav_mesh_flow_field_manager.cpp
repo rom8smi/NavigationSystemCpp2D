@@ -24,6 +24,7 @@ namespace rts
         last_prepared_agents_count = -1;
         macro_region_graph_dirty = true;
         halfedge_lengths_dirty = true;
+        vertex_obstacle_flags_dirty = true;
         current_stamp = 0;
         current_source_stamp = 0;
         current_refresh_stamp = 0;
@@ -54,6 +55,7 @@ namespace rts
         last_prepared_agents_count = -1;
         macro_region_graph_dirty = true;
         halfedge_lengths_dirty = true;
+        vertex_obstacle_flags_dirty = true;
         current_stamp = 0;
         current_source_stamp = 0;
         current_refresh_stamp = 0;
@@ -142,6 +144,10 @@ namespace rts
         refresh_prev_next_triangle.clear();
         refresh_prev_stamps.clear();
         halfedge_length.clear();
+        vertex_is_obstacle_corner.clear();
+        vertex_congestion_sum.clear();
+        vertex_congestion_count.clear();
+        touched_vertices.clear();
 
         triangle_macro_region.clear();
         macro_region_centroid.clear();
@@ -512,6 +518,7 @@ namespace rts
             macro_regions_count = 0;
             macro_region_graph_dirty = true;
             halfedge_lengths_dirty = true;
+            vertex_obstacle_flags_dirty = true;
 
             int cached_goals_count = agent_cached_goal_version.size();
             for (int i = 0; i < cached_goals_count; i++)
@@ -533,6 +540,7 @@ namespace rts
             current_refresh_stamp = 0;
             touched_triangles.clear();
             diffused_touched_triangles.clear();
+            touched_vertices.clear();
             raw_goal_triangle_touched.clear();
             goal_triangle_touched.clear();
             last_nav_mesh_build_version = nav_mesh.build_version;
@@ -579,6 +587,75 @@ namespace rts
             macro_region_smoothed_step[r] = 0;
         }
         macro_region_graph_dirty = false;
+    }
+
+    void NavMeshFlowFieldManager::EnsureVertexObstacleFlags(NavMesh &nav_mesh)
+    {
+        if (!vertex_obstacle_flags_dirty)
+        {
+            return;
+        }
+
+        int points_count = nav_mesh.allPoints.size();
+        vertex_is_obstacle_corner.resize(points_count);
+        vertex_congestion_sum.resize(points_count);
+        vertex_congestion_count.resize(points_count);
+        for (int v = 0; v < points_count; v++)
+        {
+            vertex_is_obstacle_corner[v] = 0;
+            vertex_congestion_sum[v] = 0.0f;
+            vertex_congestion_count[v] = 0;
+        }
+        touched_vertices.clear();
+
+        int triangles_count = nav_mesh.trianglesWalkability.size();
+        int delaunator_triangles_count = nav_mesh.delaunator.triangles.size();
+        int halfedges_count = nav_mesh.delaunator.halfedges.size();
+
+        for (int t = 0; t < triangles_count; t++)
+        {
+            int e0 = 3 * t;
+            if (e0 + 2 < delaunator_triangles_count)
+            {
+                if (nav_mesh.trianglesWalkability[t] != -1)
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int v = nav_mesh.delaunator.triangles[e0 + k];
+                        if (v >= 0 && v < points_count)
+                        {
+                            vertex_is_obstacle_corner[v] = 1;
+                        }
+                    }
+                }
+                else
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int e = e0 + k;
+                        if (e < halfedges_count && nav_mesh.delaunator.halfedges[e] == -1)
+                        {
+                            int va = nav_mesh.delaunator.triangles[e];
+                            if (va >= 0 && va < points_count)
+                            {
+                                vertex_is_obstacle_corner[va] = 1;
+                            }
+                            int e_next = Delaunator::NextHalfedge(e);
+                            if (e_next < delaunator_triangles_count)
+                            {
+                                int vb = nav_mesh.delaunator.triangles[e_next];
+                                if (vb >= 0 && vb < points_count)
+                                {
+                                    vertex_is_obstacle_corner[vb] = 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        vertex_obstacle_flags_dirty = false;
     }
 
     float NavMeshFlowFieldManager::GetDecayedTriangleCongestion(int tri)
@@ -841,6 +918,7 @@ namespace rts
         const Float2 &apex,
         const Float2 &corner_pos,
         int other_vertex,
+        bool is_obstacle_corner,
         bool has_opposite_ray,
         const Float2 &opposite_ray_pos,
         bool is_left_corner,
@@ -855,9 +933,10 @@ namespace rts
                 float edge_len = MathUtils::sqrt(edge_len_sqr);
                 Float2 dir = edge * (1.0f / edge_len);
                 float min_inset = MathUtils::min(0.30f, 0.20f * edge_len);
-                float max_inset = MathUtils::min(1.60f, 0.35f * edge_len);
+                float max_inset = is_obstacle_corner ? MathUtils::min(1.60f, 0.35f * edge_len) : (0.48f * edge_len);
+                float lane_factor = is_obstacle_corner ? 0.30f : 0.85f;
                 float proj_t = (position - corner_pos).dot(dir);
-                float desired_t = MathUtils::clamp(proj_t * 0.30f, min_inset, max_inset);
+                float desired_t = MathUtils::clamp(proj_t * lane_factor, min_inset, max_inset);
                 Float2 cand = corner_pos + dir * desired_t;
 
                 if (has_opposite_ray)
@@ -865,6 +944,15 @@ namespace rts
                     float side = Orient2D(apex, opposite_ray_pos, cand);
                     if ((is_left_corner && side > 0.0f) || (!is_left_corner && side < 0.0f))
                     {
+                        if (!is_obstacle_corner)
+                        {
+                            Float2 mid_cand = corner_pos + dir * (0.5f * (min_inset + desired_t));
+                            float mid_side = Orient2D(apex, opposite_ray_pos, mid_cand);
+                            if (!((is_left_corner && mid_side > 0.0f) || (!is_left_corner && mid_side < 0.0f)))
+                            {
+                                return mid_cand;
+                            }
+                        }
                         return corner_pos + dir * min_inset;
                     }
                 }
@@ -903,6 +991,7 @@ namespace rts
 
         EnsureHalfedgeLengths(nav_mesh);
         EnsureMacroRegionGraph(nav_mesh);
+        EnsureVertexObstacleFlags(nav_mesh);
 
         float crowd_congestion_scale = MathUtils::interpolate_clamped((float)group_count, 12.0f, 220.0f, 0.35f, 1.30f);
 
@@ -1434,6 +1523,7 @@ namespace rts
     void NavMeshFlowFieldManager::ComputeDiffusedAndMacroCongestion(const vector<Agent> &agents, NavMesh &nav_mesh)
     {
         EnsureMacroRegionGraph(nav_mesh);
+        EnsureVertexObstacleFlags(nav_mesh);
 
         int triangles_count = nav_mesh.trianglesWalkability.size();
         int halfedges_count = nav_mesh.delaunator.halfedges.size();
@@ -1627,6 +1717,71 @@ namespace rts
         }
 
         int new_diffused_count = diffused_touched_triangles.size();
+        int points_count = nav_mesh.allPoints.size();
+        int delaunator_triangles_count = nav_mesh.delaunator.triangles.size();
+        int vertex_sums_count = vertex_congestion_sum.size();
+
+        for (int k = 0; k < new_diffused_count; k++)
+        {
+            int t = diffused_touched_triangles[k];
+            int e0 = 3 * t;
+            if (e0 + 2 < delaunator_triangles_count)
+            {
+                float t_cong = triangle_diffused_congestion[t];
+                for (int c = 0; c < 3; c++)
+                {
+                    int v = nav_mesh.delaunator.triangles[e0 + c];
+                    if (v >= 0 && v < points_count && v < vertex_sums_count)
+                    {
+                        if (vertex_congestion_count[v] == 0)
+                        {
+                            touched_vertices.push_back(v);
+                        }
+                        vertex_congestion_sum[v] += t_cong;
+                        vertex_congestion_count[v]++;
+                    }
+                }
+            }
+        }
+
+        for (int k = 0; k < new_diffused_count; k++)
+        {
+            int t = diffused_touched_triangles[k];
+            int e0 = 3 * t;
+            if (e0 + 2 < delaunator_triangles_count)
+            {
+                float v_sum = 0.0f;
+                int v_valid = 0;
+                for (int c = 0; c < 3; c++)
+                {
+                    int v = nav_mesh.delaunator.triangles[e0 + c];
+                    if (v >= 0 && v < points_count && v < vertex_sums_count && vertex_congestion_count[v] > 0)
+                    {
+                        v_sum += vertex_congestion_sum[v] / (float)vertex_congestion_count[v];
+                        v_valid++;
+                    }
+                }
+                if (v_valid > 0)
+                {
+                    float v_avg = v_sum / (float)v_valid;
+                    float blended_v = 0.55f * triangle_diffused_congestion[t] + 0.45f * v_avg;
+                    triangle_diffused_congestion[t] = MathUtils::min(max_congestion_multiplier, blended_v);
+                }
+            }
+        }
+
+        int touched_vertices_count = touched_vertices.size();
+        for (int k = 0; k < touched_vertices_count; k++)
+        {
+            int v = touched_vertices[k];
+            if (v >= 0 && v < vertex_sums_count)
+            {
+                vertex_congestion_sum[v] = 0.0f;
+                vertex_congestion_count[v] = 0;
+            }
+        }
+        touched_vertices.clear();
+
         for (int k = 0; k < new_diffused_count; k++)
         {
             int t = diffused_touched_triangles[k];
@@ -2934,6 +3089,7 @@ namespace rts
         Float2 result_target = final_goal;
         bool has_result = false;
         int forward_hops = 0;
+        int vertex_flags_count = vertex_is_obstacle_corner.size();
         const int max_hops = 24;
         const int max_loop_iters = 48;
 
@@ -3016,11 +3172,14 @@ namespace rts
                 }
                 else
                 {
+                    bool left_is_obstacle =
+                        (left_vertex < 0 || left_vertex >= vertex_flags_count || vertex_is_obstacle_corner[left_vertex] != 0);
                     Float2 corner_target = ComputeLaneInsetCornerTarget(
                         position,
                         apex,
                         funnel_left,
                         left_other_vertex,
+                        left_is_obstacle,
                         has_right,
                         funnel_right,
                         true,
@@ -3057,11 +3216,14 @@ namespace rts
                     }
                     else
                     {
+                        bool right_is_obstacle =
+                            (right_vertex < 0 || right_vertex >= vertex_flags_count || vertex_is_obstacle_corner[right_vertex] != 0);
                         Float2 corner_target = ComputeLaneInsetCornerTarget(
                             position,
                             apex,
                             funnel_right,
                             right_other_vertex,
+                            right_is_obstacle,
                             has_left,
                             funnel_left,
                             false,
@@ -3116,11 +3278,14 @@ namespace rts
         {
             if (has_left && Orient2D(apex, funnel_left, end_target) < 0.0f)
             {
+                bool left_is_obstacle =
+                    (left_vertex < 0 || left_vertex >= vertex_flags_count || vertex_is_obstacle_corner[left_vertex] != 0);
                 Float2 corner_target = ComputeLaneInsetCornerTarget(
                     position,
                     apex,
                     funnel_left,
                     left_other_vertex,
+                    left_is_obstacle,
                     has_right,
                     funnel_right,
                     true,
@@ -3137,11 +3302,14 @@ namespace rts
         {
             if (has_right && Orient2D(apex, funnel_right, end_target) > 0.0f)
             {
+                bool right_is_obstacle =
+                    (right_vertex < 0 || right_vertex >= vertex_flags_count || vertex_is_obstacle_corner[right_vertex] != 0);
                 Float2 corner_target = ComputeLaneInsetCornerTarget(
                     position,
                     apex,
                     funnel_right,
                     right_other_vertex,
+                    right_is_obstacle,
                     has_left,
                     funnel_left,
                     false,
