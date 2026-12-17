@@ -8,7 +8,7 @@ namespace rts
     {
         findPathsIndex = 0;
         maxRepathsCount = 40;
-        crowd_solver_mode = CrowdSolverMode::PBD_CPA;
+        crowd_solver_mode = CrowdSolverMode::HIERARCHICAL_FLOW;
         last_crowd_solver_mode = crowd_solver_mode;
         force_walkable_check_next_step = true;
         last_nav_mesh_build_version = -1;
