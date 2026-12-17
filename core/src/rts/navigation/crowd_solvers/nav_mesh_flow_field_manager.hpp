@@ -15,6 +15,7 @@ namespace rts
     {
         int max_flow_fields;
         int flow_field_min_group_size;
+        int flow_field_keep_group_size;
         int congestion_refresh_interval;
         int congestion_refresh_min_group_size;
         int max_new_builds_per_step;
@@ -28,25 +29,35 @@ namespace rts
         int macro_discovery_interval;
         int last_macro_discovery_step;
         int last_prepared_agents_count;
+        bool macro_region_graph_dirty;
+        bool halfedge_lengths_dirty;
 
         vector<NavMeshFlowField> flow_fields;
         vector<int> triangle_to_field_slot;
         vector<float> triangle_area;
-        vector<int> triangle_agent_count;
+        vector<float> triangle_occupancy;
         vector<float> triangle_congestion;
         vector<int> touched_triangles;
 
         vector<float> triangle_diffused_congestion;
+        vector<float> triangle_smoothed_congestion;
+        vector<int> triangle_smoothed_congestion_step;
         vector<int> diffused_touched_triangles;
         vector<unsigned char> diffused_touched_marks;
         vector<float> halfedge_length;
+
+        vector<int> refresh_prev_next_triangle;
+        vector<int> refresh_prev_stamps;
+        int current_refresh_stamp;
 
         int macro_regions_count;
         vector<int> triangle_macro_region;
         vector<Float2> macro_region_centroid;
         vector<float> macro_region_area;
-        vector<int> macro_region_agent_count;
+        vector<float> macro_region_occupancy;
         vector<float> macro_region_congestion;
+        vector<float> macro_region_smoothed_congestion;
+        vector<int> macro_region_smoothed_step;
         vector<int> touched_macro_regions;
         vector<int> macro_edge_starts;
         vector<int> macro_edge_targets;
@@ -87,6 +98,16 @@ namespace rts
         vector<Float2> goal_cluster_entry_anchor_pos;
         vector<int> goal_cluster_entry_next;
 
+        int dest_cell_bucket_count;
+        vector<int> dest_cell_bucket_heads;
+        vector<int> dest_cell_touched_buckets;
+        vector<int> dest_cell_x;
+        vector<int> dest_cell_y;
+        vector<int> dest_cell_count;
+        vector<int> dest_cell_first_agent;
+        vector<int> dest_cell_next_entry;
+        vector<int> agent_next_in_dest_cell;
+
         vector<int> goal_triangle_agent_counts;
         vector<int> goal_triangle_touched;
         vector<int> goal_triangle_representative_agent;
@@ -117,7 +138,11 @@ namespace rts
         NavMeshFlowFieldManager();
         void Reset();
         void SyncWithNavMesh(NavMesh &nav_mesh);
+        void EnsureHalfedgeLengths(NavMesh &nav_mesh);
+        void EnsureMacroRegionGraph(NavMesh &nav_mesh);
         void BuildMacroRegionGraph(NavMesh &nav_mesh);
+        float GetDecayedTriangleCongestion(int tri);
+        float GetDecayedMacroCongestion(int region);
         void ComputeDiffusedAndMacroCongestion(const vector<Agent> &agents, NavMesh &nav_mesh);
         void HeapClear(int items_count);
         void HeapPushOrDecrease(int item, float cost);
@@ -139,6 +164,8 @@ namespace rts
             int goal_triangle,
             const Float2 &goal_position,
             bool goal_is_clamped,
+            int group_count,
+            bool is_refresh,
             vector<Agent> &agents,
             NavMesh &nav_mesh);
         void PrepareFlowFields(

@@ -10,6 +10,7 @@ namespace rts
         nav_mesh_build_version = -1;
         last_used_step = 0;
         last_rebuilt_step = -1;
+        next_allowed_refresh_step = 0;
         active_agents_count = 0;
         field_stamp = 0;
         is_complete = false;
@@ -24,6 +25,7 @@ namespace rts
         nav_mesh_build_version = -1;
         last_used_step = 0;
         last_rebuilt_step = -1;
+        next_allowed_refresh_step = 0;
         active_agents_count = 0;
         field_stamp = 0;
         is_complete = false;

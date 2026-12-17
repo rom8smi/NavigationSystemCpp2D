@@ -16,6 +16,7 @@ namespace rts
         int nav_mesh_build_version;
         int last_used_step;
         int last_rebuilt_step;
+        int next_allowed_refresh_step;
         int active_agents_count;
         int field_stamp;
         bool is_complete;
