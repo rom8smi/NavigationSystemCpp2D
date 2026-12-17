@@ -145,21 +145,9 @@ namespace rts
         int current_stamp;
         int heap_size;
 
-        int spatial_grid_dim;
-        Aabb spatial_grid_bounds;
-        bool has_spatial_congestion_grid;
-        bool spatial_congestion_seeded_from_rebuild;
-        vector<float> spatial_congestion_grid;
-        vector<Float2> saved_rebuild_goal_positions;
-        vector<float> saved_rebuild_dir_x;
-        vector<float> saved_rebuild_dir_y;
-        int saved_rebuild_slots_count;
-        vector<int> built_settled_triangles;
-
         NavMeshFlowFieldManager();
         void Reset();
         void SyncWithNavMesh(NavMesh &nav_mesh);
-        static int ComputeSpatialGridCell(const Float2 &pos, const Aabb &bounds, int grid_dim);
         bool IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const;
         void EnsureHalfedgeLengths(NavMesh &nav_mesh);
         void EnsureMacroRegionGraph(NavMesh &nav_mesh);

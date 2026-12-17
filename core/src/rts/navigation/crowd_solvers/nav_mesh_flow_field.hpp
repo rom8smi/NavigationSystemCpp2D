@@ -28,10 +28,6 @@ namespace rts
         vector<int> triangle_next_triangle;
         vector<Float2> triangle_portal_point;
 
-        bool has_dir_grid;
-        vector<float> dir_grid_x;
-        vector<float> dir_grid_y;
-
         NavMeshFlowField();
         void Clear();
         bool IsTriangleCovered(int tri) const;

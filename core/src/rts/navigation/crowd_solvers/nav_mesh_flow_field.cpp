@@ -15,7 +15,6 @@ namespace rts
         field_stamp = 0;
         is_complete = false;
         last_build_congestion_sum = 0.0f;
-        has_dir_grid = false;
     }
 
     void NavMeshFlowField::Clear()
@@ -31,7 +30,6 @@ namespace rts
         field_stamp = 0;
         is_complete = false;
         last_build_congestion_sum = 0.0f;
-        has_dir_grid = false;
         int stamps_count = triangle_stamp.size();
         for (int i = 0; i < stamps_count; i++)
         {
