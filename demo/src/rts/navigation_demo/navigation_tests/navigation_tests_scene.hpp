@@ -41,6 +41,12 @@ namespace rts
         bool default_show_obstacles;
         bool has_manual_target;
         Float2 manual_target_position;
+        bool streaming_enabled;
+        float streaming_tile_size;
+        int streaming_tile_cols;
+        int streaming_tile_rows;
+        Float2 streaming_pan_velocity;
+        Float2 streaming_initial_center;
 
         NavigationTestsScene();
         void create_scene_properties(int current_scene_index);
@@ -65,6 +71,8 @@ namespace rts
         void create_dense_crowd_crossing_scene();
         void create_large_scale_10k_scene();
         void create_large_scale_20k_scene();
+        void create_large_scale_dynamic_obstacles_scene();
+        void create_streaming_terrain_scene();
         void create_large_scale_battlefield_scene(
             float world_half_extent,
             int zone_grid_cols,

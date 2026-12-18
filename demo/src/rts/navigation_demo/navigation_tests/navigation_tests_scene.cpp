@@ -16,6 +16,12 @@ namespace rts
         default_show_obstacles = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
+        streaming_enabled = false;
+        streaming_tile_size = 200.0f;
+        streaming_tile_cols = 5;
+        streaming_tile_rows = 5;
+        streaming_pan_velocity = Float2(0.0f, 0.0f);
+        streaming_initial_center = Float2(0.0f, 0.0f);
     }
 
     void NavigationTestsScene::create_scene_properties(int current_scene_index)
@@ -26,6 +32,12 @@ namespace rts
         default_show_obstacles = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
+        streaming_enabled = false;
+        streaming_tile_size = 200.0f;
+        streaming_tile_cols = 5;
+        streaming_tile_rows = 5;
+        streaming_pan_velocity = Float2(0.0f, 0.0f);
+        streaming_initial_center = Float2(0.0f, 0.0f);
         Debug::clear();
 
         if (current_scene_index == NavigationTestsSceneIndices::BLOCKED_DESTINATION)
@@ -111,6 +123,14 @@ namespace rts
         else if (current_scene_index == NavigationTestsSceneIndices::LARGE_SCALE_20K)
         {
             create_large_scale_20k_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::LARGE_SCALE_DYNAMIC_OBSTACLES)
+        {
+            create_large_scale_dynamic_obstacles_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::STREAMING_TERRAIN)
+        {
+            create_streaming_terrain_scene();
         }
         else
         {
@@ -1073,6 +1093,77 @@ namespace rts
         create_large_scale_battlefield_scene(1000.0f, 4, 2, 1250, 240, 9001ULL);
     }
 
+    void NavigationTestsScene::create_large_scale_dynamic_obstacles_scene()
+    {
+        create_large_scale_battlefield_scene(500.0f, 2, 2, 125, 240, 8001ULL);
+
+        random_dynamic_obstacle_spawners.push_back(RandomDynamicObstaclesSpawner{
+            .min = Float2(-420.0f, -420.0f),
+            .max = Float2(420.0f, 420.0f),
+            .min_size = Float2(8.0f, 8.0f),
+            .max_size = Float2(20.0f, 20.0f),
+            .seed = 0,
+            .randomize_rotation = false,
+            .creation_time_interval = 0.15f,
+            .remaining_time_min = 1.5f,
+            .remaining_time_max = 3.5f,
+            .creation_time_passed = 0.0f});
+    }
+
+    void NavigationTestsScene::create_streaming_terrain_scene()
+    {
+        streaming_enabled = true;
+        streaming_tile_size = 200.0f;
+        streaming_tile_cols = 5;
+        streaming_tile_rows = 5;
+        streaming_initial_center = Float2(0.0f, 0.0f);
+        streaming_pan_velocity = Float2(60.0f, 35.0f);
+
+        Random obstacle_random;
+        obstacle_random.set_seed(99001ULL);
+
+        Float2 spawn_center = Float2(150.0f, 60.0f);
+        Float2 target_center = Float2(460.0f, 260.0f);
+        int placed = 0;
+        int attempts = 0;
+        int max_attempts = 1600;
+        while (placed < 400 && attempts < max_attempts)
+        {
+            attempts++;
+            float ox = obstacle_random.next_float(-750.0f, 1350.0f);
+            float oy = obstacle_random.next_float(-750.0f, 1150.0f);
+            float ow = obstacle_random.next_float(12.0f, 36.0f);
+            float oh = obstacle_random.next_float(12.0f, 36.0f);
+            Float2 cand_center = Float2(ox, oy);
+            float cand_half_w = ow * 0.5f;
+            float cand_half_h = oh * 0.5f;
+
+            bool blocked =
+                does_rect_overlap_with_margin(cand_center, cand_half_w, cand_half_h, spawn_center, 50.0f, 50.0f, 4.0f) ||
+                does_rect_overlap_with_margin(cand_center, cand_half_w, cand_half_h, target_center, 40.0f, 40.0f, 4.0f);
+
+            if (!blocked)
+            {
+                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                    .center = cand_center,
+                    .size = Float3(ow, 4.0f, oh),
+                    .is_visible = true,
+                    .is_walkable = false});
+                placed++;
+            }
+        }
+
+        manual_agent_rectangular_spawners.push_back(
+            ManualAgentRectangularSpawner{
+                .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+                .center = spawn_center,
+                .size = Float2(60.0f, 60.0f),
+                .number_to_spawn = 200,
+                .destination = target_center,
+                .agent_type = 0,
+                .seed = 42});
+    }
+
     void NavigationTestsScene::reset()
     {
         manual_obstacle_spawners.clear();
@@ -1092,5 +1183,11 @@ namespace rts
         default_show_obstacles = true;
         has_manual_target = false;
         manual_target_position = Float2(0.0f, 0.0f);
+        streaming_enabled = false;
+        streaming_tile_size = 200.0f;
+        streaming_tile_cols = 5;
+        streaming_tile_rows = 5;
+        streaming_pan_velocity = Float2(0.0f, 0.0f);
+        streaming_initial_center = Float2(0.0f, 0.0f);
     }
 }

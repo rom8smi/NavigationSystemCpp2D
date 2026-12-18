@@ -27,6 +27,8 @@ namespace rts
         static constexpr int DENSE_CROWD_CROSSING = 19;
         static constexpr int LARGE_SCALE_10K = 20;
         static constexpr int LARGE_SCALE_20K = 21;
+        static constexpr int LARGE_SCALE_DYNAMIC_OBSTACLES = 22;
+        static constexpr int STREAMING_TERRAIN = 23;
     };
 }
 

@@ -27,6 +27,34 @@ namespace rts
         navMesh.SetStaticObstaclesCount(count);
     }
 
+    void NavigationSystem::configure_streaming_tile_grid(
+        float tile_size,
+        int tile_cols_count,
+        int tile_rows_count,
+        Float2 world_center)
+    {
+        navMesh.ConfigureStreamingTileGrid(tile_size, tile_cols_count, tile_rows_count, world_center);
+        update_streaming_world_bounds(world_center);
+    }
+
+    void NavigationSystem::disable_streaming_tile_grid()
+    {
+        navMesh.DisableStreamingTileGrid();
+    }
+
+    bool NavigationSystem::update_streaming_world_bounds(Float2 world_center)
+    {
+        Aabb new_bounds;
+        bool changed = navMesh.UpdateStreamingWorldBounds(world_center, new_bounds);
+        if (changed)
+        {
+            worldBounds = new_bounds;
+            paddedWorldBounds = new_bounds;
+            request_nav_mesh_rebuild("streaming_shift");
+        }
+        return changed;
+    }
+
     void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason)
     {
         float halfWorldSize = 0.5f * worldSize;
@@ -79,14 +107,22 @@ namespace rts
         if (nav_mesh_rebuild_needed)
         {
             string reason = nav_mesh_rebuild_reason;
+            int prev_build_version = navMesh.build_version;
             create_nav_mesh(obstacles, paddedWorldBounds, reason);
-            pathfinding.CreateNodes(navMesh);
+            if (navMesh.build_version != prev_build_version)
+            {
+                pathfinding.CreateNodes(navMesh);
+            }
         }
         else if (nav_mesh_walkability_update_needed)
         {
             string reason = nav_mesh_walkability_update_reason;
+            int prev_build_version = navMesh.build_version;
             update_nav_mesh_walkability(obstacles, reason);
-            pathfinding.CreateNodes(navMesh);
+            if (navMesh.build_version != prev_build_version)
+            {
+                pathfinding.CreateNodes(navMesh);
+            }
         }
     }
 
@@ -239,6 +275,7 @@ namespace rts
         nav_mesh_walkability_update_needed = false;
         nav_mesh_walkability_update_reason = "";
         navMesh.SetStaticObstaclesCount(0);
+        navMesh.tiled_fixed_point_builder.Reset();
         agents.clear();
         agentPositions.clear();
         obstacles.clear();

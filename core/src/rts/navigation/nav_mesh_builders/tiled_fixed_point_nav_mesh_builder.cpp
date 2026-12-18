@@ -1,7 +1,9 @@
 #include "tiled_fixed_point_nav_mesh_builder.hpp"
 #include "rts/debug/debug.hpp"
 #include "rts/math/math_utils.hpp"
+#include "rts/math/vector_utils.hpp"
 #include <cstring>
+#include <utility>
 
 namespace rts
 {
@@ -26,6 +28,16 @@ namespace rts
         cached_static_version = -1;
         last_dirty_tiles_count = 0;
         last_walkability_only_tiles_count = 0;
+        last_reused_tiles_count = 0;
+        streaming_enabled = false;
+        streaming_tile_size = 0.0f;
+        streaming_tile_cols = 0;
+        streaming_tile_rows = 0;
+        streaming_world_tile_origin_x = 0;
+        streaming_world_tile_origin_y = 0;
+        has_static_tile_cache = false;
+        cached_static_tile_count = 0;
+        cached_static_tile_version = -1;
     }
 
     void TiledFixedPointNavMeshBuilder::InvalidateStaticObstacleCache()
@@ -34,6 +46,11 @@ namespace rts
         cached_static_count = -1;
         cached_static_aabbs.clear();
         cached_static_geom_hashes.clear();
+        has_static_tile_cache = false;
+        cached_static_tile_count = -1;
+        cached_static_tile_version = -1;
+        cached_static_tile_offsets.clear();
+        cached_static_tile_indices.clear();
         int tiles_count = tiles.size();
         for (int t = 0; t < tiles_count; t++)
         {
@@ -51,6 +68,15 @@ namespace rts
         tile_y_fixed.clear();
         tile_x_world.clear();
         tile_y_world.clear();
+        last_dirty_tiles_count = 0;
+        last_walkability_only_tiles_count = 0;
+        last_reused_tiles_count = 0;
+        streaming_enabled = false;
+        streaming_tile_size = 0.0f;
+        streaming_tile_cols = 0;
+        streaming_tile_rows = 0;
+        streaming_world_tile_origin_x = 0;
+        streaming_world_tile_origin_y = 0;
         InvalidateStaticObstacleCache();
     }
 
@@ -350,6 +376,14 @@ namespace rts
             he_to_border_entry[e1] = -1;
         }
 
+        int new_tri = base_new / 3;
+        if ((int)split_next_triangle.size() <= new_tri)
+        {
+            split_next_triangle.resize(new_tri + 1, -1);
+        }
+        split_next_triangle[new_tri] = split_next_triangle[t];
+        split_next_triangle[t] = new_tri;
+
         out_triangles_walkability.push_back(out_triangles_walkability[t]);
         out_triangle_walkable_region_ids.push_back(out_triangle_walkable_region_ids[t]);
         out_delaunator.trianglesLen = out_delaunator.triangles.size();
@@ -405,6 +439,8 @@ namespace rts
                 {
                     out_delaunator.halfedges[he_a] = he_b;
                     out_delaunator.halfedges[he_b] = he_a;
+                    stitched_border_he_a.push_back(he_a);
+                    stitched_border_he_b.push_back(he_b);
                     out_constraint_edges.push_back(ConstraintEdge{
                         .p = pa,
                         .q = qa});
@@ -443,6 +479,8 @@ namespace rts
 
                 out_delaunator.halfedges[he_a] = he_b_match;
                 out_delaunator.halfedges[he_b_match] = he_a;
+                stitched_border_he_a.push_back(he_a);
+                stitched_border_he_b.push_back(he_b_match);
                 out_constraint_edges.push_back(ConstraintEdge{
                     .p = pa,
                     .q = qa});
@@ -479,6 +517,8 @@ namespace rts
 
                 out_delaunator.halfedges[he_a_match] = he_b;
                 out_delaunator.halfedges[he_b] = he_a_match;
+                stitched_border_he_a.push_back(he_a_match);
+                stitched_border_he_b.push_back(he_b);
                 out_constraint_edges.push_back(ConstraintEdge{
                     .p = pb,
                     .q = qb});
@@ -494,8 +534,232 @@ namespace rts
         }
     }
 
-    void TiledFixedPointNavMeshBuilder::EnsureTileGrid(Aabb &bounds)
+    void TiledFixedPointNavMeshBuilder::ConfigureStreamingTileGrid(
+        float tile_size,
+        int tile_cols_count,
+        int tile_rows_count,
+        Float2 world_center)
     {
+        streaming_enabled = true;
+        streaming_tile_size = tile_size > 1.0f ? tile_size : 1.0f;
+        streaming_tile_cols = tile_cols_count > 1 ? tile_cols_count : 1;
+        streaming_tile_rows = tile_rows_count > 1 ? tile_rows_count : 1;
+        int center_tx = (int)MathUtils::floor(world_center.x / streaming_tile_size);
+        int center_ty = (int)MathUtils::floor(world_center.y / streaming_tile_size);
+        streaming_world_tile_origin_x = center_tx - (streaming_tile_cols / 2);
+        streaming_world_tile_origin_y = center_ty - (streaming_tile_rows / 2);
+        has_grid = false;
+        InvalidateStaticObstacleCache();
+    }
+
+    void TiledFixedPointNavMeshBuilder::DisableStreamingTileGrid()
+    {
+        if (streaming_enabled)
+        {
+            streaming_enabled = false;
+            has_grid = false;
+            InvalidateStaticObstacleCache();
+        }
+    }
+
+    bool TiledFixedPointNavMeshBuilder::UpdateStreamingWorldBounds(Float2 world_center, Aabb &out_bounds)
+    {
+        if (!streaming_enabled)
+        {
+            return false;
+        }
+        int center_tx = (int)MathUtils::floor(world_center.x / streaming_tile_size);
+        int center_ty = (int)MathUtils::floor(world_center.y / streaming_tile_size);
+        int new_origin_x = center_tx - (streaming_tile_cols / 2);
+        int new_origin_y = center_ty - (streaming_tile_rows / 2);
+        out_bounds.minX = (float)new_origin_x * streaming_tile_size;
+        out_bounds.minY = (float)new_origin_y * streaming_tile_size;
+        out_bounds.maxX = (float)(new_origin_x + streaming_tile_cols) * streaming_tile_size;
+        out_bounds.maxY = (float)(new_origin_y + streaming_tile_rows) * streaming_tile_size;
+        bool changed = !has_grid ||
+            new_origin_x != streaming_world_tile_origin_x ||
+            new_origin_y != streaming_world_tile_origin_y ||
+            tile_cols != streaming_tile_cols ||
+            tile_rows != streaming_tile_rows;
+        return changed;
+    }
+
+    bool TiledFixedPointNavMeshBuilder::EnsureTileGrid(Aabb &bounds)
+    {
+        if (streaming_enabled)
+        {
+            int new_origin_x = MathUtils::round_to_int(bounds.minX / streaming_tile_size);
+            int new_origin_y = MathUtils::round_to_int(bounds.minY / streaming_tile_size);
+            bool streaming_match =
+                has_grid &&
+                tile_cols == streaming_tile_cols &&
+                tile_rows == streaming_tile_rows &&
+                streaming_world_tile_origin_x == new_origin_x &&
+                streaming_world_tile_origin_y == new_origin_y &&
+                cached_world_bounds.minX == bounds.minX &&
+                cached_world_bounds.maxX == bounds.maxX &&
+                cached_world_bounds.minY == bounds.minY &&
+                cached_world_bounds.maxY == bounds.maxY;
+
+            if (streaming_match)
+            {
+                return false;
+            }
+
+            bool can_reuse =
+                has_grid &&
+                tile_cols > 0 &&
+                tile_rows > 0 &&
+                (int)tiles.size() == tile_cols * tile_rows;
+            int old_cols = tile_cols;
+            int old_rows = tile_rows;
+            int old_origin_x = streaming_world_tile_origin_x;
+            int old_origin_y = streaming_world_tile_origin_y;
+            double old_scale = coordinate_scale;
+
+            double span_x = (double)streaming_tile_cols * (double)streaming_tile_size;
+            double span_y = (double)streaming_tile_rows * (double)streaming_tile_size;
+            double max_span = span_x > span_y ? span_x : span_y;
+            if (max_span < 1.0)
+            {
+                max_span = 1.0;
+            }
+
+            double scale_from_span = 1048576.0 / max_span;
+            double target_scale = 256.0;
+            int scale_steps = 0;
+            while (target_scale > scale_from_span && target_scale > 1.0 && scale_steps < 16)
+            {
+                target_scale = target_scale * 0.5;
+                scale_steps++;
+            }
+            if (scale_steps >= 16)
+            {
+                Debug::log("TiledFixedPointNavMeshBuilder streaming scale step limit reached");
+            }
+            if (target_scale < 1.0)
+            {
+                target_scale = 1.0;
+            }
+
+            coordinate_scale = target_scale;
+            inverse_coordinate_scale = 1.0 / coordinate_scale;
+
+            int64_t tile_fixed_w = FixedPointGridNavMeshBuilder::MaxInt64(
+                1,
+                FixedPointGridNavMeshBuilder::RoundDoubleToInt64((double)streaming_tile_size * coordinate_scale));
+            int64_t tile_fixed_h = tile_fixed_w;
+
+            tile_cols = streaming_tile_cols;
+            tile_rows = streaming_tile_rows;
+            bounds_width_fixed = tile_fixed_w * (int64_t)tile_cols;
+            bounds_height_fixed = tile_fixed_h * (int64_t)tile_rows;
+
+            origin_x = (double)new_origin_x * (double)streaming_tile_size;
+            origin_y = (double)new_origin_y * (double)streaming_tile_size;
+            cached_world_bounds = bounds;
+
+            tile_x_fixed.resize(tile_cols + 1);
+            tile_x_world.resize(tile_cols + 1);
+            for (int tx = 0; tx <= tile_cols; tx++)
+            {
+                tile_x_fixed[tx] = tile_fixed_w * (int64_t)tx;
+                tile_x_world[tx] = (float)(origin_x + (double)tile_x_fixed[tx] * inverse_coordinate_scale);
+            }
+            tile_x_world[0] = bounds.minX;
+            tile_x_world[tile_cols] = bounds.maxX;
+
+            tile_y_fixed.resize(tile_rows + 1);
+            tile_y_world.resize(tile_rows + 1);
+            for (int ty = 0; ty <= tile_rows; ty++)
+            {
+                tile_y_fixed[ty] = tile_fixed_h * (int64_t)ty;
+                tile_y_world[ty] = (float)(origin_y + (double)tile_y_fixed[ty] * inverse_coordinate_scale);
+            }
+            tile_y_world[0] = bounds.minY;
+            tile_y_world[tile_rows] = bounds.maxY;
+
+            vector<NavMeshTile> old_tiles;
+            if (can_reuse && old_scale == coordinate_scale)
+            {
+                old_tiles.swap(tiles);
+            }
+            else
+            {
+                tiles.clear();
+            }
+
+            int total_tiles = tile_cols * tile_rows;
+            tiles.resize(total_tiles);
+            last_reused_tiles_count = 0;
+
+            for (int ty = 0; ty < tile_rows; ty++)
+            {
+                for (int tx = 0; tx < tile_cols; tx++)
+                {
+                    int t = ty * tile_cols + tx;
+                    int wtx = new_origin_x + tx;
+                    int wty = new_origin_y + ty;
+                    bool reused = false;
+
+                    if (can_reuse && old_scale == coordinate_scale)
+                    {
+                        int old_tx = wtx - old_origin_x;
+                        int old_ty = wty - old_origin_y;
+                        if (old_tx >= 0 && old_tx < old_cols && old_ty >= 0 && old_ty < old_rows)
+                        {
+                            int old_idx = old_ty * old_cols + old_tx;
+                            if (old_tiles[old_idx].has_built &&
+                                old_tiles[old_idx].world_tile_x == wtx &&
+                                old_tiles[old_idx].world_tile_y == wty &&
+                                old_tiles[old_idx].fixed_width == tile_fixed_w &&
+                                old_tiles[old_idx].fixed_height == tile_fixed_h)
+                            {
+                                std::swap(tiles[t], old_tiles[old_idx]);
+                                tiles[t].tile_x = tx;
+                                tiles[t].tile_y = ty;
+                                tiles[t].fixed_origin_x = tile_x_fixed[tx];
+                                tiles[t].fixed_origin_y = tile_y_fixed[ty];
+                                tiles[t].bounds = Aabb{
+                                    .minX = tile_x_world[tx],
+                                    .maxX = tile_x_world[tx + 1],
+                                    .minY = tile_y_world[ty],
+                                    .maxY = tile_y_world[ty + 1]};
+                                last_reused_tiles_count++;
+                                reused = true;
+                            }
+                        }
+                    }
+
+                    if (!reused)
+                    {
+                        tiles[t].tile_x = tx;
+                        tiles[t].tile_y = ty;
+                        tiles[t].world_tile_x = wtx;
+                        tiles[t].world_tile_y = wty;
+                        tiles[t].bounds = Aabb{
+                            .minX = tile_x_world[tx],
+                            .maxX = tile_x_world[tx + 1],
+                            .minY = tile_y_world[ty],
+                            .maxY = tile_y_world[ty + 1]};
+                        tiles[t].fixed_origin_x = tile_x_fixed[tx];
+                        tiles[t].fixed_origin_y = tile_y_fixed[ty];
+                        tiles[t].fixed_width = tile_fixed_w;
+                        tiles[t].fixed_height = tile_fixed_h;
+                        tiles[t].has_built = false;
+                    }
+                }
+            }
+
+            streaming_world_tile_origin_x = new_origin_x;
+            streaming_world_tile_origin_y = new_origin_y;
+            has_static_tile_cache = false;
+            cached_static_tile_count = -1;
+            cached_static_tile_version = -1;
+            has_grid = true;
+            return true;
+        }
+
         bool bounds_match =
             has_grid &&
             cached_world_bounds.minX == bounds.minX &&
@@ -505,8 +769,13 @@ namespace rts
 
         if (bounds_match)
         {
-            return;
+            return false;
         }
+
+        last_reused_tiles_count = 0;
+        has_static_tile_cache = false;
+        cached_static_tile_count = -1;
+        cached_static_tile_version = -1;
 
         cached_world_bounds = bounds;
         origin_x = (double)bounds.minX;
@@ -586,6 +855,8 @@ namespace rts
                 int t = ty * tile_cols + tx;
                 tiles[t].tile_x = tx;
                 tiles[t].tile_y = ty;
+                tiles[t].world_tile_x = tx;
+                tiles[t].world_tile_y = ty;
                 tiles[t].bounds = Aabb{
                     .minX = tile_x_world[tx],
                     .maxX = tile_x_world[tx + 1],
@@ -600,6 +871,7 @@ namespace rts
         }
 
         has_grid = true;
+        return true;
     }
 
     void TiledFixedPointNavMeshBuilder::RebuildDirtyTiles(
@@ -638,7 +910,15 @@ namespace rts
                 has_static_cache = true;
                 cached_static_count = clamped_static_count;
                 cached_static_version = static_obstacles_version;
+                has_static_tile_cache = false;
             }
+        }
+        else if (cached_static_count != 0 || cached_static_version != static_obstacles_version)
+        {
+            has_static_cache = false;
+            cached_static_count = 0;
+            cached_static_version = static_obstacles_version;
+            has_static_tile_cache = false;
         }
 
         obs_aabbs.resize(obstacles_count);
@@ -651,103 +931,281 @@ namespace rts
         obs_tile_max_y.resize(obstacles_count);
 
         int total_tiles = tiles.size();
-        tile_obs_counts.resize(total_tiles);
-        tile_obs_starts.resize(total_tiles + 1);
-        for (int t = 0; t < total_tiles; t++)
-        {
-            tile_obs_counts[t] = 0;
-        }
-
         float tile_w_world = (float)(((double)bounds_width_fixed * inverse_coordinate_scale) / (double)tile_cols);
         float tile_h_world = (float)(((double)bounds_height_fixed * inverse_coordinate_scale) / (double)tile_rows);
         float inv_tile_w = tile_w_world > 0.0f ? (1.0f / tile_w_world) : 0.0f;
         float inv_tile_h = tile_h_world > 0.0f ? (1.0f / tile_h_world) : 0.0f;
         float overlap_eps = 1.0e-3f;
 
-        for (int i = 0; i < obstacles_count; i++)
+        if (!has_static_tile_cache ||
+            cached_static_tile_count != clamped_static_count ||
+            cached_static_tile_version != static_obstacles_version ||
+            (int)cached_static_tile_offsets.size() != total_tiles + 1)
+        {
+            tile_obs_counts.resize(total_tiles);
+            for (int t = 0; t < total_tiles; t++)
+            {
+                tile_obs_counts[t] = 0;
+            }
+
+            for (int i = 0; i < clamped_static_count; i++)
+            {
+                bool include_obstacle =
+                    obstacles[i].obstacleCorners.size() >= 3 &&
+                    (obstacles[i].is_walkability_enabled || obstacles[i].is_dynamic_walkability);
+                if (include_obstacle)
+                {
+                    Aabb ob = cached_static_aabbs[i];
+                    if (ob.maxX + overlap_eps < bounds.minX ||
+                        ob.minX - overlap_eps > bounds.maxX ||
+                        ob.maxY + overlap_eps < bounds.minY ||
+                        ob.minY - overlap_eps > bounds.maxY)
+                    {
+                        include_obstacle = false;
+                    }
+                    else
+                    {
+                        int tx0 = FixedPointGridNavMeshBuilder::ClampInt(
+                            MathUtils::floor((ob.minX - overlap_eps - bounds.minX) * inv_tile_w),
+                            0,
+                            tile_cols - 1);
+                        int tx1 = FixedPointGridNavMeshBuilder::ClampInt(
+                            MathUtils::floor((ob.maxX + overlap_eps - bounds.minX) * inv_tile_w),
+                            0,
+                            tile_cols - 1);
+                        int ty0 = FixedPointGridNavMeshBuilder::ClampInt(
+                            MathUtils::floor((ob.minY - overlap_eps - bounds.minY) * inv_tile_h),
+                            0,
+                            tile_rows - 1);
+                        int ty1 = FixedPointGridNavMeshBuilder::ClampInt(
+                            MathUtils::floor((ob.maxY + overlap_eps - bounds.minY) * inv_tile_h),
+                            0,
+                            tile_rows - 1);
+
+                        int steps_x0 = 0;
+                        int max_tile_x_steps = tile_cols + 4;
+                        while (tx0 > 0 && ob.minX - overlap_eps < tile_x_world[tx0] && steps_x0 < max_tile_x_steps)
+                        {
+                            tx0--;
+                            steps_x0++;
+                        }
+                        if (steps_x0 >= max_tile_x_steps)
+                        {
+                            Debug::log("TiledFixedPointNavMeshBuilder static tx0 adjust step limit reached");
+                        }
+
+                        int steps_x1 = 0;
+                        while (tx1 + 1 < tile_cols && ob.maxX + overlap_eps > tile_x_world[tx1 + 1] && steps_x1 < max_tile_x_steps)
+                        {
+                            tx1++;
+                            steps_x1++;
+                        }
+                        if (steps_x1 >= max_tile_x_steps)
+                        {
+                            Debug::log("TiledFixedPointNavMeshBuilder static tx1 adjust step limit reached");
+                        }
+
+                        int steps_y0 = 0;
+                        int max_tile_y_steps = tile_rows + 4;
+                        while (ty0 > 0 && ob.minY - overlap_eps < tile_y_world[ty0] && steps_y0 < max_tile_y_steps)
+                        {
+                            ty0--;
+                            steps_y0++;
+                        }
+                        if (steps_y0 >= max_tile_y_steps)
+                        {
+                            Debug::log("TiledFixedPointNavMeshBuilder static ty0 adjust step limit reached");
+                        }
+
+                        int steps_y1 = 0;
+                        while (ty1 + 1 < tile_rows && ob.maxY + overlap_eps > tile_y_world[ty1 + 1] && steps_y1 < max_tile_y_steps)
+                        {
+                            ty1++;
+                            steps_y1++;
+                        }
+                        if (steps_y1 >= max_tile_y_steps)
+                        {
+                            Debug::log("TiledFixedPointNavMeshBuilder static ty1 adjust step limit reached");
+                        }
+
+                        obs_tile_min_x[i] = tx0;
+                        obs_tile_max_x[i] = tx1;
+                        obs_tile_min_y[i] = ty0;
+                        obs_tile_max_y[i] = ty1;
+
+                        for (int ty = ty0; ty <= ty1; ty++)
+                        {
+                            int row_base = ty * tile_cols;
+                            for (int tx = tx0; tx <= tx1; tx++)
+                            {
+                                tile_obs_counts[row_base + tx]++;
+                            }
+                        }
+                    }
+                }
+                obs_is_included[i] = include_obstacle ? 1 : 0;
+            }
+
+            cached_static_tile_offsets.resize(total_tiles + 1);
+            temp_tile_write_cursor.resize(total_tiles);
+            int static_running = 0;
+            for (int t = 0; t < total_tiles; t++)
+            {
+                cached_static_tile_offsets[t] = static_running;
+                temp_tile_write_cursor[t] = static_running;
+                static_running += tile_obs_counts[t];
+            }
+            cached_static_tile_offsets[total_tiles] = static_running;
+            cached_static_tile_indices.resize(static_running);
+
+            for (int i = 0; i < clamped_static_count; i++)
+            {
+                if (obs_is_included[i] != 0)
+                {
+                    int tx0 = obs_tile_min_x[i];
+                    int tx1 = obs_tile_max_x[i];
+                    int ty0 = obs_tile_min_y[i];
+                    int ty1 = obs_tile_max_y[i];
+                    for (int ty = ty0; ty <= ty1; ty++)
+                    {
+                        int row_base = ty * tile_cols;
+                        for (int tx = tx0; tx <= tx1; tx++)
+                        {
+                            int t = row_base + tx;
+                            int slot = temp_tile_write_cursor[t];
+                            temp_tile_write_cursor[t] = slot + 1;
+                            cached_static_tile_indices[slot] = i;
+                        }
+                    }
+                }
+            }
+
+            has_static_tile_cache = true;
+            cached_static_tile_count = clamped_static_count;
+            cached_static_tile_version = static_obstacles_version;
+        }
+
+        temp_dynamic_tile_counts.resize(total_tiles);
+        temp_dynamic_tile_offsets.resize(total_tiles + 1);
+        for (int t = 0; t < total_tiles; t++)
+        {
+            temp_dynamic_tile_counts[t] = 0;
+        }
+
+        for (int i = clamped_static_count; i < obstacles_count; i++)
         {
             bool include_obstacle =
                 obstacles[i].obstacleCorners.size() >= 3 &&
                 (obstacles[i].is_walkability_enabled || obstacles[i].is_dynamic_walkability);
-            obs_is_included[i] = include_obstacle ? 1 : 0;
-
             if (include_obstacle)
             {
-                if (i < clamped_static_count)
+                Aabb ob = ComputeObstacleAabb(obstacles[i]);
+                if (ob.maxX + overlap_eps < bounds.minX ||
+                    ob.minX - overlap_eps > bounds.maxX ||
+                    ob.maxY + overlap_eps < bounds.minY ||
+                    ob.minY - overlap_eps > bounds.maxY)
                 {
-                    obs_aabbs[i] = cached_static_aabbs[i];
-                    obs_geom_hashes[i] = cached_static_geom_hashes[i];
+                    include_obstacle = false;
                 }
                 else
                 {
-                    obs_aabbs[i] = ComputeObstacleAabb(obstacles[i]);
+                    obs_aabbs[i] = ob;
                     obs_geom_hashes[i] = ComputeObstacleGeometryHash(obstacles[i]);
-                }
-                obs_walk_states[i] = obstacles[i].is_walkability_enabled ? 1 : 0;
+                    obs_walk_states[i] = obstacles[i].is_walkability_enabled ? 1 : 0;
 
-                Aabb ob = obs_aabbs[i];
-                int tx0 = FixedPointGridNavMeshBuilder::ClampInt(
-                    MathUtils::floor((ob.minX - overlap_eps - bounds.minX) * inv_tile_w),
-                    0,
-                    tile_cols - 1);
-                int tx1 = FixedPointGridNavMeshBuilder::ClampInt(
-                    MathUtils::floor((ob.maxX + overlap_eps - bounds.minX) * inv_tile_w),
-                    0,
-                    tile_cols - 1);
-                int ty0 = FixedPointGridNavMeshBuilder::ClampInt(
-                    MathUtils::floor((ob.minY - overlap_eps - bounds.minY) * inv_tile_h),
-                    0,
-                    tile_rows - 1);
-                int ty1 = FixedPointGridNavMeshBuilder::ClampInt(
-                    MathUtils::floor((ob.maxY + overlap_eps - bounds.minY) * inv_tile_h),
-                    0,
-                    tile_rows - 1);
+                    int tx0 = FixedPointGridNavMeshBuilder::ClampInt(
+                        MathUtils::floor((ob.minX - overlap_eps - bounds.minX) * inv_tile_w),
+                        0,
+                        tile_cols - 1);
+                    int tx1 = FixedPointGridNavMeshBuilder::ClampInt(
+                        MathUtils::floor((ob.maxX + overlap_eps - bounds.minX) * inv_tile_w),
+                        0,
+                        tile_cols - 1);
+                    int ty0 = FixedPointGridNavMeshBuilder::ClampInt(
+                        MathUtils::floor((ob.minY - overlap_eps - bounds.minY) * inv_tile_h),
+                        0,
+                        tile_rows - 1);
+                    int ty1 = FixedPointGridNavMeshBuilder::ClampInt(
+                        MathUtils::floor((ob.maxY + overlap_eps - bounds.minY) * inv_tile_h),
+                        0,
+                        tile_rows - 1);
 
-                while (tx0 > 0 && ob.minX - overlap_eps < tile_x_world[tx0])
-                {
-                    tx0--;
-                }
-                while (tx1 + 1 < tile_cols && ob.maxX + overlap_eps > tile_x_world[tx1 + 1])
-                {
-                    tx1++;
-                }
-                while (ty0 > 0 && ob.minY - overlap_eps < tile_y_world[ty0])
-                {
-                    ty0--;
-                }
-                while (ty1 + 1 < tile_rows && ob.maxY + overlap_eps > tile_y_world[ty1 + 1])
-                {
-                    ty1++;
-                }
-
-                obs_tile_min_x[i] = tx0;
-                obs_tile_max_x[i] = tx1;
-                obs_tile_min_y[i] = ty0;
-                obs_tile_max_y[i] = ty1;
-
-                for (int ty = ty0; ty <= ty1; ty++)
-                {
-                    int row_base = ty * tile_cols;
-                    for (int tx = tx0; tx <= tx1; tx++)
+                    int steps_x0 = 0;
+                    int max_tile_x_steps = tile_cols + 4;
+                    while (tx0 > 0 && ob.minX - overlap_eps < tile_x_world[tx0] && steps_x0 < max_tile_x_steps)
                     {
-                        tile_obs_counts[row_base + tx]++;
+                        tx0--;
+                        steps_x0++;
+                    }
+                    if (steps_x0 >= max_tile_x_steps)
+                    {
+                        Debug::log("TiledFixedPointNavMeshBuilder dynamic tx0 adjust step limit reached");
+                    }
+
+                    int steps_x1 = 0;
+                    while (tx1 + 1 < tile_cols && ob.maxX + overlap_eps > tile_x_world[tx1 + 1] && steps_x1 < max_tile_x_steps)
+                    {
+                        tx1++;
+                        steps_x1++;
+                    }
+                    if (steps_x1 >= max_tile_x_steps)
+                    {
+                        Debug::log("TiledFixedPointNavMeshBuilder dynamic tx1 adjust step limit reached");
+                    }
+
+                    int steps_y0 = 0;
+                    int max_tile_y_steps = tile_rows + 4;
+                    while (ty0 > 0 && ob.minY - overlap_eps < tile_y_world[ty0] && steps_y0 < max_tile_y_steps)
+                    {
+                        ty0--;
+                        steps_y0++;
+                    }
+                    if (steps_y0 >= max_tile_y_steps)
+                    {
+                        Debug::log("TiledFixedPointNavMeshBuilder dynamic ty0 adjust step limit reached");
+                    }
+
+                    int steps_y1 = 0;
+                    while (ty1 + 1 < tile_rows && ob.maxY + overlap_eps > tile_y_world[ty1 + 1] && steps_y1 < max_tile_y_steps)
+                    {
+                        ty1++;
+                        steps_y1++;
+                    }
+                    if (steps_y1 >= max_tile_y_steps)
+                    {
+                        Debug::log("TiledFixedPointNavMeshBuilder dynamic ty1 adjust step limit reached");
+                    }
+
+                    obs_tile_min_x[i] = tx0;
+                    obs_tile_max_x[i] = tx1;
+                    obs_tile_min_y[i] = ty0;
+                    obs_tile_max_y[i] = ty1;
+
+                    for (int ty = ty0; ty <= ty1; ty++)
+                    {
+                        int row_base = ty * tile_cols;
+                        for (int tx = tx0; tx <= tx1; tx++)
+                        {
+                            temp_dynamic_tile_counts[row_base + tx]++;
+                        }
                     }
                 }
             }
+            obs_is_included[i] = include_obstacle ? 1 : 0;
         }
 
-        int running = 0;
+        int dynamic_running = 0;
+        temp_tile_write_cursor.resize(total_tiles);
         for (int t = 0; t < total_tiles; t++)
         {
-            tile_obs_starts[t] = running;
-            int cnt = tile_obs_counts[t];
-            tile_obs_counts[t] = running;
-            running += cnt;
+            temp_dynamic_tile_offsets[t] = dynamic_running;
+            temp_tile_write_cursor[t] = dynamic_running;
+            dynamic_running += temp_dynamic_tile_counts[t];
         }
-        tile_obs_starts[total_tiles] = running;
+        temp_dynamic_tile_offsets[total_tiles] = dynamic_running;
 
-        tile_obs_indices.resize(running);
-        for (int i = 0; i < obstacles_count; i++)
+        temp_dynamic_tile_indices.resize(dynamic_running);
+        for (int i = clamped_static_count; i < obstacles_count; i++)
         {
             if (obs_is_included[i] != 0)
             {
@@ -761,9 +1219,9 @@ namespace rts
                     for (int tx = tx0; tx <= tx1; tx++)
                     {
                         int t = row_base + tx;
-                        int slot = tile_obs_counts[t];
-                        tile_obs_counts[t] = slot + 1;
-                        tile_obs_indices[slot] = i;
+                        int slot = temp_tile_write_cursor[t];
+                        temp_tile_write_cursor[t] = slot + 1;
+                        temp_dynamic_tile_indices[slot] = i;
                     }
                 }
             }
@@ -774,136 +1232,243 @@ namespace rts
 
         for (int t = 0; t < total_tiles; t++)
         {
-            int start = tile_obs_starts[t];
-            int end = tile_obs_starts[t + 1];
-            int count = end - start;
+            int s_start = cached_static_tile_offsets[t];
+            int s_end = cached_static_tile_offsets[t + 1];
+            int s_count = s_end - s_start;
+            int d_start = temp_dynamic_tile_offsets[t];
+            int d_end = temp_dynamic_tile_offsets[t + 1];
+            int d_count = d_end - d_start;
+            int count = s_count + d_count;
 
             temp_tile_hashes.resize(count);
             temp_tile_walk_states.resize(count);
-            int tile_static_count = 0;
 
-            bool hashes_match =
+            for (int k = 0; k < s_count; k++)
+            {
+                int obs_i = cached_static_tile_indices[s_start + k];
+                temp_tile_hashes[k] = cached_static_geom_hashes[obs_i];
+                temp_tile_walk_states[k] = obstacles[obs_i].is_walkability_enabled ? 1 : 0;
+            }
+            for (int k = 0; k < d_count; k++)
+            {
+                int obs_i = temp_dynamic_tile_indices[d_start + k];
+                temp_tile_hashes[s_count + k] = obs_geom_hashes[obs_i];
+                temp_tile_walk_states[s_count + k] = obs_walk_states[obs_i];
+            }
+
+            bool raw_hashes_match =
                 tiles[t].has_built &&
                 (int)tiles[t].last_geom_hashes.size() == count &&
-                tiles[t].last_static_obstacles_version == static_obstacles_version;
-            bool walk_states_match =
-                hashes_match &&
+                tiles[t].last_static_obstacles_count == s_count;
+            bool raw_walk_match =
+                raw_hashes_match &&
                 (int)tiles[t].last_walk_states.size() == count;
 
-            for (int k = 0; k < count; k++)
+            if (raw_hashes_match)
             {
-                int obs_i = tile_obs_indices[start + k];
-                if (obs_i < clamped_static_count)
-                {
-                    tile_static_count++;
-                }
-                uint64_t h = obs_geom_hashes[obs_i];
-                unsigned char ws = obs_walk_states[obs_i];
-                temp_tile_hashes[k] = h;
-                temp_tile_walk_states[k] = ws;
-
-                if (hashes_match && tiles[t].last_geom_hashes[k] != h)
-                {
-                    hashes_match = false;
-                    walk_states_match = false;
-                }
-                else if (walk_states_match && tiles[t].last_walk_states[k] != ws)
-                {
-                    walk_states_match = false;
-                }
-            }
-
-            if (hashes_match && tiles[t].last_static_obstacles_count != tile_static_count)
-            {
-                hashes_match = false;
-                walk_states_match = false;
-            }
-
-            if (!walk_states_match)
-            {
-                temp_tile_obstacles.clear();
-                temp_tile_obstacles.reserve(count);
                 for (int k = 0; k < count; k++)
                 {
-                    temp_tile_obstacles.push_back(obstacles[tile_obs_indices[start + k]]);
-                }
-
-                if (hashes_match)
-                {
-                    last_walkability_only_tiles_count++;
-                    tiles[t].builder.ApplyDynamicObstacleStates(temp_tile_obstacles);
-                    tiles[t].unwalkable_components_count = tiles[t].builder.ResolveWalkabilityAndComponents(
-                        tiles[t].delaunator,
-                        tiles[t].constrainautor.consd,
-                        tiles[t].points,
-                        tiles[t].triangles_walkability,
-                        tiles[t].edges_walkability,
-                        tiles[t].triangle_walkable_region_ids);
-
-                    int max_region = -1;
-                    int tri_count = tiles[t].triangle_walkable_region_ids.size();
-                    for (int tri = 0; tri < tri_count; tri++)
+                    if (tiles[t].last_geom_hashes[k] != temp_tile_hashes[k])
                     {
-                        if (tiles[t].triangle_walkable_region_ids[tri] > max_region)
+                        raw_hashes_match = false;
+                        raw_walk_match = false;
+                        break;
+                    }
+                    if (raw_walk_match && tiles[t].last_walk_states[k] != temp_tile_walk_states[k])
+                    {
+                        raw_walk_match = false;
+                    }
+                }
+            }
+
+            if (!raw_walk_match)
+            {
+                temp_sort_indices.resize(count);
+                for (int k = 0; k < count; k++)
+                {
+                    temp_sort_indices[k] = k;
+                }
+                for (int a = 1; a < count; a++)
+                {
+                    int key_idx = temp_sort_indices[a];
+                    uint64_t key_h = temp_tile_hashes[key_idx];
+                    unsigned char key_w = temp_tile_walk_states[key_idx];
+                    int insert_pos = a;
+                    for (int b = a - 1; b >= 0; b--)
+                    {
+                        int cmp_idx = temp_sort_indices[b];
+                        uint64_t cmp_h = temp_tile_hashes[cmp_idx];
+                        unsigned char cmp_w = temp_tile_walk_states[cmp_idx];
+                        if (cmp_h > key_h || (cmp_h == key_h && cmp_w > key_w))
                         {
-                            max_region = tiles[t].triangle_walkable_region_ids[tri];
+                            temp_sort_indices[b + 1] = cmp_idx;
+                            insert_pos = b;
+                        }
+                        else
+                        {
+                            break;
                         }
                     }
-                    tiles[t].walkable_regions_count = max_region + 1;
-                    tiles[t].last_walk_states = temp_tile_walk_states;
+                    temp_sort_indices[insert_pos] = key_idx;
                 }
-                else
+
+                temp_sorted_geom_hashes.resize(count);
+                temp_sorted_walk_states.resize(count);
+                for (int k = 0; k < count; k++)
                 {
-                    last_dirty_tiles_count++;
-                    tiles[t].builder.BuildArrangementWithScale(
-                        temp_tile_obstacles,
-                        tiles[t].bounds,
-                        (double)tiles[t].bounds.minX,
-                        (double)tiles[t].bounds.minY,
-                        coordinate_scale,
-                        tiles[t].fixed_width,
-                        tiles[t].fixed_height,
-                        false,
-                        tile_static_count,
-                        static_obstacles_version,
-                        tiles[t].points,
-                        tiles[t].constraint_edges,
-                        tiles[t].world_bound_corners_count);
+                    int src_idx = temp_sort_indices[k];
+                    temp_sorted_geom_hashes[k] = temp_tile_hashes[src_idx];
+                    temp_sorted_walk_states[k] = temp_tile_walk_states[src_idx];
+                }
 
-                    tiles[t].delaunator.Create(tiles[t].points);
-                    tiles[t].delaunator.ClearTemporaryLists();
-                    tiles[t].constrainautor.Create(tiles[t].delaunator, tiles[t].constraint_edges, reason);
-
-                    tiles[t].unwalkable_components_count = tiles[t].builder.ResolveWalkabilityAndComponents(
-                        tiles[t].delaunator,
-                        tiles[t].constrainautor.consd,
-                        tiles[t].points,
-                        tiles[t].triangles_walkability,
-                        tiles[t].edges_walkability,
-                        tiles[t].triangle_walkable_region_ids);
-                    tiles[t].constrainautor.ClearTemporaryListsKeepConstrainedEdges();
-
-                    tiles[t].fixed_x = tiles[t].builder.compacted_vertex_x;
-                    tiles[t].fixed_y = tiles[t].builder.compacted_vertex_y;
-
-                    int max_region = -1;
-                    int tri_count = tiles[t].triangle_walkable_region_ids.size();
-                    for (int tri = 0; tri < tri_count; tri++)
+                bool sorted_clean =
+                    tiles[t].has_built &&
+                    (int)tiles[t].last_sorted_geom_hashes.size() == count &&
+                    (int)tiles[t].last_sorted_walk_states.size() == count;
+                if (sorted_clean)
+                {
+                    for (int k = 0; k < count; k++)
                     {
-                        if (tiles[t].triangle_walkable_region_ids[tri] > max_region)
+                        if (tiles[t].last_sorted_geom_hashes[k] != temp_sorted_geom_hashes[k] ||
+                            tiles[t].last_sorted_walk_states[k] != temp_sorted_walk_states[k])
                         {
-                            max_region = tiles[t].triangle_walkable_region_ids[tri];
+                            sorted_clean = false;
+                            break;
                         }
                     }
-                    tiles[t].walkable_regions_count = max_region + 1;
+                }
 
-                    ExtractAndSortTileBorderEdges(tiles[t]);
+                if (!sorted_clean)
+                {
+                    temp_tile_obstacles.clear();
+                    temp_tile_obstacles.reserve(count);
+                    for (int k = 0; k < s_count; k++)
+                    {
+                        temp_tile_obstacles.push_back(obstacles[cached_static_tile_indices[s_start + k]]);
+                    }
+                    for (int k = 0; k < d_count; k++)
+                    {
+                        temp_tile_obstacles.push_back(obstacles[temp_dynamic_tile_indices[d_start + k]]);
+                    }
 
-                    tiles[t].has_built = true;
-                    tiles[t].last_static_obstacles_count = tile_static_count;
-                    tiles[t].last_static_obstacles_version = static_obstacles_version;
-                    tiles[t].last_geom_hashes = temp_tile_hashes;
-                    tiles[t].last_walk_states = temp_tile_walk_states;
+                    bool can_apply_walkability_only = raw_hashes_match;
+                    if (can_apply_walkability_only)
+                    {
+                        for (int k = 0; k < count; k++)
+                        {
+                            if (tiles[t].last_walk_states[k] != temp_tile_walk_states[k])
+                            {
+                                if (!temp_tile_obstacles[k].is_dynamic_walkability)
+                                {
+                                    can_apply_walkability_only = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (can_apply_walkability_only)
+                    {
+                        last_walkability_only_tiles_count++;
+                        tiles[t].builder.ApplyDynamicObstacleStates(temp_tile_obstacles);
+                        tiles[t].unwalkable_components_count = tiles[t].builder.ResolveWalkabilityAndComponents(
+                            tiles[t].delaunator,
+                            tiles[t].constrainautor.consd,
+                            tiles[t].points,
+                            tiles[t].triangles_walkability,
+                            tiles[t].edges_walkability,
+                            tiles[t].triangle_walkable_region_ids);
+
+                        int max_region = -1;
+                        int tri_count = tiles[t].triangle_walkable_region_ids.size();
+                        for (int tri = 0; tri < tri_count; tri++)
+                        {
+                            if (tiles[t].triangle_walkable_region_ids[tri] > max_region)
+                            {
+                                max_region = tiles[t].triangle_walkable_region_ids[tri];
+                            }
+                        }
+                        tiles[t].walkable_regions_count = max_region + 1;
+                        tiles[t].last_walk_states = temp_tile_walk_states;
+                        tiles[t].last_sorted_walk_states = temp_sorted_walk_states;
+                    }
+                    else
+                    {
+                        last_dirty_tiles_count++;
+                        tiles[t].builder.BuildArrangementWithScale(
+                            temp_tile_obstacles,
+                            tiles[t].bounds,
+                            (double)tiles[t].bounds.minX,
+                            (double)tiles[t].bounds.minY,
+                            coordinate_scale,
+                            tiles[t].fixed_width,
+                            tiles[t].fixed_height,
+                            false,
+                            s_count,
+                            static_obstacles_version,
+                            tiles[t].points,
+                            tiles[t].constraint_edges,
+                            tiles[t].world_bound_corners_count);
+
+                        tiles[t].delaunator.Create(tiles[t].points);
+                        tiles[t].delaunator.ClearTemporaryLists();
+                        tiles[t].constrainautor.Create(tiles[t].delaunator, tiles[t].constraint_edges, reason);
+
+                        tiles[t].unwalkable_components_count = tiles[t].builder.ResolveWalkabilityAndComponents(
+                            tiles[t].delaunator,
+                            tiles[t].constrainautor.consd,
+                            tiles[t].points,
+                            tiles[t].triangles_walkability,
+                            tiles[t].edges_walkability,
+                            tiles[t].triangle_walkable_region_ids);
+                        tiles[t].constrainautor.ClearTemporaryListsKeepConstrainedEdges();
+
+                        tiles[t].fixed_x = tiles[t].builder.compacted_vertex_x;
+                        tiles[t].fixed_y = tiles[t].builder.compacted_vertex_y;
+
+                        int max_region = -1;
+                        int tri_count = tiles[t].triangle_walkable_region_ids.size();
+                        for (int tri = 0; tri < tri_count; tri++)
+                        {
+                            if (tiles[t].triangle_walkable_region_ids[tri] > max_region)
+                            {
+                                max_region = tiles[t].triangle_walkable_region_ids[tri];
+                            }
+                        }
+                        tiles[t].walkable_regions_count = max_region + 1;
+
+                        ExtractAndSortTileBorderEdges(tiles[t]);
+
+                        int tile_tri_count = tiles[t].delaunator.trianglesLen / 3;
+                        int tile_res = FixedPointGridNavMeshBuilder::ClampInt(
+                            MathUtils::round_to_int(MathUtils::sqrt((float)(tile_tri_count > 1 ? tile_tri_count : 1))),
+                            2,
+                            32);
+                        float grid_pad = MathUtils::max(1.0e-2f, (tiles[t].bounds.maxX - tiles[t].bounds.minX) * 1.0e-4f);
+                        Aabb tile_grid_bounds{
+                            .minX = tiles[t].bounds.minX - grid_pad,
+                            .maxX = tiles[t].bounds.maxX + grid_pad,
+                            .minY = tiles[t].bounds.minY - grid_pad,
+                            .maxY = tiles[t].bounds.maxY + grid_pad};
+                        tiles[t].triangulation_grid_search.BeginCreate(tile_grid_bounds, tile_res);
+                        for (int tri = 0; tri < tile_tri_count; tri++)
+                        {
+                            int base_e = tri * 3;
+                            Float2 p1 = tiles[t].points[tiles[t].delaunator.triangles[base_e]];
+                            Float2 p2 = tiles[t].points[tiles[t].delaunator.triangles[base_e + 1]];
+                            Float2 p3 = tiles[t].points[tiles[t].delaunator.triangles[base_e + 2]];
+                            tiles[t].triangulation_grid_search.RasterizeTriangle(tri, p1, p2, p3);
+                        }
+                        tiles[t].triangulation_grid_search.FinishCreate();
+
+                        tiles[t].has_built = true;
+                        tiles[t].last_static_obstacles_count = s_count;
+                        tiles[t].last_static_obstacles_version = static_obstacles_version;
+                        tiles[t].last_geom_hashes = temp_tile_hashes;
+                        tiles[t].last_walk_states = temp_tile_walk_states;
+                        tiles[t].last_sorted_geom_hashes = temp_sorted_geom_hashes;
+                        tiles[t].last_sorted_walk_states = temp_sorted_walk_states;
+                    }
                 }
             }
         }
@@ -927,6 +1492,7 @@ namespace rts
         int total_border_entries_estimate = 0;
 
         tile_triangle_bases.resize(total_tiles);
+        tile_original_triangle_counts.resize(total_tiles);
         tile_unwalkable_bases.resize(total_tiles);
         tile_walkable_bases.resize(total_tiles);
 
@@ -947,7 +1513,9 @@ namespace rts
             }
 
             tile_triangle_bases[t] = total_triangles_estimate;
-            total_triangles_estimate += tiles[t].delaunator.trianglesLen / 3;
+            int tile_orig_tris = tiles[t].delaunator.trianglesLen / 3;
+            tile_original_triangle_counts[t] = tile_orig_tris;
+            total_triangles_estimate += tile_orig_tris;
 
             tile_unwalkable_bases[t] = total_unwalkable_components;
             total_unwalkable_components += tiles[t].unwalkable_components_count;
@@ -1131,6 +1699,15 @@ namespace rts
         }
 
         int initial_he_count = out_delaunator.triangles.size();
+        int initial_tri_count = initial_he_count / 3;
+        split_next_triangle.resize(initial_tri_count);
+        for (int tri = 0; tri < initial_tri_count; tri++)
+        {
+            split_next_triangle[tri] = -1;
+        }
+        stitched_border_he_a.clear();
+        stitched_border_he_b.clear();
+
         out_delaunator.trianglesLen = initial_he_count;
         he_to_border_entry.resize(initial_he_count);
         for (int e = 0; e < initial_he_count; e++)
@@ -1242,7 +1819,8 @@ namespace rts
             uf_walkable_parent[i] = i;
         }
 
-        int final_he_count = out_delaunator.trianglesLen;
+        int final_he_count = out_delaunator.triangles.size();
+        out_delaunator.trianglesLen = final_he_count;
         out_edges_walkability.resize(final_he_count);
 
         for (int e = 0; e < final_he_count; e++)
@@ -1340,7 +1918,637 @@ namespace rts
         }
     }
 
-    void TiledFixedPointNavMeshBuilder::Build(
+    void TiledFixedPointNavMeshBuilder::UpdateWalkabilityInPlace(
+        Delaunator &out_delaunator,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        int &out_unwalkable_components_count)
+    {
+        int total_tiles = tiles.size();
+        int final_he_count = out_delaunator.trianglesLen;
+        int final_tri_count = final_he_count / 3;
+        if (total_tiles == 0 || final_tri_count == 0)
+        {
+            out_unwalkable_components_count = 0;
+            return;
+        }
+
+        tile_unwalkable_bases.resize(total_tiles);
+        tile_walkable_bases.resize(total_tiles);
+        int total_unwalkable_components = 0;
+        int total_walkable_regions = 0;
+        for (int t = 0; t < total_tiles; t++)
+        {
+            tile_unwalkable_bases[t] = total_unwalkable_components;
+            total_unwalkable_components += tiles[t].unwalkable_components_count;
+            tile_walkable_bases[t] = total_walkable_regions;
+            total_walkable_regions += tiles[t].walkable_regions_count;
+        }
+
+        int split_size = split_next_triangle.size();
+        int max_chain_steps = final_tri_count + 4;
+        for (int t = 0; t < total_tiles; t++)
+        {
+            int tri_base = tile_triangle_bases[t];
+            int orig_tris = tile_original_triangle_counts[t];
+            int u_base = tile_unwalkable_bases[t];
+            int w_base = tile_walkable_bases[t];
+
+            for (int local_tri = 0; local_tri < orig_tris; local_tri++)
+            {
+                int local_walk = tiles[t].triangles_walkability[local_tri];
+                int local_reg = tiles[t].triangle_walkable_region_ids[local_tri];
+                int global_walk = local_walk >= 0 ? (u_base + local_walk) : -1;
+                int global_reg = local_reg >= 0 ? (w_base + local_reg) : -1;
+
+                int cur = tri_base + local_tri;
+                int chain_steps = 0;
+                while (cur >= 0 && cur < final_tri_count && chain_steps < max_chain_steps)
+                {
+                    out_triangles_walkability[cur] = global_walk;
+                    out_triangle_walkable_region_ids[cur] = global_reg;
+                    cur = cur < split_size ? split_next_triangle[cur] : -1;
+                    chain_steps++;
+                }
+                if (chain_steps >= max_chain_steps)
+                {
+                    Debug::log("TiledFixedPointNavMeshBuilder UpdateWalkabilityInPlace split chain step limit reached");
+                }
+            }
+        }
+
+        uf_unwalkable_parent.resize(total_unwalkable_components);
+        for (int i = 0; i < total_unwalkable_components; i++)
+        {
+            uf_unwalkable_parent[i] = i;
+        }
+
+        uf_walkable_parent.resize(total_walkable_regions);
+        for (int i = 0; i < total_walkable_regions; i++)
+        {
+            uf_walkable_parent[i] = i;
+        }
+
+        int seam_count = stitched_border_he_a.size();
+        for (int s = 0; s < seam_count; s++)
+        {
+            int he_a = stitched_border_he_a[s];
+            int he_b = stitched_border_he_b[s];
+            int ta = he_a / 3;
+            int tb = he_b / 3;
+            int wa = out_triangles_walkability[ta];
+            int wb = out_triangles_walkability[tb];
+
+            if (wa >= 0 && wb >= 0)
+            {
+                UnionSets(uf_unwalkable_parent, wa, wb);
+            }
+            else if (wa == -1 && wb == -1)
+            {
+                int ra = out_triangle_walkable_region_ids[ta];
+                int rb = out_triangle_walkable_region_ids[tb];
+                if (ra >= 0 && rb >= 0)
+                {
+                    UnionSets(uf_walkable_parent, ra, rb);
+                }
+            }
+        }
+
+        unwalkable_remap.resize(total_unwalkable_components);
+        for (int i = 0; i < total_unwalkable_components; i++)
+        {
+            unwalkable_remap[i] = -1;
+        }
+
+        walkable_remap.resize(total_walkable_regions);
+        for (int i = 0; i < total_walkable_regions; i++)
+        {
+            walkable_remap[i] = -1;
+        }
+
+        int global_unwalkable_count = 0;
+        int global_walkable_count = 0;
+
+        for (int t = 0; t < final_tri_count; t++)
+        {
+            int wa = out_triangles_walkability[t];
+            if (wa >= 0)
+            {
+                int root = FindRoot(uf_unwalkable_parent, wa);
+                int mapped = unwalkable_remap[root];
+                if (mapped == -1)
+                {
+                    mapped = global_unwalkable_count;
+                    unwalkable_remap[root] = mapped;
+                    global_unwalkable_count++;
+                }
+                out_triangles_walkability[t] = mapped;
+            }
+            else
+            {
+                int ra = out_triangle_walkable_region_ids[t];
+                if (ra >= 0)
+                {
+                    int root = FindRoot(uf_walkable_parent, ra);
+                    int mapped = walkable_remap[root];
+                    if (mapped == -1)
+                    {
+                        mapped = global_walkable_count;
+                        walkable_remap[root] = mapped;
+                        global_walkable_count++;
+                    }
+                    out_triangle_walkable_region_ids[t] = mapped;
+                }
+            }
+        }
+
+        out_unwalkable_components_count = global_unwalkable_count;
+
+        out_edges_walkability.resize(final_he_count);
+        for (int e = 0; e < final_he_count; e++)
+        {
+            int opp = out_delaunator.halfedges[e];
+            int ta = e / 3;
+            int wa = out_triangles_walkability[ta];
+            if (opp >= 0)
+            {
+                int tb = opp / 3;
+                int wb = out_triangles_walkability[tb];
+                out_edges_walkability[e] = !(wa >= 0 && wb >= 0);
+            }
+            else
+            {
+                out_edges_walkability[e] = (wa == -1);
+            }
+        }
+    }
+
+    int TiledFixedPointNavMeshBuilder::FindTriangleInTile(
+        int tile_index,
+        Float2 position,
+        vector<float> &triangle_coords,
+        vector<int> &triangles_walkability,
+        bool filter_walkability,
+        int required_walkability)
+    {
+        if (tile_index < 0 || tile_index >= (int)tiles.size())
+        {
+            return -1;
+        }
+        if (!tiles[tile_index].has_built || tiles[tile_index].triangulation_grid_search.resolution <= 0)
+        {
+            return -1;
+        }
+
+        float overlap_eps = 1.0e-3f;
+        Aabb tb = tiles[tile_index].bounds;
+        if (position.x + overlap_eps < tb.minX ||
+            position.x - overlap_eps > tb.maxX ||
+            position.y + overlap_eps < tb.minY ||
+            position.y - overlap_eps > tb.maxY)
+        {
+            return -1;
+        }
+
+        int res = tiles[tile_index].triangulation_grid_search.resolution;
+        int ix = FixedPointGridNavMeshBuilder::ClampInt(
+            tiles[tile_index].triangulation_grid_search.GetGridIndexX(position),
+            0,
+            res - 1);
+        int iy = FixedPointGridNavMeshBuilder::ClampInt(
+            tiles[tile_index].triangulation_grid_search.GetGridIndexY(position),
+            0,
+            res - 1);
+
+        int cell = ix * res + iy;
+        if (cell < 0 || cell >= (int)tiles[tile_index].triangulation_grid_search.trianglesStart.size())
+        {
+            return -1;
+        }
+
+        int start = tiles[tile_index].triangulation_grid_search.trianglesStart[cell];
+        int count = tiles[tile_index].triangulation_grid_search.trianglesCount[cell];
+        int tri_base = tile_triangle_bases[tile_index];
+        int coords_count = triangle_coords.size();
+        int walk_count = triangles_walkability.size();
+        int split_size = split_next_triangle.size();
+        int max_chain_steps = walk_count + 4;
+
+        for (int i = 0; i < count; i++)
+        {
+            int local_tri = tiles[tile_index].triangulation_grid_search.trianglesByCells[start + i];
+            int cur = tri_base + local_tri;
+            int chain_steps = 0;
+            while (cur >= 0 && cur < walk_count && chain_steps < max_chain_steps)
+            {
+                bool walk_ok = true;
+                if (filter_walkability)
+                {
+                    int w = triangles_walkability[cur];
+                    walk_ok = required_walkability == -1 ? (w == -1) : (w >= 0);
+                }
+
+                if (walk_ok)
+                {
+                    int coord_base = cur * 6;
+                    if (coord_base + 5 < coords_count)
+                    {
+                        Float2 p0 = Float2(triangle_coords[coord_base], triangle_coords[coord_base + 1]);
+                        Float2 p1 = Float2(triangle_coords[coord_base + 2], triangle_coords[coord_base + 3]);
+                        Float2 p2 = Float2(triangle_coords[coord_base + 4], triangle_coords[coord_base + 5]);
+                        if (VectorUtils::PointInTriangle(position, p0, p1, p2))
+                        {
+                            return cur;
+                        }
+                    }
+                }
+
+                cur = cur < split_size ? split_next_triangle[cur] : -1;
+                chain_steps++;
+            }
+            if (chain_steps >= max_chain_steps)
+            {
+                Debug::log("TiledFixedPointNavMeshBuilder FindTriangleInTile split chain step limit reached");
+            }
+        }
+
+        return -1;
+    }
+
+    int TiledFixedPointNavMeshBuilder::FindTriangleForPoint(
+        Float2 position,
+        vector<float> &triangle_coords,
+        vector<int> &triangles_walkability)
+    {
+        if (!has_grid || tiles.size() == 0 || tile_cols <= 0 || tile_rows <= 0)
+        {
+            return -1;
+        }
+
+        float tile_w_world = (float)(((double)bounds_width_fixed * inverse_coordinate_scale) / (double)tile_cols);
+        float tile_h_world = (float)(((double)bounds_height_fixed * inverse_coordinate_scale) / (double)tile_rows);
+        float inv_tile_w = tile_w_world > 0.0f ? (1.0f / tile_w_world) : 0.0f;
+        float inv_tile_h = tile_h_world > 0.0f ? (1.0f / tile_h_world) : 0.0f;
+        float overlap_eps = 1.0e-3f;
+
+        int tx_primary = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int ty_primary = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+
+        int found = FindTriangleInTile(
+            ty_primary * tile_cols + tx_primary,
+            position,
+            triangle_coords,
+            triangles_walkability,
+            false,
+            0);
+        if (found != -1)
+        {
+            return found;
+        }
+
+        int tx0 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x - overlap_eps - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int tx1 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x + overlap_eps - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int ty0 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y - overlap_eps - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+        int ty1 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y + overlap_eps - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+
+        int steps_x0 = 0;
+        int max_x_steps = tile_cols + 4;
+        while (tx0 > 0 && position.x - overlap_eps < tile_x_world[tx0] && steps_x0 < max_x_steps)
+        {
+            tx0--;
+            steps_x0++;
+        }
+        if (steps_x0 >= max_x_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindTriangleForPoint tx0 step limit reached");
+        }
+
+        int steps_x1 = 0;
+        while (tx1 + 1 < tile_cols && position.x + overlap_eps > tile_x_world[tx1 + 1] && steps_x1 < max_x_steps)
+        {
+            tx1++;
+            steps_x1++;
+        }
+        if (steps_x1 >= max_x_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindTriangleForPoint tx1 step limit reached");
+        }
+
+        int steps_y0 = 0;
+        int max_y_steps = tile_rows + 4;
+        while (ty0 > 0 && position.y - overlap_eps < tile_y_world[ty0] && steps_y0 < max_y_steps)
+        {
+            ty0--;
+            steps_y0++;
+        }
+        if (steps_y0 >= max_y_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindTriangleForPoint ty0 step limit reached");
+        }
+
+        int steps_y1 = 0;
+        while (ty1 + 1 < tile_rows && position.y + overlap_eps > tile_y_world[ty1 + 1] && steps_y1 < max_y_steps)
+        {
+            ty1++;
+            steps_y1++;
+        }
+        if (steps_y1 >= max_y_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindTriangleForPoint ty1 step limit reached");
+        }
+
+        for (int ty = ty0; ty <= ty1; ty++)
+        {
+            for (int tx = tx0; tx <= tx1; tx++)
+            {
+                if (!(tx == tx_primary && ty == ty_primary))
+                {
+                    found = FindTriangleInTile(
+                        ty * tile_cols + tx,
+                        position,
+                        triangle_coords,
+                        triangles_walkability,
+                        false,
+                        0);
+                    if (found != -1)
+                    {
+                        return found;
+                    }
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    int TiledFixedPointNavMeshBuilder::FindWalkableTriangleForPoint(
+        Float2 position,
+        vector<float> &triangle_coords,
+        vector<int> &triangles_walkability)
+    {
+        if (!has_grid || tiles.size() == 0 || tile_cols <= 0 || tile_rows <= 0)
+        {
+            return -1;
+        }
+
+        float tile_w_world = (float)(((double)bounds_width_fixed * inverse_coordinate_scale) / (double)tile_cols);
+        float tile_h_world = (float)(((double)bounds_height_fixed * inverse_coordinate_scale) / (double)tile_rows);
+        float inv_tile_w = tile_w_world > 0.0f ? (1.0f / tile_w_world) : 0.0f;
+        float inv_tile_h = tile_h_world > 0.0f ? (1.0f / tile_h_world) : 0.0f;
+        float overlap_eps = 1.0e-3f;
+
+        int tx_primary = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int ty_primary = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+
+        int found = FindTriangleInTile(
+            ty_primary * tile_cols + tx_primary,
+            position,
+            triangle_coords,
+            triangles_walkability,
+            true,
+            -1);
+        if (found != -1)
+        {
+            return found;
+        }
+
+        int tx0 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x - overlap_eps - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int tx1 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x + overlap_eps - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int ty0 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y - overlap_eps - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+        int ty1 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y + overlap_eps - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+
+        int steps_x0 = 0;
+        int max_x_steps = tile_cols + 4;
+        while (tx0 > 0 && position.x - overlap_eps < tile_x_world[tx0] && steps_x0 < max_x_steps)
+        {
+            tx0--;
+            steps_x0++;
+        }
+        if (steps_x0 >= max_x_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint tx0 step limit reached");
+        }
+
+        int steps_x1 = 0;
+        while (tx1 + 1 < tile_cols && position.x + overlap_eps > tile_x_world[tx1 + 1] && steps_x1 < max_x_steps)
+        {
+            tx1++;
+            steps_x1++;
+        }
+        if (steps_x1 >= max_x_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint tx1 step limit reached");
+        }
+
+        int steps_y0 = 0;
+        int max_y_steps = tile_rows + 4;
+        while (ty0 > 0 && position.y - overlap_eps < tile_y_world[ty0] && steps_y0 < max_y_steps)
+        {
+            ty0--;
+            steps_y0++;
+        }
+        if (steps_y0 >= max_y_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint ty0 step limit reached");
+        }
+
+        int steps_y1 = 0;
+        while (ty1 + 1 < tile_rows && position.y + overlap_eps > tile_y_world[ty1 + 1] && steps_y1 < max_y_steps)
+        {
+            ty1++;
+            steps_y1++;
+        }
+        if (steps_y1 >= max_y_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint ty1 step limit reached");
+        }
+
+        for (int ty = ty0; ty <= ty1; ty++)
+        {
+            for (int tx = tx0; tx <= tx1; tx++)
+            {
+                if (!(tx == tx_primary && ty == ty_primary))
+                {
+                    found = FindTriangleInTile(
+                        ty * tile_cols + tx,
+                        position,
+                        triangle_coords,
+                        triangles_walkability,
+                        true,
+                        -1);
+                    if (found != -1)
+                    {
+                        return found;
+                    }
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    int TiledFixedPointNavMeshBuilder::FindUnwalkableTriangleForPoint(
+        Float2 position,
+        vector<float> &triangle_coords,
+        vector<int> &triangles_walkability)
+    {
+        if (!has_grid || tiles.size() == 0 || tile_cols <= 0 || tile_rows <= 0)
+        {
+            return -1;
+        }
+
+        float tile_w_world = (float)(((double)bounds_width_fixed * inverse_coordinate_scale) / (double)tile_cols);
+        float tile_h_world = (float)(((double)bounds_height_fixed * inverse_coordinate_scale) / (double)tile_rows);
+        float inv_tile_w = tile_w_world > 0.0f ? (1.0f / tile_w_world) : 0.0f;
+        float inv_tile_h = tile_h_world > 0.0f ? (1.0f / tile_h_world) : 0.0f;
+        float overlap_eps = 1.0e-3f;
+
+        int tx_primary = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int ty_primary = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+
+        int found = FindTriangleInTile(
+            ty_primary * tile_cols + tx_primary,
+            position,
+            triangle_coords,
+            triangles_walkability,
+            true,
+            0);
+        if (found != -1)
+        {
+            return found;
+        }
+
+        int tx0 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x - overlap_eps - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int tx1 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.x + overlap_eps - cached_world_bounds.minX) * inv_tile_w),
+            0,
+            tile_cols - 1);
+        int ty0 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y - overlap_eps - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+        int ty1 = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::floor((position.y + overlap_eps - cached_world_bounds.minY) * inv_tile_h),
+            0,
+            tile_rows - 1);
+
+        int steps_x0 = 0;
+        int max_x_steps = tile_cols + 4;
+        while (tx0 > 0 && position.x - overlap_eps < tile_x_world[tx0] && steps_x0 < max_x_steps)
+        {
+            tx0--;
+            steps_x0++;
+        }
+        if (steps_x0 >= max_x_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint tx0 step limit reached");
+        }
+
+        int steps_x1 = 0;
+        while (tx1 + 1 < tile_cols && position.x + overlap_eps > tile_x_world[tx1 + 1] && steps_x1 < max_x_steps)
+        {
+            tx1++;
+            steps_x1++;
+        }
+        if (steps_x1 >= max_x_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint tx1 step limit reached");
+        }
+
+        int steps_y0 = 0;
+        int max_y_steps = tile_rows + 4;
+        while (ty0 > 0 && position.y - overlap_eps < tile_y_world[ty0] && steps_y0 < max_y_steps)
+        {
+            ty0--;
+            steps_y0++;
+        }
+        if (steps_y0 >= max_y_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint ty0 step limit reached");
+        }
+
+        int steps_y1 = 0;
+        while (ty1 + 1 < tile_rows && position.y + overlap_eps > tile_y_world[ty1 + 1] && steps_y1 < max_y_steps)
+        {
+            ty1++;
+            steps_y1++;
+        }
+        if (steps_y1 >= max_y_steps)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint ty1 step limit reached");
+        }
+
+        for (int ty = ty0; ty <= ty1; ty++)
+        {
+            for (int tx = tx0; tx <= tx1; tx++)
+            {
+                if (!(tx == tx_primary && ty == ty_primary))
+                {
+                    found = FindTriangleInTile(
+                        ty * tile_cols + tx,
+                        position,
+                        triangle_coords,
+                        triangles_walkability,
+                        true,
+                        0);
+                    if (found != -1)
+                    {
+                        return found;
+                    }
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    int TiledFixedPointNavMeshBuilder::Build(
         vector<Obstacle> &obstacles,
         Aabb &bounds,
         int static_obstacles_count,
@@ -1354,7 +2562,32 @@ namespace rts
         vector<int> &out_triangle_walkable_region_ids,
         int &out_unwalkable_components_count)
     {
+        bool grid_changed = EnsureTileGrid(bounds);
+        if (!grid_changed)
+        {
+            last_reused_tiles_count = tiles.size();
+        }
         RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, static_obstacles_version, reason);
+        if (!grid_changed &&
+            last_dirty_tiles_count == 0 &&
+            last_walkability_only_tiles_count == 0 &&
+            out_delaunator.trianglesLen > 0)
+        {
+            return 0;
+        }
+        if (!grid_changed &&
+            last_dirty_tiles_count == 0 &&
+            last_walkability_only_tiles_count > 0 &&
+            out_delaunator.trianglesLen > 0)
+        {
+            UpdateWalkabilityInPlace(
+                out_delaunator,
+                out_triangles_walkability,
+                out_edges_walkability,
+                out_triangle_walkable_region_ids,
+                out_unwalkable_components_count);
+            return 1;
+        }
         AssembleAndStitch(
             out_delaunator,
             out_points,
@@ -1363,9 +2596,10 @@ namespace rts
             out_edges_walkability,
             out_triangle_walkable_region_ids,
             out_unwalkable_components_count);
+        return 2;
     }
 
-    void TiledFixedPointNavMeshBuilder::UpdateWalkabilityOnly(
+    int TiledFixedPointNavMeshBuilder::UpdateWalkabilityOnly(
         vector<Obstacle> &obstacles,
         int static_obstacles_count,
         int static_obstacles_version,
@@ -1379,7 +2613,32 @@ namespace rts
         int &out_unwalkable_components_count)
     {
         Aabb bounds = cached_world_bounds;
+        bool grid_changed = EnsureTileGrid(bounds);
+        if (!grid_changed)
+        {
+            last_reused_tiles_count = tiles.size();
+        }
         RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, static_obstacles_version, reason);
+        if (!grid_changed &&
+            last_dirty_tiles_count == 0 &&
+            last_walkability_only_tiles_count == 0 &&
+            out_delaunator.trianglesLen > 0)
+        {
+            return 0;
+        }
+        if (!grid_changed &&
+            last_dirty_tiles_count == 0 &&
+            last_walkability_only_tiles_count > 0 &&
+            out_delaunator.trianglesLen > 0)
+        {
+            UpdateWalkabilityInPlace(
+                out_delaunator,
+                out_triangles_walkability,
+                out_edges_walkability,
+                out_triangle_walkable_region_ids,
+                out_unwalkable_components_count);
+            return 1;
+        }
         AssembleAndStitch(
             out_delaunator,
             out_points,
@@ -1388,5 +2647,6 @@ namespace rts
             out_edges_walkability,
             out_triangle_walkable_region_ids,
             out_unwalkable_components_count);
+        return 2;
     }
 }

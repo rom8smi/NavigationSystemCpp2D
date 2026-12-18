@@ -55,6 +55,7 @@ namespace rts
         Aabb worldBounds;
         int totalNumberOfWorldBoundCorners;
         int build_version;
+        int topology_version;
         int builder_mode;
         int unwalkable_components_count;
         int built_obstacles_count;
@@ -71,6 +72,13 @@ namespace rts
 
         NavMesh();
         void SetStaticObstaclesCount(int count);
+        void ConfigureStreamingTileGrid(
+            float tile_size,
+            int tile_cols_count,
+            int tile_rows_count,
+            Float2 world_center);
+        void DisableStreamingTileGrid();
+        bool UpdateStreamingWorldBounds(Float2 world_center, Aabb &out_bounds);
         void Create(vector<Obstacle> &obstacles, float worldSize, const string &reason);
         void Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason);
         void UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason);

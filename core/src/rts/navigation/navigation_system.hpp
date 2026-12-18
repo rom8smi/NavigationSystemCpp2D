@@ -37,6 +37,13 @@ namespace rts
 
         void start(const vector<AgentType> &p_agent_types);
         void set_static_obstacles_count(int count);
+        void configure_streaming_tile_grid(
+            float tile_size,
+            int tile_cols_count,
+            int tile_rows_count,
+            Float2 world_center);
+        void disable_streaming_tile_grid();
+        bool update_streaming_world_bounds(Float2 world_center);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason);
         void update_nav_mesh_walkability(vector<Obstacle> &p_obstacles, const string &p_reason);

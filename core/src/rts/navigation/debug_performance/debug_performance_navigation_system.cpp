@@ -82,14 +82,22 @@ namespace rts
         if (navigation_system.nav_mesh_rebuild_needed)
         {
             string reason = navigation_system.nav_mesh_rebuild_reason;
+            int prev_build_version = navigation_system.navMesh.build_version;
             create_nav_mesh(navigation_system, navigation_system.obstacles, navigation_system.paddedWorldBounds, reason);
-            navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
+            if (navigation_system.navMesh.build_version != prev_build_version)
+            {
+                navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
+            }
         }
         else if (navigation_system.nav_mesh_walkability_update_needed)
         {
             string reason = navigation_system.nav_mesh_walkability_update_reason;
+            int prev_build_version = navigation_system.navMesh.build_version;
             update_nav_mesh_walkability(navigation_system, navigation_system.obstacles, reason);
-            navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
+            if (navigation_system.navMesh.build_version != prev_build_version)
+            {
+                navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
+            }
         }
     }
 
@@ -106,6 +114,30 @@ namespace rts
                 Aabb bounds_copy = navigation_system.paddedWorldBounds;
                 scratch_nav_mesh.builder_mode = navigation_system.navMesh.builder_mode;
                 scratch_nav_mesh.SetStaticObstaclesCount(navigation_system.navMesh.static_obstacles_count);
+                if (navigation_system.navMesh.tiled_fixed_point_builder.streaming_enabled)
+                {
+                    if (!scratch_nav_mesh.tiled_fixed_point_builder.streaming_enabled ||
+                        scratch_nav_mesh.tiled_fixed_point_builder.streaming_tile_size !=
+                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_size ||
+                        scratch_nav_mesh.tiled_fixed_point_builder.streaming_tile_cols !=
+                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_cols ||
+                        scratch_nav_mesh.tiled_fixed_point_builder.streaming_tile_rows !=
+                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_rows)
+                    {
+                        Float2 bounds_center = Float2(
+                            0.5f * (bounds_copy.minX + bounds_copy.maxX),
+                            0.5f * (bounds_copy.minY + bounds_copy.maxY));
+                        scratch_nav_mesh.ConfigureStreamingTileGrid(
+                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_size,
+                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_cols,
+                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_rows,
+                            bounds_center);
+                    }
+                }
+                else if (scratch_nav_mesh.tiled_fixed_point_builder.streaming_enabled)
+                {
+                    scratch_nav_mesh.DisableStreamingTileGrid();
+                }
                 debug_performance_nav_mesh.Create(scratch_nav_mesh, obstacles_copy, bounds_copy, p_reason);
             }
         }

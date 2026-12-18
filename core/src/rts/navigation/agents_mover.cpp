@@ -11,21 +11,21 @@ namespace rts
         crowd_solver_mode = CrowdSolverMode::HIERARCHICAL_FLOW;
         last_crowd_solver_mode = crowd_solver_mode;
         force_walkable_check_next_step = true;
-        last_nav_mesh_build_version = -1;
+        last_nav_mesh_topology_version = -1;
     }
 
     void AgentsMover::SyncAgentTriangleCacheWithNavMesh(
         vector<Agent> &agents,
         NavMesh &navMesh)
     {
-        if (last_nav_mesh_build_version != navMesh.build_version)
+        if (last_nav_mesh_topology_version != navMesh.topology_version)
         {
             int agents_count = agents.size();
             for (int i = 0; i < agents_count; i++)
             {
                 agents[i].current_triangle = -1;
             }
-            last_nav_mesh_build_version = navMesh.build_version;
+            last_nav_mesh_topology_version = navMesh.topology_version;
         }
     }
 

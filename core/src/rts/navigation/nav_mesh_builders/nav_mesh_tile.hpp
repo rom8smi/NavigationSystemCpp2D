@@ -8,6 +8,7 @@
 #include "../constrainautor/constrainautor.hpp"
 #include "fixed_point_grid_nav_mesh_builder.hpp"
 #include "nav_mesh_tile_border_edge.hpp"
+#include "../triangulation_grid_search.hpp"
 
 using namespace std;
 
@@ -49,6 +50,12 @@ namespace rts
         vector<NavMeshTileBorderEdge> border_right;
         vector<NavMeshTileBorderEdge> border_bottom;
         vector<NavMeshTileBorderEdge> border_top;
+
+        int world_tile_x;
+        int world_tile_y;
+        vector<uint64_t> last_sorted_geom_hashes;
+        vector<unsigned char> last_sorted_walk_states;
+        TriangulationGridSearch triangulation_grid_search;
 
         NavMeshTile();
     };

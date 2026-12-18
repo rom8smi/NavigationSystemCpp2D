@@ -21,5 +21,7 @@ namespace rts
         world_bound_corners_count = 0;
         unwalkable_components_count = 0;
         walkable_regions_count = 0;
+        world_tile_x = 0;
+        world_tile_y = 0;
     }
 }

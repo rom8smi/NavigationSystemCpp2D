@@ -21,6 +21,9 @@ namespace rts
         agent_type_offset = p_agent_type_offset;
         scene_just_loaded = false;
         had_agent_removals = false;
+        static_obstacles_offset = 0;
+        static_obstacle_meshes_offset = 0;
+        streaming_camera_center = Float2(0.0f, 0.0f);
         obstacle_color = Rgba(0.53f, 0.42f, 0.235f, 1.0f);
     }
 
@@ -68,6 +71,15 @@ namespace rts
 
         update_random_dynamic_obstacles(navigation_system, godot_world, multimeshes_system, delta);
         update_random_dynamic_agents(navigation_system, multimeshes_system, delta);
+
+        if (navigation_tests_scene.streaming_enabled)
+        {
+            streaming_camera_center += navigation_tests_scene.streaming_pan_velocity * delta;
+            if (navigation_system.update_streaming_world_bounds(streaming_camera_center))
+            {
+                refresh_navmesh(navigation_system, godot_world);
+            }
+        }
     }
 
     void NavigationTestsSystem::sync_agents_to_multimesh(
@@ -155,7 +167,25 @@ namespace rts
 
             if (removals_needed)
             {
-                multimeshes_system.remove_by_mask(obstacles_multimesh_index, new_indices, true);
+                int total_mesh_count = multimeshes_system.multimeshes[obstacles_multimesh_index].get_used_instance_count();
+                vector<int> mesh_mask;
+                mesh_mask.resize(total_mesh_count);
+                for (int k = 0; k < static_obstacle_meshes_offset; k++)
+                {
+                    if (k < total_mesh_count)
+                    {
+                        mesh_mask[k] = k;
+                    }
+                }
+                for (int i = 0; i < random_dynamic_obstacles_count; i++)
+                {
+                    int mesh_slot = static_obstacle_meshes_offset + i;
+                    if (mesh_slot < total_mesh_count)
+                    {
+                        mesh_mask[mesh_slot] = new_indices[i] == -1 ? -1 : (static_obstacle_meshes_offset + new_indices[i]);
+                    }
+                }
+                multimeshes_system.remove_by_mask(obstacles_multimesh_index, mesh_mask, true);
                 multimeshes_system.set_buffer(obstacles_multimesh_index);
 
                 int remaining_obstacles_count = navigation_tests_scene.random_dynamic_obstacles.size();
@@ -165,8 +195,8 @@ namespace rts
                     if (new_index != -1)
                     {
                         navigation_tests_scene.random_dynamic_obstacles[new_index] = navigation_tests_scene.random_dynamic_obstacles[i];
-                        navigation_system.obstacles[new_index] = navigation_system.obstacles[i];
-                        navigation_system.unextended_obstacles[new_index] = navigation_system.unextended_obstacles[i];
+                        navigation_system.obstacles[static_obstacles_offset + new_index] = navigation_system.obstacles[static_obstacles_offset + i];
+                        navigation_system.unextended_obstacles[static_obstacles_offset + new_index] = navigation_system.unextended_obstacles[static_obstacles_offset + i];
                     }
                 }
 
@@ -175,11 +205,11 @@ namespace rts
                     navigation_tests_scene.random_dynamic_obstacles.end());
 
                 navigation_system.obstacles.erase(
-                    navigation_system.obstacles.begin() + i_new,
+                    navigation_system.obstacles.begin() + static_obstacles_offset + i_new,
                     navigation_system.obstacles.end());
 
                 navigation_system.unextended_obstacles.erase(
-                    navigation_system.unextended_obstacles.begin() + i_new,
+                    navigation_system.unextended_obstacles.begin() + static_obstacles_offset + i_new,
                     navigation_system.unextended_obstacles.end());
 
                 refresh_navmesh(navigation_system, godot_world);
@@ -371,9 +401,27 @@ namespace rts
     {
         create_plane_mesh(godot_world);
         navigation_tests_scene.create_scene_properties(current_scene_index);
+        if (navigation_tests_scene.streaming_enabled)
+        {
+            streaming_camera_center = navigation_tests_scene.streaming_initial_center;
+            navigation_system.configure_streaming_tile_grid(
+                navigation_tests_scene.streaming_tile_size,
+                navigation_tests_scene.streaming_tile_cols,
+                navigation_tests_scene.streaming_tile_rows,
+                streaming_camera_center);
+            navigation_tests_scene.has_manual_world_bounds = true;
+            navigation_tests_scene.manual_world_bounds = navigation_system.worldBounds;
+        }
+        else
+        {
+            navigation_system.disable_streaming_tile_grid();
+        }
         create_obstacle_meshes(multimeshes_system);
         create_navmesh_obstacles(navigation_system, godot_world);
         create_random_obstacles(navigation_system, godot_world, multimeshes_system);
+        static_obstacles_offset = navigation_system.obstacles.size();
+        static_obstacle_meshes_offset = multimeshes_system.multimeshes[obstacles_multimesh_index].get_used_instance_count();
+        navigation_system.set_static_obstacles_count(static_obstacles_offset);
         refresh_navmesh(navigation_system, godot_world);
         create_all_agents(navigation_system, multimeshes_system);
     }
@@ -589,11 +637,13 @@ namespace rts
             rotation,
             corners);
 
-        Obstacle obstacle = ObstacleUtils::Create(
-            corners,
-            navigation_system.worldBounds,
-            2.0f * 100.0f,
-            is_walkable);
+        Obstacle obstacle = navigation_tests_scene.streaming_enabled
+            ? ObstacleUtils::Create(corners, is_walkable)
+            : ObstacleUtils::Create(
+                corners,
+                navigation_system.worldBounds,
+                2.0f * 100.0f,
+                is_walkable);
 
         if (consider_intersection && navigation_system.obstacles.size() > 0)
         {
@@ -608,11 +658,13 @@ namespace rts
 
         navigation_system.obstacles.push_back(obstacle);
 
-        Obstacle unextended_obstacle = ObstacleUtils::Create(
-            corners,
-            navigation_system.worldBounds,
-            2.0f * 100.0f,
-            is_walkable);
+        Obstacle unextended_obstacle = navigation_tests_scene.streaming_enabled
+            ? ObstacleUtils::Create(corners, is_walkable)
+            : ObstacleUtils::Create(
+                corners,
+                navigation_system.worldBounds,
+                2.0f * 100.0f,
+                is_walkable);
         navigation_system.unextended_obstacles.push_back(unextended_obstacle);
 
         return true;
@@ -631,10 +683,13 @@ namespace rts
         NavigationSystem &navigation_system,
         GodotWorld &godot_world)
     {
+        int prev_build_version = navigation_system.navMesh.build_version;
         navigation_system.create_nav_mesh(navigation_system.obstacles, navigation_system.paddedWorldBounds, "navigation_tests_system");
-        navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
-
-        create_all_nav_mesh_drawers(navigation_system, godot_world);
+        if (navigation_system.navMesh.build_version != prev_build_version)
+        {
+            navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
+            create_all_nav_mesh_drawers(navigation_system, godot_world);
+        }
     }
 
     void NavigationTestsSystem::create_all_nav_mesh_drawers(
@@ -896,6 +951,9 @@ namespace rts
 
             current_scene_index = -1;
             number_of_agents = 0;
+            static_obstacles_offset = 0;
+            static_obstacle_meshes_offset = 0;
+            streaming_camera_center = Float2(0.0f, 0.0f);
             had_agent_removals = false;
             last_agent_removals_new_indices.clear();
         }

@@ -42,6 +42,11 @@ namespace rts
             t_get_subdivided_world_bound_edges = std::chrono::high_resolution_clock::now();
             t_points_clear = t_get_subdivided_world_bound_edges;
 
+            bool grid_changed = nav_mesh.tiled_fixed_point_builder.EnsureTileGrid(bounds);
+            if (!grid_changed)
+            {
+                nav_mesh.tiled_fixed_point_builder.last_reused_tiles_count = nav_mesh.tiled_fixed_point_builder.tiles.size();
+            }
             nav_mesh.tiled_fixed_point_builder.RebuildDirtyTiles(
                 obstacles,
                 bounds,
@@ -50,27 +55,62 @@ namespace rts
                 reason);
             t_add_obstacles = std::chrono::high_resolution_clock::now();
 
-            nav_mesh.tiled_fixed_point_builder.AssembleAndStitch(
-                nav_mesh.delaunator,
-                nav_mesh.allPoints,
-                nav_mesh.last_constraint_edges,
-                nav_mesh.trianglesWalkability,
-                nav_mesh.edgesWalkability,
-                nav_mesh.triangle_walkable_region_ids,
-                nav_mesh.unwalkable_components_count);
-            t_delaunator = std::chrono::high_resolution_clock::now();
-            t_constrainautor = t_delaunator;
+            bool is_noop =
+                !grid_changed &&
+                nav_mesh.tiled_fixed_point_builder.last_dirty_tiles_count == 0 &&
+                nav_mesh.tiled_fixed_point_builder.last_walkability_only_tiles_count == 0 &&
+                nav_mesh.delaunator.trianglesLen > 0;
+            if (is_noop)
+            {
+                nav_mesh.built_obstacles_count = obstacles.size();
+                return;
+            }
 
-            nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
-            nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);
-            nav_mesh.CalculateTriangleBounds();
-            t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
+            bool is_walkability_only =
+                !grid_changed &&
+                nav_mesh.tiled_fixed_point_builder.last_dirty_tiles_count == 0 &&
+                nav_mesh.tiled_fixed_point_builder.last_walkability_only_tiles_count > 0 &&
+                nav_mesh.delaunator.trianglesLen > 0;
 
-            nav_mesh.CalculateTriangleCentroidsArrayOnly();
-            t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
+            if (is_walkability_only)
+            {
+                nav_mesh.tiled_fixed_point_builder.UpdateWalkabilityInPlace(
+                    nav_mesh.delaunator,
+                    nav_mesh.trianglesWalkability,
+                    nav_mesh.edgesWalkability,
+                    nav_mesh.triangle_walkable_region_ids,
+                    nav_mesh.unwalkable_components_count);
+                t_delaunator = std::chrono::high_resolution_clock::now();
+                t_constrainautor = t_delaunator;
+                t_all_triangle_bounds = t_delaunator;
+                t_calculate_triangle_centroids = t_delaunator;
+                t_calculate_edges_around_points_map = t_delaunator;
+            }
+            else
+            {
+                nav_mesh.tiled_fixed_point_builder.AssembleAndStitch(
+                    nav_mesh.delaunator,
+                    nav_mesh.allPoints,
+                    nav_mesh.last_constraint_edges,
+                    nav_mesh.trianglesWalkability,
+                    nav_mesh.edgesWalkability,
+                    nav_mesh.triangle_walkable_region_ids,
+                    nav_mesh.unwalkable_components_count);
+                t_delaunator = std::chrono::high_resolution_clock::now();
+                t_constrainautor = t_delaunator;
 
-            nav_mesh.CalculateEdgesAroundPointsMap();
-            t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
+                nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
+                nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);
+                nav_mesh.CalculateTriangleBounds();
+                t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
+
+                nav_mesh.CalculateTriangleCentroidsArrayOnly();
+                t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
+
+                nav_mesh.CalculateEdgesAroundPointsMap();
+                t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
+                nav_mesh.topology_version++;
+            }
 
             nav_mesh.obstacleIntersections.resize(nav_mesh.unwalkable_components_count);
             for (int c = 0; c < nav_mesh.unwalkable_components_count; c++)
@@ -91,10 +131,11 @@ namespace rts
             nav_mesh.CalculateSizeOfSmallestHullEdge();
             t_calculate_smallest_hull_edge = std::chrono::high_resolution_clock::now();
 
-            nav_mesh.CreateTriangulationSearch();
-            t_create_triangulation_search = std::chrono::high_resolution_clock::now();
-
-            nav_mesh.CreateVisitedTriangles();
+            t_create_triangulation_search = t_calculate_smallest_hull_edge;
+            if (!is_walkability_only)
+            {
+                nav_mesh.CreateVisitedTriangles();
+            }
             t_create_visited_triangles = std::chrono::high_resolution_clock::now();
             nav_mesh.built_obstacles_count = obstacles.size();
             nav_mesh.build_version++;
@@ -167,6 +208,7 @@ namespace rts
             t_create_visited_triangles = std::chrono::high_resolution_clock::now();
             nav_mesh.built_obstacles_count = obstacles.size();
             nav_mesh.build_version++;
+            nav_mesh.topology_version++;
         }
         else
         {
@@ -261,6 +303,7 @@ namespace rts
             t_create_visited_triangles = std::chrono::high_resolution_clock::now();
             nav_mesh.built_obstacles_count = obstacles.size();
             nav_mesh.build_version++;
+            nav_mesh.topology_version++;
         }
 
         const int allPointsCount = nav_mesh.allPoints.size();
@@ -320,9 +363,7 @@ namespace rts
 
         if (nav_mesh.builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
-            int prev_tri_len = nav_mesh.delaunator.trianglesLen;
-            int prev_pts_len = nav_mesh.allPoints.size();
-            nav_mesh.tiled_fixed_point_builder.UpdateWalkabilityOnly(
+            int build_result = nav_mesh.tiled_fixed_point_builder.UpdateWalkabilityOnly(
                 obstacles,
                 nav_mesh.static_obstacles_count,
                 nav_mesh.static_obstacles_version,
@@ -335,15 +376,20 @@ namespace rts
                 nav_mesh.triangle_walkable_region_ids,
                 nav_mesh.unwalkable_components_count);
 
-            if (nav_mesh.delaunator.trianglesLen != prev_tri_len || (int)nav_mesh.allPoints.size() != prev_pts_len)
+            if (build_result == 0)
+            {
+                return;
+            }
+
+            if (build_result == 2)
             {
                 nav_mesh.delaunator.GetTriangles(nav_mesh.allTriangles);
                 nav_mesh.delaunator.GetEdges(nav_mesh.allEdges);
                 nav_mesh.CalculateTriangleBounds();
                 nav_mesh.CalculateTriangleCentroidsArrayOnly();
                 nav_mesh.CalculateEdgesAroundPointsMap();
-                nav_mesh.CreateTriangulationSearch();
                 nav_mesh.CreateVisitedTriangles();
+                nav_mesh.topology_version++;
             }
 
             nav_mesh.obstacleIntersections.resize(nav_mesh.unwalkable_components_count);

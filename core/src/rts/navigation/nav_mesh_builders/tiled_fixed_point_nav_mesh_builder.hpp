@@ -81,6 +81,33 @@ namespace rts
 
         int last_dirty_tiles_count;
         int last_walkability_only_tiles_count;
+        int last_reused_tiles_count;
+
+        bool streaming_enabled;
+        float streaming_tile_size;
+        int streaming_tile_cols;
+        int streaming_tile_rows;
+        int streaming_world_tile_origin_x;
+        int streaming_world_tile_origin_y;
+
+        bool has_static_tile_cache;
+        int cached_static_tile_count;
+        int cached_static_tile_version;
+        vector<int> cached_static_tile_offsets;
+        vector<int> cached_static_tile_indices;
+
+        vector<int> tile_original_triangle_counts;
+        vector<int> split_next_triangle;
+        vector<int> stitched_border_he_a;
+        vector<int> stitched_border_he_b;
+
+        vector<int> temp_dynamic_tile_counts;
+        vector<int> temp_dynamic_tile_offsets;
+        vector<int> temp_dynamic_tile_indices;
+        vector<int> temp_tile_write_cursor;
+        vector<int> temp_sort_indices;
+        vector<uint64_t> temp_sorted_geom_hashes;
+        vector<unsigned char> temp_sorted_walk_states;
 
         TiledFixedPointNavMeshBuilder();
 
@@ -119,7 +146,15 @@ namespace rts
             vector<int> &out_triangles_walkability,
             vector<int> &out_triangle_walkable_region_ids);
 
-        void EnsureTileGrid(Aabb &bounds);
+        void ConfigureStreamingTileGrid(
+            float tile_size,
+            int tile_cols_count,
+            int tile_rows_count,
+            Float2 world_center);
+        void DisableStreamingTileGrid();
+        bool UpdateStreamingWorldBounds(Float2 world_center, Aabb &out_bounds);
+
+        bool EnsureTileGrid(Aabb &bounds);
 
         void RebuildDirtyTiles(
             vector<Obstacle> &obstacles,
@@ -137,7 +172,37 @@ namespace rts
             vector<int> &out_triangle_walkable_region_ids,
             int &out_unwalkable_components_count);
 
-        void Build(
+        void UpdateWalkabilityInPlace(
+            Delaunator &out_delaunator,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            int &out_unwalkable_components_count);
+
+        int FindTriangleInTile(
+            int tile_index,
+            Float2 position,
+            vector<float> &triangle_coords,
+            vector<int> &triangles_walkability,
+            bool filter_walkability,
+            int required_walkability);
+
+        int FindTriangleForPoint(
+            Float2 position,
+            vector<float> &triangle_coords,
+            vector<int> &triangles_walkability);
+
+        int FindWalkableTriangleForPoint(
+            Float2 position,
+            vector<float> &triangle_coords,
+            vector<int> &triangles_walkability);
+
+        int FindUnwalkableTriangleForPoint(
+            Float2 position,
+            vector<float> &triangle_coords,
+            vector<int> &triangles_walkability);
+
+        int Build(
             vector<Obstacle> &obstacles,
             Aabb &bounds,
             int static_obstacles_count,
@@ -151,7 +216,7 @@ namespace rts
             vector<int> &out_triangle_walkable_region_ids,
             int &out_unwalkable_components_count);
 
-        void UpdateWalkabilityOnly(
+        int UpdateWalkabilityOnly(
             vector<Obstacle> &obstacles,
             int static_obstacles_count,
             int static_obstacles_version,

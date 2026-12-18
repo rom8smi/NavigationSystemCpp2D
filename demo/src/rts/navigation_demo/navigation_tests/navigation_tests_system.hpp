@@ -33,6 +33,9 @@ namespace rts
         bool scene_just_loaded;
         bool had_agent_removals;
         vector<int> last_agent_removals_new_indices;
+        int static_obstacles_offset;
+        int static_obstacle_meshes_offset;
+        Float2 streaming_camera_center;
 
         void start(GodotWorld &godot_world, MultimeshesSystem &multimeshes_system, int p_agent_type_offset);
         int create_standard_multimesh(

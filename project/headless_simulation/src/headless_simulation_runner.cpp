@@ -87,6 +87,8 @@ namespace rts
             "dense_crowd_crossing",
             "large_scale_10k",
             "large_scale_20k",
+            "large_scale_dynamic_obstacles",
+            "streaming_terrain",
         };
 
         const int entry_indices[] = {
@@ -110,6 +112,8 @@ namespace rts
             NavigationTestsSceneIndices::DENSE_CROWD_CROSSING,
             NavigationTestsSceneIndices::LARGE_SCALE_10K,
             NavigationTestsSceneIndices::LARGE_SCALE_20K,
+            NavigationTestsSceneIndices::LARGE_SCALE_DYNAMIC_OBSTACLES,
+            NavigationTestsSceneIndices::STREAMING_TERRAIN,
         };
 
         int entry_count = sizeof(entry_names) / sizeof(entry_names[0]);
@@ -117,6 +121,7 @@ namespace rts
         int diagnostics_start = 14;
         int diagnostics_end = 18;
         int stress_start = 18;
+        int stress_end = 20;
         if (scene_name == "all")
         {
             for (int i = 0; i < benchmark_count; i++)
@@ -151,7 +156,7 @@ namespace rts
         }
         if (scene_name == "stress")
         {
-            for (int i = stress_start; i < entry_count; i++)
+            for (int i = stress_start; i < stress_end; i++)
             {
                 out_scene_indices.push_back(entry_indices[i]);
                 out_scene_names.push_back(entry_names[i]);
@@ -589,6 +594,13 @@ namespace rts
                    main_system.navigation_system.obstacles.size(),
                    main_system.navigation_system.navMesh.allTriangles.size(),
                    get_peak_rss_megabytes());
+            if (main_system.navigation_system.navMesh.builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
+            {
+                printf("     tiled stats: dirty_tiles=%d walkability_only_tiles=%d reused_tiles=%d\n",
+                       main_system.navigation_system.navMesh.tiled_fixed_point_builder.last_dirty_tiles_count,
+                       main_system.navigation_system.navMesh.tiled_fixed_point_builder.last_walkability_only_tiles_count,
+                       main_system.navigation_system.navMesh.tiled_fixed_point_builder.last_reused_tiles_count);
+            }
             fflush(stdout);
 
             if (termination_reason != "completed")

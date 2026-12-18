@@ -10,6 +10,7 @@ namespace rts
         smallestHullEdgeSize = 0.0f;
         totalNumberOfWorldBoundCorners = 0;
         build_version = 0;
+        topology_version = 0;
         builder_mode = NavMeshBuilderMode::TILED_FIXED_POINT;
         unwalkable_components_count = 0;
         built_obstacles_count = -1;
@@ -29,6 +30,29 @@ namespace rts
         }
     }
 
+    void NavMesh::ConfigureStreamingTileGrid(
+        float tile_size,
+        int tile_cols_count,
+        int tile_rows_count,
+        Float2 world_center)
+    {
+        tiled_fixed_point_builder.ConfigureStreamingTileGrid(
+            tile_size,
+            tile_cols_count,
+            tile_rows_count,
+            world_center);
+    }
+
+    void NavMesh::DisableStreamingTileGrid()
+    {
+        tiled_fixed_point_builder.DisableStreamingTileGrid();
+    }
+
+    bool NavMesh::UpdateStreamingWorldBounds(Float2 world_center, Aabb &out_bounds)
+    {
+        return tiled_fixed_point_builder.UpdateStreamingWorldBounds(world_center, out_bounds);
+    }
+
     void NavMesh::Create(vector<Obstacle> &obstacles, float worldSize, const string &reason)
     {
         float halfWorldSize = 0.5f * worldSize;
@@ -46,7 +70,7 @@ namespace rts
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
             totalNumberOfWorldBoundCorners = 0;
-            tiled_fixed_point_builder.Build(
+            int build_result = tiled_fixed_point_builder.Build(
                 obstacles,
                 bounds,
                 static_obstacles_count,
@@ -60,12 +84,23 @@ namespace rts
                 triangle_walkable_region_ids,
                 unwalkable_components_count);
 
-            delaunator.GetTriangles(allTriangles);
-            delaunator.GetEdges(allEdges);
+            if (build_result == 0)
+            {
+                built_obstacles_count = obstacles.size();
+                return;
+            }
 
-            CalculateTriangleBounds();
-            CalculateTriangleCentroidsArrayOnly();
-            CalculateEdgesAroundPointsMap();
+            if (build_result == 2)
+            {
+                delaunator.GetTriangles(allTriangles);
+                delaunator.GetEdges(allEdges);
+
+                CalculateTriangleBounds();
+                CalculateTriangleCentroidsArrayOnly();
+                CalculateEdgesAroundPointsMap();
+                CreateVisitedTriangles();
+                topology_version++;
+            }
 
             obstacleIntersections.resize(unwalkable_components_count);
             for (int c = 0; c < unwalkable_components_count; c++)
@@ -77,8 +112,6 @@ namespace rts
             ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
             CalculateHullEdgeTriangulationEdgeToObstacleIndices();
             CalculateSizeOfSmallestHullEdge();
-            CreateTriangulationSearch();
-            CreateVisitedTriangles();
             built_obstacles_count = obstacles.size();
             build_version++;
             return;
@@ -131,6 +164,7 @@ namespace rts
             CreateVisitedTriangles();
             built_obstacles_count = obstacles.size();
             build_version++;
+            topology_version++;
             return;
         }
 
@@ -179,6 +213,7 @@ namespace rts
         CreateVisitedTriangles();
         built_obstacles_count = obstacles.size();
         build_version++;
+        topology_version++;
     }
 
     void NavMesh::UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason)
@@ -191,9 +226,7 @@ namespace rts
 
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
-            int prev_tri_len = delaunator.trianglesLen;
-            int prev_pts_len = allPoints.size();
-            tiled_fixed_point_builder.UpdateWalkabilityOnly(
+            int build_result = tiled_fixed_point_builder.UpdateWalkabilityOnly(
                 obstacles,
                 static_obstacles_count,
                 static_obstacles_version,
@@ -206,15 +239,20 @@ namespace rts
                 triangle_walkable_region_ids,
                 unwalkable_components_count);
 
-            if (delaunator.trianglesLen != prev_tri_len || (int)allPoints.size() != prev_pts_len)
+            if (build_result == 0)
+            {
+                return;
+            }
+
+            if (build_result == 2)
             {
                 delaunator.GetTriangles(allTriangles);
                 delaunator.GetEdges(allEdges);
                 CalculateTriangleBounds();
                 CalculateTriangleCentroidsArrayOnly();
                 CalculateEdgesAroundPointsMap();
-                CreateTriangulationSearch();
                 CreateVisitedTriangles();
+                topology_version++;
             }
 
             obstacleIntersections.resize(unwalkable_components_count);
@@ -547,16 +585,34 @@ namespace rts
 
     int NavMesh::FindTriangleForPoint(Float2 point)
     {
+        if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
+            tiled_fixed_point_builder.has_grid &&
+            tiled_fixed_point_builder.tiles.size() > 0)
+        {
+            return tiled_fixed_point_builder.FindTriangleForPoint(point, triangle_coords, trianglesWalkability);
+        }
         return allTriangulationGridSearch.FindTriangleForPoint(point, delaunator, allPoints);
     }
 
     int NavMesh::FindWalkableTriangleForPoint(Float2 point)
     {
+        if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
+            tiled_fixed_point_builder.has_grid &&
+            tiled_fixed_point_builder.tiles.size() > 0)
+        {
+            return tiled_fixed_point_builder.FindWalkableTriangleForPoint(point, triangle_coords, trianglesWalkability);
+        }
         return allTriangulationGridSearch.FindWalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
     }
 
     int NavMesh::FindUnwalkableTriangleForPoint(Float2 point)
     {
+        if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
+            tiled_fixed_point_builder.has_grid &&
+            tiled_fixed_point_builder.tiles.size() > 0)
+        {
+            return tiled_fixed_point_builder.FindUnwalkableTriangleForPoint(point, triangle_coords, trianglesWalkability);
+        }
         return allTriangulationGridSearch.FindUnwalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
     }
 
