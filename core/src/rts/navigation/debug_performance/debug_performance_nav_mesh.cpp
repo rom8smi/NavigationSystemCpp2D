@@ -111,6 +111,7 @@ namespace rts
         }
         else if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
         {
+            nav_mesh.tiled_fixed_point_builder.ClearSlottedState();
             nav_mesh.use_halfedge_hull_storage = false;
             nav_mesh.legacy_derived_arrays_dirty = false;
             nav_mesh.last_update_was_incremental = false;
@@ -182,6 +183,7 @@ namespace rts
         }
         else
         {
+            nav_mesh.tiled_fixed_point_builder.ClearSlottedState();
             nav_mesh.use_halfedge_hull_storage = false;
             nav_mesh.legacy_derived_arrays_dirty = false;
             nav_mesh.last_update_was_incremental = false;

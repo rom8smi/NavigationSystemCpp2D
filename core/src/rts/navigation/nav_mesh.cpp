@@ -174,6 +174,7 @@ namespace rts
 
         if (builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
         {
+            tiled_fixed_point_builder.ClearSlottedState();
             use_halfedge_hull_storage = false;
             legacy_derived_arrays_dirty = false;
             last_update_was_incremental = false;
@@ -224,6 +225,7 @@ namespace rts
             return;
         }
 
+        tiled_fixed_point_builder.ClearSlottedState();
         use_halfedge_hull_storage = false;
         legacy_derived_arrays_dirty = false;
         last_update_was_incremental = false;
@@ -963,6 +965,7 @@ namespace rts
     int NavMesh::FindTriangleForPoint(Float2 point)
     {
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
+            tiled_fixed_point_builder.slotted_mesh_valid &&
             tiled_fixed_point_builder.has_grid &&
             tiled_fixed_point_builder.tiles.size() > 0)
         {
@@ -974,6 +977,7 @@ namespace rts
     int NavMesh::FindWalkableTriangleForPoint(Float2 point)
     {
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
+            tiled_fixed_point_builder.slotted_mesh_valid &&
             tiled_fixed_point_builder.has_grid &&
             tiled_fixed_point_builder.tiles.size() > 0)
         {
@@ -985,6 +989,7 @@ namespace rts
     int NavMesh::FindUnwalkableTriangleForPoint(Float2 point)
     {
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
+            tiled_fixed_point_builder.slotted_mesh_valid &&
             tiled_fixed_point_builder.has_grid &&
             tiled_fixed_point_builder.tiles.size() > 0)
         {

@@ -237,6 +237,7 @@ namespace rts
                 navigation_system.navMesh.builder_mode =
                     (navigation_system.navMesh.builder_mode + 1) % NavMeshBuilderMode::COUNT;
                 navigation_tests_system.refresh_navmesh(navigation_system, godot_world);
+                navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
                 navigation_system.agentsMover.force_walkable_check_next_step = true;
             }
             else if (scene_index == BUTTON_PATHS_TOGGLE)
