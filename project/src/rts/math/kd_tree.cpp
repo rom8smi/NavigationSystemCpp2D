@@ -294,35 +294,47 @@ namespace rts
         return node_index;
     }
 
-    KdTreeNeighbourResult KdTree::find_nearest(const Float2 &query) const
+    bool KdTree::try_find_nearest(const Float2 &query, int &neighbour_index) const
     {
-        float query_values[2] = { query.x, query.y };
-        return find_nearest_raw(query_values, 2);
+        float squared_distance = MathUtils::FLOAT_MAX_VALUE;
+        return try_find_nearest(query, neighbour_index, squared_distance);
     }
 
-    KdTreeNeighbourResult KdTree::find_nearest(const Float3 &query) const
+    bool KdTree::try_find_nearest(const Float2 &query, int &neighbour_index, float &squared_distance) const
     {
-        float query_values[3] = { query.x, query.y, query.z };
-        return find_nearest_raw(query_values, 3);
+        vector<float> query_coordinates = { query.x, query.y };
+        return try_find_nearest(query_coordinates, neighbour_index, squared_distance);
     }
 
-    KdTreeNeighbourResult KdTree::find_nearest(const vector<float> &query_coordinates) const
+    bool KdTree::try_find_nearest(const Float3 &query, int &neighbour_index) const
     {
-        return find_nearest_raw(
-            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
-            (int)query_coordinates.size());
+        float squared_distance = MathUtils::FLOAT_MAX_VALUE;
+        return try_find_nearest(query, neighbour_index, squared_distance);
     }
 
-    KdTreeNeighbourResult KdTree::find_nearest_raw(const float *query_coordinates, int query_dimensions) const
+    bool KdTree::try_find_nearest(const Float3 &query, int &neighbour_index, float &squared_distance) const
+    {
+        vector<float> query_coordinates = { query.x, query.y, query.z };
+        return try_find_nearest(query_coordinates, neighbour_index, squared_distance);
+    }
+
+    bool KdTree::try_find_nearest(const vector<float> &query_coordinates, int &neighbour_index) const
+    {
+        float squared_distance = MathUtils::FLOAT_MAX_VALUE;
+        return try_find_nearest(query_coordinates, neighbour_index, squared_distance);
+    }
+
+    bool KdTree::try_find_nearest(const vector<float> &query_coordinates, int &neighbour_index, float &squared_distance) const
     {
         float best_squared_distance = MathUtils::FLOAT_MAX_VALUE;
         int best_index = -1;
+        int query_dimensions = (int)query_coordinates.size();
 
-        if (size == 0 || nodes.size() == 0 || query_coordinates == nullptr || query_dimensions < dimensions)
+        if (size == 0 || nodes.size() == 0 || query_dimensions < dimensions)
         {
-            return KdTreeNeighbourResult{
-                .index = best_index,
-                .sq_distance = best_squared_distance};
+            neighbour_index = -1;
+            squared_distance = MathUtils::FLOAT_MAX_VALUE;
+            return false;
         }
 
         int stack_nodes[64];
@@ -340,7 +352,7 @@ namespace rts
         {
             if (iterations >= max_iterations || node_index < 0 || node_index >= nodes_count)
             {
-                Debug::log("KdTree::find_nearest_raw traversal loop limit reached");
+                Debug::log("KdTree::try_find_nearest traversal loop limit reached");
                 break;
             }
             iterations++;
@@ -376,11 +388,11 @@ namespace rts
                             int coordinate_offset = i * 2;
                             float dx = leaf_coordinates[coordinate_offset] - query_x;
                             float dy = leaf_coordinates[coordinate_offset + 1] - query_y;
-                            float squared_distance = dx * dx + dy * dy;
+                            float candidate_squared_distance = dx * dx + dy * dy;
 
-                            if (squared_distance < best_squared_distance)
+                            if (candidate_squared_distance < best_squared_distance)
                             {
-                                best_squared_distance = squared_distance;
+                                best_squared_distance = candidate_squared_distance;
                                 best_index = leaf_indices[i];
                             }
                         }
@@ -397,11 +409,11 @@ namespace rts
                             float dx = leaf_coordinates[coordinate_offset] - query_x;
                             float dy = leaf_coordinates[coordinate_offset + 1] - query_y;
                             float dz = leaf_coordinates[coordinate_offset + 2] - query_z;
-                            float squared_distance = dx * dx + dy * dy + dz * dz;
+                            float candidate_squared_distance = dx * dx + dy * dy + dz * dz;
 
-                            if (squared_distance < best_squared_distance)
+                            if (candidate_squared_distance < best_squared_distance)
                             {
-                                best_squared_distance = squared_distance;
+                                best_squared_distance = candidate_squared_distance;
                                 best_index = leaf_indices[i];
                             }
                         }
@@ -411,17 +423,17 @@ namespace rts
                         for (int i = start; i < end; i++)
                         {
                             int coordinate_offset = i * dimensions;
-                            float squared_distance = 0.0f;
+                            float candidate_squared_distance = 0.0f;
 
                             for (int dimension_index = 0; dimension_index < dimensions; dimension_index++)
                             {
                                 float difference = leaf_coordinates[coordinate_offset + dimension_index] - query_coordinates[dimension_index];
-                                squared_distance += difference * difference;
+                                candidate_squared_distance += difference * difference;
                             }
 
-                            if (squared_distance < best_squared_distance)
+                            if (candidate_squared_distance < best_squared_distance)
                             {
-                                best_squared_distance = squared_distance;
+                                best_squared_distance = candidate_squared_distance;
                                 best_index = leaf_indices[i];
                             }
                         }
@@ -461,7 +473,7 @@ namespace rts
                         }
                         else
                         {
-                            Debug::log("KdTree::find_nearest_raw traversal stack limit reached");
+                            Debug::log("KdTree::try_find_nearest traversal stack limit reached");
                         }
                     }
 
@@ -471,35 +483,27 @@ namespace rts
             }
         }
 
-        return KdTreeNeighbourResult{
-            .index = best_index,
-            .sq_distance = best_squared_distance};
+        neighbour_index = best_index;
+        squared_distance = best_squared_distance;
+        return best_index != -1;
     }
 
     void KdTree::find_nearests_k(const Float2 &query, int k, vector<int> &neighbours) const
     {
-        float query_values[2] = { query.x, query.y };
-        find_nearests_k_raw(query_values, 2, k, neighbours);
+        vector<float> query_coordinates = { query.x, query.y };
+        find_nearests_k(query_coordinates, k, neighbours);
     }
 
     void KdTree::find_nearests_k(const Float3 &query, int k, vector<int> &neighbours) const
     {
-        float query_values[3] = { query.x, query.y, query.z };
-        find_nearests_k_raw(query_values, 3, k, neighbours);
+        vector<float> query_coordinates = { query.x, query.y, query.z };
+        find_nearests_k(query_coordinates, k, neighbours);
     }
 
     void KdTree::find_nearests_k(const vector<float> &query_coordinates, int k, vector<int> &neighbours) const
     {
-        find_nearests_k_raw(
-            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
-            (int)query_coordinates.size(),
-            k,
-            neighbours);
-    }
-
-    void KdTree::find_nearests_k_raw(const float *query_coordinates, int query_dimensions, int k, vector<int> &neighbours) const
-    {
-        if (k <= 0 || size == 0 || nodes.size() == 0 || query_coordinates == nullptr || query_dimensions < dimensions)
+        int query_dimensions = (int)query_coordinates.size();
+        if (k <= 0 || size == 0 || nodes.size() == 0 || query_dimensions < dimensions)
         {
             return;
         }
@@ -529,7 +533,7 @@ namespace rts
         {
             if (iterations >= max_iterations || node_index < 0 || node_index >= nodes_count)
             {
-                Debug::log("KdTree::find_nearests_k_raw traversal loop limit reached");
+                Debug::log("KdTree::find_nearests_k traversal loop limit reached");
                 break;
             }
             iterations++;
@@ -648,7 +652,7 @@ namespace rts
                         }
                         else
                         {
-                            Debug::log("KdTree::find_nearests_k_raw traversal stack limit reached");
+                            Debug::log("KdTree::find_nearests_k traversal stack limit reached");
                         }
                     }
 
@@ -667,56 +671,41 @@ namespace rts
 
     void KdTree::find_nearests_ball(const Float2 &query, float radius, vector<int> &neighbours) const
     {
-        float query_values[2] = { query.x, query.y };
+        vector<float> query_coordinates = { query.x, query.y };
         vector<float> unused_squared_distances;
-        find_nearests_ball_inner(query_values, 2, radius, false, neighbours, unused_squared_distances);
+        find_nearests_ball_inner(query_coordinates, radius, false, neighbours, unused_squared_distances);
     }
 
     void KdTree::find_nearests_ball(const Float3 &query, float radius, vector<int> &neighbours) const
     {
-        float query_values[3] = { query.x, query.y, query.z };
+        vector<float> query_coordinates = { query.x, query.y, query.z };
         vector<float> unused_squared_distances;
-        find_nearests_ball_inner(query_values, 3, radius, false, neighbours, unused_squared_distances);
+        find_nearests_ball_inner(query_coordinates, radius, false, neighbours, unused_squared_distances);
     }
 
     void KdTree::find_nearests_ball(const vector<float> &query_coordinates, float radius, vector<int> &neighbours) const
     {
         vector<float> unused_squared_distances;
-        find_nearests_ball_inner(
-            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
-            (int)query_coordinates.size(),
-            radius,
-            false,
-            neighbours,
-            unused_squared_distances);
+        find_nearests_ball_inner(query_coordinates, radius, false, neighbours, unused_squared_distances);
     }
 
     void KdTree::find_nearests_ball_sort(const Float2 &query, float radius, vector<int> &neighbours) const
     {
-        float query_values[2] = { query.x, query.y };
-        find_nearests_ball_sort_raw(query_values, 2, radius, neighbours);
+        vector<float> query_coordinates = { query.x, query.y };
+        find_nearests_ball_sort(query_coordinates, radius, neighbours);
     }
 
     void KdTree::find_nearests_ball_sort(const Float3 &query, float radius, vector<int> &neighbours) const
     {
-        float query_values[3] = { query.x, query.y, query.z };
-        find_nearests_ball_sort_raw(query_values, 3, radius, neighbours);
+        vector<float> query_coordinates = { query.x, query.y, query.z };
+        find_nearests_ball_sort(query_coordinates, radius, neighbours);
     }
 
     void KdTree::find_nearests_ball_sort(const vector<float> &query_coordinates, float radius, vector<int> &neighbours) const
     {
-        find_nearests_ball_sort_raw(
-            query_coordinates.size() > 0 ? query_coordinates.data() : nullptr,
-            (int)query_coordinates.size(),
-            radius,
-            neighbours);
-    }
-
-    void KdTree::find_nearests_ball_sort_raw(const float *query_coordinates, int query_dimensions, float radius, vector<int> &neighbours) const
-    {
         int start_count = neighbours.size();
         vector<float> squared_distances;
-        find_nearests_ball_inner(query_coordinates, query_dimensions, radius, true, neighbours, squared_distances);
+        find_nearests_ball_inner(query_coordinates, radius, true, neighbours, squared_distances);
         int added_count = static_cast<int>(neighbours.size()) - start_count;
         if (added_count > 1)
         {
@@ -742,14 +731,14 @@ namespace rts
     }
 
     void KdTree::find_nearests_ball_inner(
-        const float *query_coordinates,
-        int query_dimensions,
+        const vector<float> &query_coordinates,
         float radius,
         bool collect_squared_distances,
         vector<int> &neighbours,
         vector<float> &squared_distances) const
     {
-        if (size == 0 || nodes.size() == 0 || radius < 0.0f || query_coordinates == nullptr || query_dimensions < dimensions)
+        int query_dimensions = (int)query_coordinates.size();
+        if (size == 0 || nodes.size() == 0 || radius < 0.0f || query_dimensions < dimensions)
         {
             return;
         }
