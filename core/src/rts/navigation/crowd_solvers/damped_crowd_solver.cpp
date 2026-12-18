@@ -111,7 +111,7 @@ namespace rts
             if (final_velocity.length_squared() < 1e-8f)
             {
                 final_velocity = Float2(0.0f, 0.0f);
-                if (!force_walkable_check)
+                if (!force_walkable_check && agents[i].wall_contact_steps == 0)
                 {
                     agents[i].finalVelocity = Float2(0.0f, 0.0f);
                     damped_crowd_arrive_time[i] = 0.0f;
@@ -135,12 +135,6 @@ namespace rts
         if (get_nearest_walkable_position_result.wasMoved)
         {
             new_position = get_nearest_walkable_position_result.position;
-            final_velocity = new_position - current_position;
-
-            if (final_velocity.length_squared() > speed_delta_time * speed_delta_time)
-            {
-                final_velocity = final_velocity.normalized() * speed_delta_time;
-            }
             agents[i].wall_contact_steps++;
         }
         else
@@ -148,8 +142,62 @@ namespace rts
             agents[i].wall_contact_steps = 0;
         }
 
-        agents[i].finalVelocity = final_velocity;
-        agentPositions[i] += final_velocity;
+        Float2 realized = new_position - current_position;
+        Float2 velocity_sample = realized;
+        if (speed_delta_time > 0.0f && velocity_sample.length_squared() > speed_delta_time * speed_delta_time)
+        {
+            velocity_sample = velocity_sample.normalized() * speed_delta_time;
+        }
+
+        if (get_nearest_walkable_position_result.wasMoved &&
+            speed_delta_time > 0.0f &&
+            realized.length_squared() > speed_delta_time * speed_delta_time)
+        {
+            Float2 clamped_step = realized.normalized() * speed_delta_time;
+            Float2 clamped_pos = current_position + clamped_step;
+            bool clamped_walkable = navMesh.worldBounds.IsInside(clamped_pos) &&
+                                    navMesh.FindUnwalkableTriangleForPoint(clamped_pos) == -1;
+            if (clamped_walkable)
+            {
+                realized = clamped_step;
+                agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(clamped_pos);
+            }
+            else
+            {
+                bool current_walkable = navMesh.worldBounds.IsInside(current_position) &&
+                                        navMesh.FindUnwalkableTriangleForPoint(current_position) == -1;
+                if (!current_walkable)
+                {
+                    realized = clamped_step;
+                    agents[i].current_triangle = -1;
+                }
+                else
+                {
+                    Float2 slide_probe = current_position + clamped_step * 0.45f;
+                    GetNearestWalkablePositionResult slide_res = navMesh.TryMoveToWalkableAreaCached(slide_probe, agents[i].current_triangle);
+                    Float2 slide_step = slide_res.position - current_position;
+                    bool slide_valid =
+                        slide_step.length_squared() <= speed_delta_time * speed_delta_time &&
+                        navMesh.worldBounds.IsInside(slide_res.position) &&
+                        navMesh.FindUnwalkableTriangleForPoint(slide_res.position) == -1;
+                    if (slide_valid)
+                    {
+                        realized = slide_step;
+                        velocity_sample = slide_step;
+                    }
+                    else
+                    {
+                        realized = Float2(0.0f, 0.0f);
+                        velocity_sample = Float2(0.0f, 0.0f);
+                        agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(current_position);
+                    }
+                }
+            }
+        }
+
+        final_velocity = velocity_sample;
+        agents[i].finalVelocity = velocity_sample;
+        agentPositions[i] = current_position + realized;
 
         if (agents[i].followingPath && !agents[i].destinationUpdateNeeded)
         {
@@ -562,6 +610,7 @@ namespace rts
 
                     bool skip_idle =
                         !force_walkable_check &&
+                        agents[i].wall_contact_steps == 0 &&
                         spatial_grid.grid_agent_is_active[i] == 0 &&
                         any_active == 0;
 

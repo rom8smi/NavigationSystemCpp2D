@@ -59,7 +59,11 @@ namespace rts
         dense_crowd_progress_sum = 0.0;
         repath_failure_triggers = 0;
 
+        last_sampled_nav_mesh_build_count = -1;
         agents_in_unwalkable_triangle_steps = 0;
+        agents_in_unwalkable_on_spawn_steps = 0;
+        agents_in_unwalkable_after_nav_mesh_change_steps = 0;
+        agents_in_unwalkable_wall_squeeze_steps = 0;
         agents_outside_world_bounds_steps = 0;
 
         corner_stuck_agent_steps = 0;
@@ -250,6 +254,9 @@ namespace rts
         CorrectnessStepSnapshot &out_snapshot)
     {
         steps_observed++;
+        bool nav_mesh_changed_this_sample =
+            (last_sampled_nav_mesh_build_count != -1 &&
+             navigation_system.nav_mesh_build_count != last_sampled_nav_mesh_build_count);
         int agents_count = navigation_system.agents.size();
         int types_count = navigation_system.agentTypes.size();
         int window_cap = config.sliding_window_steps > 2 ? config.sliding_window_steps : 2;
@@ -594,6 +601,48 @@ namespace rts
                 {
                     agents_in_unwalkable_triangle_steps++;
                     step_unwalkable_agents++;
+                    if (trackers[i].unwalkable_cause == 0)
+                    {
+                        if (!trackers[i].has_previous)
+                        {
+                            trackers[i].unwalkable_cause = 1;
+                        }
+                        else if (nav_mesh_changed_this_sample)
+                        {
+                            trackers[i].unwalkable_cause = 2;
+                        }
+                        else
+                        {
+                            trackers[i].unwalkable_cause = 3;
+                        }
+                    }
+
+                    if (trackers[i].unwalkable_cause == 1)
+                    {
+                        agents_in_unwalkable_on_spawn_steps++;
+                    }
+                    else if (trackers[i].unwalkable_cause == 2)
+                    {
+                        agents_in_unwalkable_after_nav_mesh_change_steps++;
+                    }
+                    else
+                    {
+                        agents_in_unwalkable_wall_squeeze_steps++;
+                        CorrectnessAnomaly anomaly;
+                        anomaly.category = "unwalkable_wall_squeeze";
+                        anomaly.scene_name = scene_name;
+                        anomaly.step = step;
+                        anomaly.severity = 1.0f;
+                        anomaly.detail = "agent=" + to_string(i) +
+                                         " following=" + to_string(navigation_system.agents[i].followingPath ? 1 : 0) +
+                                         " wall_steps=" + to_string(navigation_system.agents[i].wall_contact_steps) +
+                                         " pos=(" + to_string(pos.x) + "," + to_string(pos.y) + ")";
+                        anomalies.push_back(anomaly);
+                    }
+                }
+                else
+                {
+                    trackers[i].unwalkable_cause = 0;
                 }
 
                 // Arrival detection
@@ -1008,6 +1057,7 @@ namespace rts
         out_snapshot.frozen_fraction = step_active_window_agents > 0 ? (float)step_frozen_agents / (float)step_active_window_agents : 0.0f;
         out_snapshot.arrival_fraction = step_arrival_frac;
         out_snapshot.unwalkable_agents = step_unwalkable_agents;
+        last_sampled_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
     }
 
     void DebugCorrectnessAgents::finalize_report(
@@ -1103,6 +1153,7 @@ namespace rts
         int types_count = navigation_system.agentTypes.size();
         int dynamic_count = 0;
         int arrived_count = 0;
+        int settled_count = 0;
         for (int i = 0; i < agents_count; i++)
         {
             int type_i = navigation_system.agents[i].agentTypeIndex;
@@ -1116,14 +1167,24 @@ namespace rts
                 {
                     arrived_count++;
                 }
+                if (!navigation_system.agents[i].followingPath &&
+                    !navigation_system.agents[i].destinationUpdateNeeded &&
+                    !navigation_system.agents[i].searchPathLater)
+                {
+                    settled_count++;
+                }
             }
         }
 
         report.arrival_fraction = dynamic_count > 0 ? (float)arrived_count / (float)dynamic_count : 0.0f;
+        report.settled_fraction = dynamic_count > 0 ? (float)settled_count / (float)dynamic_count : 0.0f;
         report.steps_to_50_percent_arrived = steps_to_50_percent_arrived;
         report.steps_to_90_percent_arrived = steps_to_90_percent_arrived;
         report.repath_failure_triggers = repath_failure_triggers;
         report.agents_in_unwalkable_triangle_steps = agents_in_unwalkable_triangle_steps;
+        report.agents_in_unwalkable_on_spawn_steps = agents_in_unwalkable_on_spawn_steps;
+        report.agents_in_unwalkable_after_nav_mesh_change_steps = agents_in_unwalkable_after_nav_mesh_change_steps;
+        report.agents_in_unwalkable_wall_squeeze_steps = agents_in_unwalkable_wall_squeeze_steps;
         report.agents_outside_world_bounds_steps = agents_outside_world_bounds_steps;
 
         report.corner_stuck_agent_steps = corner_stuck_agent_steps;

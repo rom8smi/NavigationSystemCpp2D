@@ -998,6 +998,62 @@ namespace rts
         return allTriangulationGridSearch.FindUnwalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
     }
 
+    bool NavMesh::IsPointInsidePaddedWorldBounds(Float2 point, float margin)
+    {
+        return point.x >= worldBounds.minX + margin &&
+               point.x <= worldBounds.maxX - margin &&
+               point.y >= worldBounds.minY + margin &&
+               point.y <= worldBounds.maxY - margin;
+    }
+
+    bool NavMesh::IsPointVerifiedWalkable(Float2 point, int hint_walkable_triangle, float bounds_margin)
+    {
+        if (!IsPointInsidePaddedWorldBounds(point, bounds_margin))
+        {
+            return false;
+        }
+        int walk_count = trianglesWalkability.size();
+        if (hint_walkable_triangle >= 0 &&
+            hint_walkable_triangle < walk_count &&
+            trianglesWalkability[hint_walkable_triangle] == -1 &&
+            IsPointStrictlyInsideTriangle(point, hint_walkable_triangle))
+        {
+            return true;
+        }
+        return FindUnwalkableTriangleForPoint(point) == -1 && FindWalkableTriangleForPoint(point) != -1;
+    }
+
+    Float2 NavMesh::GetTriangleCentroid(int triangle)
+    {
+        int centroids_count = allTriangleCentroids.size();
+        if (triangle >= 0 && triangle < centroids_count)
+        {
+            return allTriangleCentroids[triangle];
+        }
+        int coord_base = 6 * triangle;
+        int coords_count = triangle_coords.size();
+        if (coord_base >= 0 && coord_base + 5 < coords_count)
+        {
+            return Float2(
+                (triangle_coords[coord_base] + triangle_coords[coord_base + 2] + triangle_coords[coord_base + 4]) * (1.0f / 3.0f),
+                (triangle_coords[coord_base + 1] + triangle_coords[coord_base + 3] + triangle_coords[coord_base + 5]) * (1.0f / 3.0f));
+        }
+        int e0 = 3 * triangle;
+        int tri_indices_count = delaunator.triangles.size();
+        int points_count = allPoints.size();
+        if (e0 >= 0 && e0 + 2 < tri_indices_count)
+        {
+            int i0 = delaunator.triangles[e0];
+            int i1 = delaunator.triangles[e0 + 1];
+            int i2 = delaunator.triangles[e0 + 2];
+            if (i0 >= 0 && i0 < points_count && i1 >= 0 && i1 < points_count && i2 >= 0 && i2 < points_count)
+            {
+                return (allPoints[i0] + allPoints[i1] + allPoints[i2]) * (1.0f / 3.0f);
+            }
+        }
+        return Float2(0.0f, 0.0f);
+    }
+
     GetNearestWalkablePositionResult NavMesh::TryMoveToWalkableArea(Float2 p_position)
     {
         Float2 position = p_position;
@@ -1009,7 +1065,13 @@ namespace rts
         if (nearestWalkablePositionResult.wasMoved)
         {
             Float2 randomInsideUnitCircle = VectorUtils::random_inside_unit_circle(random);
-            nearestWalkablePositionResult.position += randomInsideUnitCircle * epsilon * 0.5f;
+            Float2 jittered = nearestWalkablePositionResult.position + randomInsideUnitCircle * epsilon * 0.5f;
+            if (IsPointInsidePaddedWorldBounds(jittered, epsilon * 0.5f) &&
+                FindUnwalkableTriangleForPoint(jittered) == -1 &&
+                FindWalkableTriangleForPoint(jittered) != -1)
+            {
+                nearestWalkablePositionResult.position = jittered;
+            }
         }
 
         if (wasAdjusted)
@@ -1206,15 +1268,38 @@ namespace rts
 
                 if (nearestHullEdge != -1)
                 {
-                    Float2 relativeDirection = nearestHullEdgePoint - position;
+                    int walkableTriangle = -1;
+                    int walk_count = trianglesWalkability.size();
+                    int t0 = Delaunator::TriangleOfEdge(nearestHullEdge);
+                    if (t0 >= 0 && t0 < walk_count && trianglesWalkability[t0] == -1)
+                    {
+                        walkableTriangle = t0;
+                    }
+                    else
+                    {
+                        int halfedges_count = delaunator.halfedges.size();
+                        int opp = (nearestHullEdge >= 0 && nearestHullEdge < halfedges_count) ? delaunator.halfedges[nearestHullEdge] : -1;
+                        if (opp >= 0)
+                        {
+                            int t1 = Delaunator::TriangleOfEdge(opp);
+                            if (t1 >= 0 && t1 < walk_count && trianglesWalkability[t1] == -1)
+                            {
+                                walkableTriangle = t1;
+                            }
+                        }
+                    }
+
+                    Float2 edgePoint = nearestHullEdgePoint;
+                    Float2 candidate = edgePoint;
+                    Float2 relativeDirection = edgePoint - position;
                     if (relativeDirection.length_squared() > 0.0f)
                     {
-                        nearestHullEdgePoint += relativeDirection.normalized() * epsilon;
+                        candidate = edgePoint + relativeDirection.normalized() * epsilon;
                     }
                     else
                     {
                         Float2 centroid = allTriangleCentroids[triangle];
-                        Float2 centroidDirection = (nearestHullEdgePoint - centroid).normalized();
+                        Float2 centroidDirection = (edgePoint - centroid).normalized();
 
                         int p = delaunator.triangles[nearestHullEdge];
                         int q = delaunator.triangles[Delaunator::NextHalfedge(nearestHullEdge)];
@@ -1227,8 +1312,56 @@ namespace rts
                             direction = -direction;
                         }
 
-                        nearestHullEdgePoint += direction * epsilon;
+                        candidate = edgePoint + direction * epsilon;
                     }
+
+                    if (!IsPointVerifiedWalkable(candidate, walkableTriangle, epsilon * 0.5f) &&
+                        walkableTriangle != -1)
+                    {
+                        Float2 walkCentroid = GetTriangleCentroid(walkableTriangle);
+                        Float2 toCentroid = walkCentroid - edgePoint;
+                        float toCentroidLenSqr = toCentroid.length_squared();
+                        if (toCentroidLenSqr > 1e-12f)
+                        {
+                            float toCentroidLen = MathUtils::sqrt(toCentroidLenSqr);
+                            float initialStep = MathUtils::min(epsilon, toCentroidLen * 0.25f);
+                            float fracs[5] = {initialStep / toCentroidLen, 0.05f, 0.25f, 0.5f, 1.0f};
+                            bool found = false;
+                            for (int f = 0; f < 5; f++)
+                            {
+                                if (!found)
+                                {
+                                    bool dummy_adjusted = false;
+                                    Float2 testPos = edgePoint + toCentroid * fracs[f];
+                                    testPos = VectorUtils::AdjustForBoundaries(testPos, worldBounds.minX, worldBounds.maxX, worldBounds.minY, worldBounds.maxY, epsilon * 0.5f, dummy_adjusted);
+                                    if (IsPointVerifiedWalkable(testPos, walkableTriangle, epsilon * 0.5f))
+                                    {
+                                        candidate = testPos;
+                                        found = true;
+                                    }
+                                }
+                            }
+                            if (!found)
+                            {
+                                for (int f = 0; f < 5; f++)
+                                {
+                                    if (!found)
+                                    {
+                                        bool dummy_adjusted = false;
+                                        Float2 testPos = edgePoint + toCentroid * fracs[f];
+                                        testPos = VectorUtils::AdjustForBoundaries(testPos, worldBounds.minX, worldBounds.maxX, worldBounds.minY, worldBounds.maxY, 0.0f, dummy_adjusted);
+                                        if (IsPointVerifiedWalkable(testPos, walkableTriangle, 0.0f))
+                                        {
+                                            candidate = testPos;
+                                            found = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    nearestHullEdgePoint = candidate;
                 }
 
                 return GetNearestWalkablePositionResult{

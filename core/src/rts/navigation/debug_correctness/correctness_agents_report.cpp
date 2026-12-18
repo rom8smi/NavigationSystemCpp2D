@@ -35,10 +35,14 @@ namespace rts
         frozen_agent_step_fraction = 0.0f;
         dense_crowd_forward_progress_ratio = 1.0f;
         arrival_fraction = 0.0f;
+        settled_fraction = 0.0f;
         steps_to_50_percent_arrived = -1;
         steps_to_90_percent_arrived = -1;
         repath_failure_triggers = 0;
         agents_in_unwalkable_triangle_steps = 0;
+        agents_in_unwalkable_on_spawn_steps = 0;
+        agents_in_unwalkable_after_nav_mesh_change_steps = 0;
+        agents_in_unwalkable_wall_squeeze_steps = 0;
         agents_outside_world_bounds_steps = 0;
         corner_stuck_agent_steps = 0;
         corner_stuck_agent_step_fraction = 0.0f;

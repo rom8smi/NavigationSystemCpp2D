@@ -106,6 +106,23 @@ namespace rts
         float radii_sum_sqr = radii_sum * radii_sum;
         float inv_radii_sum = radii_sum > 1e-6f ? (1.0f / radii_sum) : 0.0f;
 
+        bool moving_vs_arrived_same_goal = false;
+        if (!is_static_i && !is_static_j && !soft_pair && moving_i != moving_j)
+        {
+            int arrive_m = moving_i ? i : j;
+            int arrive_idle = moving_i ? j : i;
+            int m_waypoints_count = agents[arrive_m].waypoints.size();
+            int idle_waypoints_count = agents[arrive_idle].waypoints.size();
+            moving_vs_arrived_same_goal =
+                !agents[arrive_m].destinationUpdateNeeded &&
+                m_waypoints_count > 0 &&
+                agents[arrive_m].currentWaypointIndex + 1 >= m_waypoints_count &&
+                idle_waypoints_count > 0 &&
+                !agents[arrive_idle].destinationUpdateNeeded &&
+                !agents[arrive_idle].searchPathLater &&
+                (agents[arrive_m].destination - agents[arrive_idle].destination).length_squared() <= 0.0625f;
+        }
+
         unsigned char pair_flags = 0;
         if (is_static_i)
         {
@@ -119,7 +136,11 @@ namespace rts
         {
             pair_flags |= 4;
         }
-        if (moving_i && !is_static_j && !moving_j)
+        if (moving_vs_arrived_same_goal)
+        {
+            pair_flags |= moving_i ? 32 : 64;
+        }
+        else if (moving_i && !is_static_j && !moving_j)
         {
             pair_flags |= 8;
         }
@@ -157,11 +178,21 @@ namespace rts
             float overlap_ratio = pen * inv_radii_sum;
             float share_i = 0.5f;
             float share_j = 0.5f;
-            if ((pair_flags & 27) != 0)
+            if ((pair_flags & 123) != 0)
             {
                 float w_i = is_static_i ? 0.0f : 1.0f;
                 float w_j = is_static_j ? 0.0f : 1.0f;
-                if ((pair_flags & 8) != 0)
+                if ((pair_flags & 32) != 0)
+                {
+                    w_i = 1.50f;
+                    w_j = 0.50f;
+                }
+                else if ((pair_flags & 64) != 0)
+                {
+                    w_i = 0.50f;
+                    w_j = 1.50f;
+                }
+                else if ((pair_flags & 8) != 0)
                 {
                     float yield_weight = MathUtils::interpolate_clamped(overlap_ratio, 0.08f, 0.18f, 0.60f, 1.00f);
                     w_i = yield_weight;
@@ -307,15 +338,7 @@ namespace rts
                     float path_m_x = pbd_path_vel_x[m];
                     float path_m_y = pbd_path_vel_y[m];
 
-                    int m_waypoints_count = agents[m].waypoints.size();
-                    int idle_waypoints_count = agents[idle].waypoints.size();
-                    if (!agents[m].destinationUpdateNeeded &&
-                        m_waypoints_count > 0 &&
-                        agents[m].currentWaypointIndex + 1 >= m_waypoints_count &&
-                        idle_waypoints_count > 0 &&
-                        !agents[idle].destinationUpdateNeeded &&
-                        !agents[idle].searchPathLater &&
-                        (agents[m].destination - agents[idle].destination).length_squared() <= 0.0625f)
+                    if (moving_vs_arrived_same_goal)
                     {
                         float forward_dot = -(diff_m_x * path_m_x + diff_m_y * path_m_y);
                         if (forward_dot > 0.35f * dist)
@@ -340,11 +363,22 @@ namespace rts
                     {
                         side_sign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
                     }
-                    float slip = pen * (pbd_opposing_slip * 0.90f) * slip_dt_ratio * side_sign;
-                    pbd_corr_x[m] += right_mx * (slip * share_m);
-                    pbd_corr_y[m] += right_my * (slip * share_m);
-                    pbd_corr_x[idle] -= right_mx * (slip * share_idle);
-                    pbd_corr_y[idle] -= right_my * (slip * share_idle);
+                    if (moving_vs_arrived_same_goal)
+                    {
+                        float slip = pen * (pbd_opposing_slip * 0.50f) * slip_dt_ratio * side_sign;
+                        pbd_corr_x[m] += right_mx * (slip * 0.85f);
+                        pbd_corr_y[m] += right_my * (slip * 0.85f);
+                        pbd_corr_x[idle] -= right_mx * (slip * 0.15f);
+                        pbd_corr_y[idle] -= right_my * (slip * 0.15f);
+                    }
+                    else
+                    {
+                        float slip = pen * (pbd_opposing_slip * 0.90f) * slip_dt_ratio * side_sign;
+                        pbd_corr_x[m] += right_mx * (slip * share_m);
+                        pbd_corr_y[m] += right_my * (slip * share_m);
+                        pbd_corr_x[idle] -= right_mx * (slip * share_idle);
+                        pbd_corr_y[idle] -= right_my * (slip * share_idle);
+                    }
                 }
             }
         }
@@ -1272,7 +1306,7 @@ namespace rts
                             float overlap_ratio = pen * pair.inv_radii_sum;
                             unsigned char pair_flags = pair.flags;
 
-                            if ((pair_flags & 31) == 0)
+                            if ((pair_flags & 127) == 0)
                             {
                                 float stiffness = MathUtils::interpolate_clamped(overlap_ratio, 0.06f, 0.24f, hard_min_stiffness_dt, hard_max_stiffness_dt);
                                 float push_half = (pen * stiffness) * 0.5f;
@@ -1303,11 +1337,21 @@ namespace rts
 
                                 float share_i = 0.5f;
                                 float share_j = 0.5f;
-                                if ((pair_flags & 27) != 0)
+                                if ((pair_flags & 123) != 0)
                                 {
                                     float w_i = is_static_i ? 0.0f : 1.0f;
                                     float w_j = is_static_j ? 0.0f : 1.0f;
-                                    if ((pair_flags & 8) != 0)
+                                    if ((pair_flags & 32) != 0)
+                                    {
+                                        w_i = 1.50f;
+                                        w_j = 0.50f;
+                                    }
+                                    else if ((pair_flags & 64) != 0)
+                                    {
+                                        w_i = 0.50f;
+                                        w_j = 1.50f;
+                                    }
+                                    else if ((pair_flags & 8) != 0)
                                     {
                                         float yield_weight = MathUtils::interpolate_clamped(overlap_ratio, 0.08f, 0.18f, 0.60f, 1.00f);
                                         w_i = yield_weight;
@@ -1417,7 +1461,7 @@ namespace rts
                 float speed_delta_time = agents[i].speed * deltaTime;
                 Float2 realized = Float2(0.0f, 0.0f);
 
-                if (disp.length_squared() < 1e-10f && !force_walkable_check)
+                if (disp.length_squared() < 1e-10f && !force_walkable_check && agents[i].wall_contact_steps == 0)
                 {
                     agents[i].finalVelocity = Float2(0.0f, 0.0f);
                 }
@@ -1441,12 +1485,57 @@ namespace rts
                     }
 
                     realized = new_position - current_position;
-                    if (realized.length_squared() > speed_delta_time * speed_delta_time && speed_delta_time > 0.0f)
+                    Float2 velocity_sample = realized;
+                    if (velocity_sample.length_squared() > speed_delta_time * speed_delta_time && speed_delta_time > 0.0f)
                     {
-                        realized = realized.normalized() * speed_delta_time;
+                        velocity_sample = velocity_sample.normalized() * speed_delta_time;
                     }
 
-                    agents[i].finalVelocity = (agents[i].finalVelocity * prev_dt_ratio) * vel_feedback_dt + realized * (1.0f - vel_feedback_dt);
+                    if (res.wasMoved && speed_delta_time > 0.0f && realized.length_squared() > speed_delta_time * speed_delta_time)
+                    {
+                        Float2 clamped_step = realized.normalized() * speed_delta_time;
+                        Float2 clamped_pos = current_position + clamped_step;
+                        bool clamped_walkable = navMesh.worldBounds.IsInside(clamped_pos) &&
+                                                navMesh.FindUnwalkableTriangleForPoint(clamped_pos) == -1;
+                        if (clamped_walkable)
+                        {
+                            realized = clamped_step;
+                            agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(clamped_pos);
+                        }
+                        else
+                        {
+                            bool current_walkable = navMesh.worldBounds.IsInside(current_position) &&
+                                                    navMesh.FindUnwalkableTriangleForPoint(current_position) == -1;
+                            if (!current_walkable)
+                            {
+                                realized = clamped_step;
+                                agents[i].current_triangle = -1;
+                            }
+                            else
+                            {
+                                Float2 slide_probe = current_position + clamped_step * 0.45f;
+                                GetNearestWalkablePositionResult slide_res = navMesh.TryMoveToWalkableAreaCached(slide_probe, agents[i].current_triangle);
+                                Float2 slide_step = slide_res.position - current_position;
+                                bool slide_valid =
+                                    slide_step.length_squared() <= speed_delta_time * speed_delta_time &&
+                                    navMesh.worldBounds.IsInside(slide_res.position) &&
+                                    navMesh.FindUnwalkableTriangleForPoint(slide_res.position) == -1;
+                                if (slide_valid)
+                                {
+                                    realized = slide_step;
+                                    velocity_sample = slide_step;
+                                }
+                                else
+                                {
+                                    realized = Float2(0.0f, 0.0f);
+                                    velocity_sample = Float2(0.0f, 0.0f);
+                                    agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(current_position);
+                                }
+                            }
+                        }
+                    }
+
+                    agents[i].finalVelocity = (agents[i].finalVelocity * prev_dt_ratio) * vel_feedback_dt + velocity_sample * (1.0f - vel_feedback_dt);
                     agentPositions[i] = current_position + realized;
                 }
 

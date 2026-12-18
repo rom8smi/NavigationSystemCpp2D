@@ -39,6 +39,7 @@ namespace rts
         int corner_stuck_start_step;
         Float2 corner_stuck_waypoint;
         bool corner_stuck_repath_observed;
+        int unwalkable_cause;
 
         CorrectnessAgentTracker();
     };

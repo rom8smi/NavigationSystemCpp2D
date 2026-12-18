@@ -40,11 +40,15 @@ namespace rts
         float frozen_agent_step_fraction;
         float dense_crowd_forward_progress_ratio;
         float arrival_fraction;
+        float settled_fraction;
         int steps_to_50_percent_arrived;
         int steps_to_90_percent_arrived;
         int64_t repath_failure_triggers;
 
         int64_t agents_in_unwalkable_triangle_steps;
+        int64_t agents_in_unwalkable_on_spawn_steps;
+        int64_t agents_in_unwalkable_after_nav_mesh_change_steps;
+        int64_t agents_in_unwalkable_wall_squeeze_steps;
         int64_t agents_outside_world_bounds_steps;
 
         int64_t corner_stuck_agent_steps;

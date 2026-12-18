@@ -75,7 +75,11 @@ namespace rts
         double dense_crowd_progress_sum;
         int64_t repath_failure_triggers;
 
+        int last_sampled_nav_mesh_build_count;
         int64_t agents_in_unwalkable_triangle_steps;
+        int64_t agents_in_unwalkable_on_spawn_steps;
+        int64_t agents_in_unwalkable_after_nav_mesh_change_steps;
+        int64_t agents_in_unwalkable_wall_squeeze_steps;
         int64_t agents_outside_world_bounds_steps;
 
         int64_t corner_stuck_agent_steps;

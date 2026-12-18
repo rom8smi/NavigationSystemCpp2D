@@ -300,6 +300,7 @@ namespace rts
 
                     bool skip_idle =
                         !force_walkable_check &&
+                        agents[i].wall_contact_steps == 0 &&
                         spatial_grid.grid_agent_is_active[i] == 0 &&
                         any_active == 0;
 
@@ -485,7 +486,7 @@ namespace rts
             if (finalVelocity.length_squared() < 1e-8f)
             {
                 finalVelocity = Float2(0.0f, 0.0f);
-                if (!force_walkable_check)
+                if (!force_walkable_check && agents[i].wall_contact_steps == 0)
                 {
                     agents[i].finalVelocity = Float2(0.0f, 0.0f);
                     return;
@@ -505,12 +506,6 @@ namespace rts
         if (getNearestWalkablePositionResult.wasMoved)
         {
             newPosition = getNearestWalkablePositionResult.position;
-            finalVelocity = newPosition - currentPosition;
-
-            if (finalVelocity.length_squared() > speedDeltaTime * speedDeltaTime)
-            {
-                finalVelocity = finalVelocity.normalized() * speedDeltaTime;
-            }
             agents[i].wall_contact_steps++;
         }
         else
@@ -518,7 +513,60 @@ namespace rts
             agents[i].wall_contact_steps = 0;
         }
 
-        agents[i].finalVelocity = finalVelocity;
-        agentPositions[i] += finalVelocity;
+        Float2 realized = newPosition - currentPosition;
+        Float2 velocity_sample = realized;
+        if (speedDeltaTime > 0.0f && velocity_sample.length_squared() > speedDeltaTime * speedDeltaTime)
+        {
+            velocity_sample = velocity_sample.normalized() * speedDeltaTime;
+        }
+
+        if (getNearestWalkablePositionResult.wasMoved &&
+            speedDeltaTime > 0.0f &&
+            realized.length_squared() > speedDeltaTime * speedDeltaTime)
+        {
+            Float2 clamped_step = realized.normalized() * speedDeltaTime;
+            Float2 clamped_pos = currentPosition + clamped_step;
+            bool clamped_walkable = navMesh.worldBounds.IsInside(clamped_pos) &&
+                                    navMesh.FindUnwalkableTriangleForPoint(clamped_pos) == -1;
+            if (clamped_walkable)
+            {
+                realized = clamped_step;
+                agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(clamped_pos);
+            }
+            else
+            {
+                bool current_walkable = navMesh.worldBounds.IsInside(currentPosition) &&
+                                        navMesh.FindUnwalkableTriangleForPoint(currentPosition) == -1;
+                if (!current_walkable)
+                {
+                    realized = clamped_step;
+                    agents[i].current_triangle = -1;
+                }
+                else
+                {
+                    Float2 slide_probe = currentPosition + clamped_step * 0.45f;
+                    GetNearestWalkablePositionResult slide_res = navMesh.TryMoveToWalkableAreaCached(slide_probe, agents[i].current_triangle);
+                    Float2 slide_step = slide_res.position - currentPosition;
+                    bool slide_valid =
+                        slide_step.length_squared() <= speedDeltaTime * speedDeltaTime &&
+                        navMesh.worldBounds.IsInside(slide_res.position) &&
+                        navMesh.FindUnwalkableTriangleForPoint(slide_res.position) == -1;
+                    if (slide_valid)
+                    {
+                        realized = slide_step;
+                        velocity_sample = slide_step;
+                    }
+                    else
+                    {
+                        realized = Float2(0.0f, 0.0f);
+                        velocity_sample = Float2(0.0f, 0.0f);
+                        agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(currentPosition);
+                    }
+                }
+            }
+        }
+
+        agents[i].finalVelocity = velocity_sample;
+        agentPositions[i] = currentPosition + realized;
     }
 }

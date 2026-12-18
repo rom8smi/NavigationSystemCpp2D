@@ -409,10 +409,14 @@ namespace rts
             json << "        \"frozen_agent_step_fraction\": " << scene_results[i].agents.frozen_agent_step_fraction << ",\n";
             json << "        \"dense_crowd_forward_progress_ratio\": " << scene_results[i].agents.dense_crowd_forward_progress_ratio << ",\n";
             json << "        \"arrival_fraction\": " << scene_results[i].agents.arrival_fraction << ",\n";
+            json << "        \"settled_fraction\": " << scene_results[i].agents.settled_fraction << ",\n";
             json << "        \"steps_to_50_percent_arrived\": " << scene_results[i].agents.steps_to_50_percent_arrived << ",\n";
             json << "        \"steps_to_90_percent_arrived\": " << scene_results[i].agents.steps_to_90_percent_arrived << ",\n";
             json << "        \"repath_failure_triggers\": " << scene_results[i].agents.repath_failure_triggers << ",\n";
             json << "        \"agents_in_unwalkable_triangle_steps\": " << scene_results[i].agents.agents_in_unwalkable_triangle_steps << ",\n";
+            json << "        \"agents_in_unwalkable_on_spawn_steps\": " << scene_results[i].agents.agents_in_unwalkable_on_spawn_steps << ",\n";
+            json << "        \"agents_in_unwalkable_after_nav_mesh_change_steps\": " << scene_results[i].agents.agents_in_unwalkable_after_nav_mesh_change_steps << ",\n";
+            json << "        \"agents_in_unwalkable_wall_squeeze_steps\": " << scene_results[i].agents.agents_in_unwalkable_wall_squeeze_steps << ",\n";
             json << "        \"agents_outside_world_bounds_steps\": " << scene_results[i].agents.agents_outside_world_bounds_steps << ",\n";
             json << "        \"corner_stuck_agent_steps\": " << scene_results[i].agents.corner_stuck_agent_steps << ",\n";
             json << "        \"corner_stuck_agent_step_fraction\": " << scene_results[i].agents.corner_stuck_agent_step_fraction << ",\n";
