@@ -83,7 +83,7 @@ namespace rts
 
         if (navigation_tests_system.scene_just_loaded)
         {
-            demo_camera_controller.reset(godot_world, scene_system.scene);
+            demo_camera_controller.frame_world_bounds(godot_world, scene_system.scene, navigation_system.worldBounds);
             demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system, ui_system.ui_renderer);
             navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             navigation_tests_system.set_obstacles_visible(multimeshes_system, demo_interaction_system.show_obstacles);
@@ -126,6 +126,29 @@ namespace rts
                     demo_interaction_system.remap_selected_agents(navigation_tests_system.last_agent_removals_new_indices);
                 }
             }
+            if (navigation_tests_system.navigation_tests_scene.streaming_enabled)
+            {
+                demo_camera_controller.apply_streaming_follow(
+                    godot_world,
+                    navigation_tests_system.navigation_tests_scene.streaming_pan_velocity * (step_delta * (float)substeps));
+            }
+        }
+        else if (demo_interaction_system.step_once_requested)
+        {
+            float step_delta = 1.0f / 60.0f;
+            demo_interaction_system.step_once_requested = false;
+            navigation_system.update(step_delta);
+            navigation_tests_system.update(navigation_system, godot_world, multimeshes_system, step_delta);
+            if (navigation_tests_system.had_agent_removals)
+            {
+                demo_interaction_system.remap_selected_agents(navigation_tests_system.last_agent_removals_new_indices);
+            }
+            if (navigation_tests_system.navigation_tests_scene.streaming_enabled)
+            {
+                demo_camera_controller.apply_streaming_follow(
+                    godot_world,
+                    navigation_tests_system.navigation_tests_scene.streaming_pan_velocity * step_delta);
+            }
         }
         else
         {
@@ -159,7 +182,7 @@ namespace rts
 
         if (navigation_tests_system.scene_just_loaded)
         {
-            demo_camera_controller.reset(godot_world, scene_system.scene);
+            demo_camera_controller.frame_world_bounds(godot_world, scene_system.scene, navigation_system.worldBounds);
             demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system, ui_system.ui_renderer);
             navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             navigation_tests_system.set_obstacles_visible(multimeshes_system, demo_interaction_system.show_obstacles);
@@ -249,7 +272,7 @@ namespace rts
         navigation_tests_system.apply_scene(navigation_system, godot_world, multimeshes_system, scene_system.scene);
         if (!is_headless)
         {
-            demo_camera_controller.reset(godot_world, scene_system.scene);
+            demo_camera_controller.frame_world_bounds(godot_world, scene_system.scene, navigation_system.worldBounds);
             demo_interaction_system.on_scene_loaded(navigation_tests_system, godot_world, multimeshes_system, ui_system.ui_renderer);
             navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
             navigation_tests_system.set_obstacles_visible(multimeshes_system, demo_interaction_system.show_obstacles);

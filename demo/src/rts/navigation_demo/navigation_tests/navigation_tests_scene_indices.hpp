@@ -29,6 +29,10 @@ namespace rts
         static constexpr int LARGE_SCALE_20K = 21;
         static constexpr int LARGE_SCALE_DYNAMIC_OBSTACLES = 22;
         static constexpr int STREAMING_TERRAIN = 23;
+        static constexpr int MULTI_PASS_BATTLEFIELD = 24;
+        static constexpr int DYNAMIC_TOWN_AND_GATES = 25;
+        static constexpr int MIXED_RADIUS_RALLY = 26;
+        static constexpr int LARGE_SCALE_BATTLEFIELD = 27;
     };
 }
 

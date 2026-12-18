@@ -2,6 +2,7 @@
 #define NAVIGATION_TESTS_SCENE_HPP
 
 #include "manual_obstacle_spawner.hpp"
+#include "dynamic_gate_spawner.hpp"
 #include "chained_obstacle_spawner.hpp"
 #include "random_dynamic_obstacles_spawner.hpp"
 #include "random_obstacles_spawner.hpp"
@@ -23,6 +24,7 @@ namespace rts
     struct NavigationTestsScene
     {
         vector<ManualObstacleSpawner> manual_obstacle_spawners;
+        vector<DynamicGateSpawner> dynamic_gate_spawners;
         vector<ChainedObstacleSpawner> chained_obstacle_spawners;
         vector<RandomDynamicObstaclesSpawner> random_dynamic_obstacle_spawners;
         vector<RandomObstaclesSpawner> random_obstacle_spawners;
@@ -73,6 +75,10 @@ namespace rts
         void create_large_scale_20k_scene();
         void create_large_scale_dynamic_obstacles_scene();
         void create_streaming_terrain_scene();
+        void create_multi_pass_battlefield_scene();
+        void create_dynamic_town_and_gates_scene();
+        void create_mixed_radius_rally_scene();
+        void create_interactive_large_scale_battlefield_scene();
         void create_large_scale_battlefield_scene(
             float world_half_extent,
             int zone_grid_cols,

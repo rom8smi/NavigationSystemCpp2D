@@ -25,6 +25,7 @@ namespace rts
         drag_start_screen = Float2(0.0f, 0.0f);
 
         is_paused = false;
+        step_once_requested = false;
         control_selected_agents = false;
         cached_path_solver_mode = -1;
         show_paths = false;
@@ -113,6 +114,7 @@ namespace rts
         update_selection_rect_ui(ui_renderer, Float2(0.0f, 0.0f), Float2(0.0f, 0.0f), false);
 
         is_paused = navigation_tests_system.navigation_tests_scene.starts_paused;
+        step_once_requested = false;
         control_selected_agents =
             navigation_tests_system.current_scene_index == NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER;
         show_paths = navigation_tests_system.navigation_tests_scene.default_show_paths;
@@ -165,6 +167,7 @@ namespace rts
         prev_right_pressed = false;
         right_started_over_ui = false;
         is_paused = false;
+        step_once_requested = false;
         control_selected_agents = false;
         show_paths = false;
         has_manual_target = false;

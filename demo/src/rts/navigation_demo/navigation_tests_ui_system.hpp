@@ -11,13 +11,13 @@
 #include "rts/ui/text_ui_directional_group.hpp"
 #include "rts/ui/button_ui_directional_group.hpp"
 #include "rts/ui/ui_slider.hpp"
+#include "rts/ui/ui_color_rect.hpp"
+#include "rts/ui/ui_rich_text_label.hpp"
 
 namespace rts
 {
     struct NavigationTestsUISystem
     {
-        static constexpr int SCENE_BUTTONS_COUNT = 18;
-        static constexpr int SLIDER_AFTER_BUTTON_INDEX = 18;
         static constexpr int GAME_SPEED_MIN_STEP = 0;
         static constexpr int GAME_SPEED_MAX_STEP = 14;
         static constexpr int GAME_SPEED_DEFAULT_STEP = 7;
@@ -30,16 +30,25 @@ namespace rts
         static constexpr int BUTTON_CROWD_SOLVER_TOGGLE = -16;
         static constexpr int BUTTON_NAVMESH_BUILDER_TOGGLE = -17;
         static constexpr int BUTTON_OBSTACLES_TOGGLE = -18;
+        static constexpr int BUTTON_STEP_ONCE = -19;
+        static constexpr int BUTTON_RESET_SCENE = -20;
+        static constexpr int BUTTON_LEGACY_SCENES_TOGGLE = -21;
 
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;
         ButtonUIDirectionalGroup buttons;
         UISlider game_speed_slider;
+        UIColorRect telemetry_background;
+        UIRichTextLabel telemetry_label;
         SnapshotRecorder snapshot_recorder;
 
         int number_of_buttons;
+        int controls_start_index;
+        int slider_after_button_index;
         vector<string> button_names;
         vector<int> scene_indices;
+        vector<bool> button_is_legacy;
+        bool legacy_scenes_expanded;
         float last_window_width;
         float last_window_height;
         int last_highlighted_scene_index;
@@ -49,18 +58,30 @@ namespace rts
         bool last_highlighted_show_nav_mesh;
         bool last_highlighted_show_obstacles;
         bool last_highlighted_recording;
+        bool last_highlighted_legacy_expanded;
         int last_highlighted_crowd_solver_mode;
         int last_highlighted_nav_mesh_builder_mode;
         bool highlights_initialized;
         bool is_visible;
+        float telemetry_timer;
+        float telemetry_fps_accum;
+        int telemetry_fps_frames;
+        int telemetry_last_fps;
 
         void create(
             GodotUIRenderer &ui_renderer,
             GodotScreenSystem &godot_screen_system);
+        void add_button_definition(const string &label, int scene_index, bool is_legacy);
         void set_button_and_scene_references();
         void create_buttons(
             GodotUIRenderer &ui_renderer,
             GodotScreenSystem &godot_screen_system);
+        void create_telemetry_hud(GodotUIRenderer &ui_renderer);
+        void update_telemetry(
+            GodotUIRenderer &ui_renderer,
+            NavigationSystem &navigation_system,
+            float delta,
+            bool force_refresh);
         void reset_game_speed(GodotUIRenderer &ui_renderer, float &game_speed);
         void update(
             GodotUIRenderer &ui_renderer,
@@ -71,7 +92,8 @@ namespace rts
             MultimeshesSystem &multimeshes_system,
             const MouseMotion &mouse_motion,
             DemoInteractionSystem &demo_interaction_system,
-            float &game_speed);
+            float &game_speed,
+            float delta);
         static float compute_game_speed_from_step(int step);
         static string format_game_speed_label(int step, float speed);
         void update_button_visuals(
@@ -83,6 +105,7 @@ namespace rts
             bool show_nav_mesh,
             bool show_obstacles,
             bool is_recording,
+            bool is_legacy_expanded,
             int crowd_solver_mode,
             int nav_mesh_builder_mode);
         void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);

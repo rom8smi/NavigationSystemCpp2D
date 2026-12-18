@@ -89,6 +89,10 @@ namespace rts
             "large_scale_20k",
             "large_scale_dynamic_obstacles",
             "streaming_terrain",
+            "multi_pass_battlefield",
+            "dynamic_town_and_gates",
+            "mixed_radius_rally",
+            "large_scale_battlefield",
         };
 
         const int entry_indices[] = {
@@ -114,6 +118,10 @@ namespace rts
             NavigationTestsSceneIndices::LARGE_SCALE_20K,
             NavigationTestsSceneIndices::LARGE_SCALE_DYNAMIC_OBSTACLES,
             NavigationTestsSceneIndices::STREAMING_TERRAIN,
+            NavigationTestsSceneIndices::MULTI_PASS_BATTLEFIELD,
+            NavigationTestsSceneIndices::DYNAMIC_TOWN_AND_GATES,
+            NavigationTestsSceneIndices::MIXED_RADIUS_RALLY,
+            NavigationTestsSceneIndices::LARGE_SCALE_BATTLEFIELD,
         };
 
         int entry_count = sizeof(entry_names) / sizeof(entry_names[0]);
@@ -157,6 +165,15 @@ namespace rts
         if (scene_name == "stress")
         {
             for (int i = stress_start; i < stress_end; i++)
+            {
+                out_scene_indices.push_back(entry_indices[i]);
+                out_scene_names.push_back(entry_names[i]);
+            }
+            return true;
+        }
+        if (scene_name == "showcase")
+        {
+            for (int i = 21; i < entry_count; i++)
             {
                 out_scene_indices.push_back(entry_indices[i]);
                 out_scene_names.push_back(entry_names[i]);

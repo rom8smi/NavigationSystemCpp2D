@@ -7,7 +7,7 @@ namespace rts
     {
         camera_size = 100.0f;
         min_camera_size = 10.0f;
-        max_camera_size = 300.0f;
+        max_camera_size = 1500.0f;
         pan_drag_threshold_px = 6.0f;
 
         prev_middle_pressed = false;
@@ -30,6 +30,33 @@ namespace rts
         godot_world.set_camera_position(scene.camera_position);
         godot_world.set_camera_rotation(scene.camera_rotation);
         godot_world.set_camera_size(camera_size);
+    }
+
+    void DemoCameraController::frame_world_bounds(GodotWorld &godot_world, const Scene &scene, const Aabb &world_bounds)
+    {
+        float span_x = world_bounds.maxX - world_bounds.minX;
+        float span_y = world_bounds.maxY - world_bounds.minY;
+        float span = MathUtils::max(span_x, span_y);
+        float center_x = 0.5f * (world_bounds.minX + world_bounds.maxX);
+        float center_y = 0.5f * (world_bounds.minY + world_bounds.maxY);
+
+        camera_size = MathUtils::clamp(span > 1.0f ? span : scene.camera_size, min_camera_size, max_camera_size);
+        clear_pan_state();
+
+        godot_world.set_camera_position(Float3(center_x, scene.camera_position.y, center_y));
+        godot_world.set_camera_rotation(scene.camera_rotation);
+        godot_world.set_camera_size(camera_size);
+    }
+
+    void DemoCameraController::apply_streaming_follow(GodotWorld &godot_world, const Float2 &delta_xz)
+    {
+        if (!is_middle_panning && !is_right_panning)
+        {
+            Float3 cam_pos = godot_world.camera_position;
+            cam_pos.x += delta_xz.x;
+            cam_pos.z += delta_xz.y;
+            godot_world.set_camera_position(cam_pos);
+        }
     }
 
     void DemoCameraController::clear_pan_state()

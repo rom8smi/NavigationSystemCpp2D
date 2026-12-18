@@ -5,6 +5,7 @@
 #include "manual_obstacle_spawner.hpp"
 #include "manual_agent_rectangular_spawner.hpp"
 #include "navigation_tests_scene.hpp"
+#include "dynamic_gate_state.hpp"
 #include "rts/navigation_demo/plane_nav_mesh_drawer.hpp"
 #include "rts/scene/scene.hpp"
 #include "rts/godot_wrapper/godot_world.hpp"
@@ -24,6 +25,9 @@ namespace rts
         Random random;
         PlaneNavMeshDrawer plane_nav_mesh_drawer;
         Rgba obstacle_color;
+        Rgba gate_closed_color;
+        Rgba gate_open_color;
+        vector<DynamicGateState> dynamic_gates;
         NavigationTestsScene navigation_tests_scene;
         int plane_mesh_instance_index;
 
@@ -69,6 +73,14 @@ namespace rts
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system,
             float delta);
+        void update_dynamic_gates(
+            NavigationSystem &navigation_system,
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
+            float delta);
+        void update_gate_mesh(
+            MultimeshesSystem &multimeshes_system,
+            const DynamicGateState &gate);
         void apply_scene(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
@@ -78,13 +90,19 @@ namespace rts
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system);
-        void create_plane_mesh(GodotWorld &godot_world);
+        void create_plane_mesh(GodotWorld &godot_world, const Aabb &world_bounds);
         void create_obstacle_meshes(MultimeshesSystem &multimeshes_system);
         void add_visible_obstacle(
             MultimeshesSystem &multimeshes_system,
             Float2 &position_xz,
             float rotation,
             Float3 &scale);
+        int add_visible_obstacle_with_color(
+            MultimeshesSystem &multimeshes_system,
+            Float2 &position_xz,
+            float rotation,
+            Float3 &scale,
+            const Rgba &color);
         void create_navmesh_obstacles(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world);
@@ -105,6 +123,7 @@ namespace rts
             Obstacle &unextended_obstacle,
             NavigationSystem &navigation_system);
         void refresh_navmesh(NavigationSystem &navigation_system, GodotWorld &godot_world);
+        void refresh_navmesh_walkability(NavigationSystem &navigation_system, GodotWorld &godot_world);
         void create_all_nav_mesh_drawers(NavigationSystem &navigation_system, GodotWorld &godot_world);
         void set_nav_mesh_visible(GodotWorld &godot_world, bool visible);
         void set_obstacles_visible(MultimeshesSystem &multimeshes_system, bool visible);

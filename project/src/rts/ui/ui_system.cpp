@@ -39,7 +39,8 @@ namespace rts
             multimeshes_system,
             mouse_motion,
             demo_interaction_system,
-            game_speed);
+            game_speed,
+            delta);
     }
 
     void UISystem::apply_scene(

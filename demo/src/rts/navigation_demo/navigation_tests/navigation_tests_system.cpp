@@ -1,5 +1,7 @@
 #include "navigation_tests_system.hpp"
+#include "navigation_tests_scene_indices.hpp"
 #include "rts/math/vector_utils.hpp"
+#include "rts/math/math_utils.hpp"
 #include "rts/navigation/obstacle_utils.hpp"
 #include "rts/navigation/obstacles_kd_tree.hpp"
 #include "rts/math/angle_utils.hpp"
@@ -25,6 +27,8 @@ namespace rts
         static_obstacle_meshes_offset = 0;
         streaming_camera_center = Float2(0.0f, 0.0f);
         obstacle_color = Rgba(0.53f, 0.42f, 0.235f, 1.0f);
+        gate_closed_color = Rgba(0.32f, 0.28f, 0.34f, 1.0f);
+        gate_open_color = Rgba(0.20f, 0.62f, 0.36f, 1.0f);
     }
 
     int NavigationTestsSystem::create_standard_multimesh(
@@ -69,6 +73,7 @@ namespace rts
 
         sync_agents_to_multimesh(navigation_system, multimeshes_system);
 
+        update_dynamic_gates(navigation_system, godot_world, multimeshes_system, delta);
         update_random_dynamic_obstacles(navigation_system, godot_world, multimeshes_system, delta);
         update_random_dynamic_agents(navigation_system, multimeshes_system, delta);
 
@@ -77,6 +82,7 @@ namespace rts
             streaming_camera_center += navigation_tests_scene.streaming_pan_velocity * delta;
             if (navigation_system.update_streaming_world_bounds(streaming_camera_center))
             {
+                create_plane_mesh(godot_world, navigation_system.worldBounds);
                 refresh_navmesh(navigation_system, godot_world);
             }
         }
@@ -378,6 +384,81 @@ namespace rts
         }
     }
 
+    void NavigationTestsSystem::update_dynamic_gates(
+        NavigationSystem &navigation_system,
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
+        float delta)
+    {
+        int gates_count = dynamic_gates.size();
+        if (gates_count == 0)
+        {
+            return;
+        }
+
+        bool any_toggled = false;
+        int obstacles_count = navigation_system.obstacles.size();
+        int unextended_count = navigation_system.unextended_obstacles.size();
+
+        for (int i = 0; i < gates_count; i++)
+        {
+            if (dynamic_gates[i].toggle_interval > 0.0f)
+            {
+                dynamic_gates[i].time_passed += delta;
+                int toggle_steps = 0;
+                int max_toggle_steps = 16;
+                while (dynamic_gates[i].time_passed >= dynamic_gates[i].toggle_interval && toggle_steps < max_toggle_steps)
+                {
+                    dynamic_gates[i].time_passed -= dynamic_gates[i].toggle_interval;
+                    dynamic_gates[i].is_open = !dynamic_gates[i].is_open;
+                    int obs_idx = dynamic_gates[i].obstacle_index;
+                    if (obs_idx >= 0 && obs_idx < obstacles_count)
+                    {
+                        navigation_system.obstacles[obs_idx].is_walkability_enabled = !dynamic_gates[i].is_open;
+                    }
+                    if (obs_idx >= 0 && obs_idx < unextended_count)
+                    {
+                        navigation_system.unextended_obstacles[obs_idx].is_walkability_enabled = !dynamic_gates[i].is_open;
+                    }
+                    update_gate_mesh(multimeshes_system, dynamic_gates[i]);
+                    any_toggled = true;
+                    toggle_steps++;
+                }
+                if (toggle_steps >= max_toggle_steps)
+                {
+                    dynamic_gates[i].time_passed = 0.0f;
+                }
+            }
+        }
+
+        if (any_toggled)
+        {
+            multimeshes_system.set_buffer(obstacles_multimesh_index);
+            refresh_navmesh_walkability(navigation_system, godot_world);
+        }
+    }
+
+    void NavigationTestsSystem::update_gate_mesh(
+        MultimeshesSystem &multimeshes_system,
+        const DynamicGateState &gate)
+    {
+        if (gate.visible_mesh_index < 0)
+        {
+            return;
+        }
+
+        Float3 scale = gate.is_open
+            ? Float3(gate.size.x, 0.08f, gate.size.z)
+            : gate.size;
+        float pos_y = gate.is_open ? 0.04f : (gate.size.y * 0.5f);
+        Float3 position = Float3(gate.center.x, pos_y, gate.center.y);
+        Float3x3 basis = Float3x3::from_scale(scale);
+        Rgba color = gate.is_open ? gate_open_color : gate_closed_color;
+
+        multimeshes_system.multimeshes[obstacles_multimesh_index].update_instance_position_basis(gate.visible_mesh_index, position, basis);
+        multimeshes_system.multimeshes[obstacles_multimesh_index].update_instance_color(gate.visible_mesh_index, color);
+    }
+
     void NavigationTestsSystem::apply_scene(
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
@@ -388,7 +469,7 @@ namespace rts
 
         if (run_navigation_tests)
         {
-            current_scene_index = 0;
+            current_scene_index = NavigationTestsSceneIndices::MULTI_PASS_BATTLEFIELD;
             create_all(navigation_system, godot_world, multimeshes_system);
             scene_just_loaded = true;
         }
@@ -399,7 +480,7 @@ namespace rts
         GodotWorld &godot_world,
         MultimeshesSystem &multimeshes_system)
     {
-        create_plane_mesh(godot_world);
+        dynamic_gates.clear();
         navigation_tests_scene.create_scene_properties(current_scene_index);
         if (navigation_tests_scene.streaming_enabled)
         {
@@ -418,6 +499,7 @@ namespace rts
         }
         create_obstacle_meshes(multimeshes_system);
         create_navmesh_obstacles(navigation_system, godot_world);
+        create_plane_mesh(godot_world, navigation_system.worldBounds);
         create_random_obstacles(navigation_system, godot_world, multimeshes_system);
         static_obstacles_offset = navigation_system.obstacles.size();
         static_obstacle_meshes_offset = multimeshes_system.multimeshes[obstacles_multimesh_index].get_used_instance_count();
@@ -426,17 +508,23 @@ namespace rts
         create_all_agents(navigation_system, multimeshes_system);
     }
 
-    void NavigationTestsSystem::create_plane_mesh(GodotWorld &godot_world)
+    void NavigationTestsSystem::create_plane_mesh(GodotWorld &godot_world, const Aabb &world_bounds)
     {
         if (plane_mesh_instance_index != -1)
         {
             godot_world.destroy_mesh_instance(plane_mesh_instance_index);
         }
 
+        float size_x = MathUtils::max(100.0f, world_bounds.maxX - world_bounds.minX);
+        float size_z = MathUtils::max(100.0f, world_bounds.maxY - world_bounds.minY);
+        float center_x = 0.5f * (world_bounds.minX + world_bounds.maxX);
+        float center_z = 0.5f * (world_bounds.minY + world_bounds.maxY);
+
         Rgba color = Rgba(0.5f, 0.6f, 0.2f, 1.0f);
-        int plane_mesh_index = godot_world.create_quad_mesh_xz(100.0f, 100.0f, true);
+        int plane_mesh_index = godot_world.create_quad_mesh_xz(size_x, size_z, true);
         int material_index = godot_world.create_standard_material(color, false, false, false, false, false);
         plane_mesh_instance_index = godot_world.create_mesh_instance(plane_mesh_index);
+        godot_world.set_mesh_instance_position(plane_mesh_instance_index, Float3(center_x, 0.0f, center_z));
         godot_world.set_mesh_instance_material_override(plane_mesh_instance_index, material_index);
     }
 
@@ -481,6 +569,30 @@ namespace rts
             }
         }
 
+        int dynamic_gate_spawners_count = navigation_tests_scene.dynamic_gate_spawners.size();
+        for (int i = 0; i < dynamic_gate_spawners_count; i++)
+        {
+            Float2 gate_center = navigation_tests_scene.dynamic_gate_spawners[i].center;
+            Float3 gate_size = navigation_tests_scene.dynamic_gate_spawners[i].size;
+            bool starts_open = navigation_tests_scene.dynamic_gate_spawners[i].starts_open;
+            int mesh_idx = add_visible_obstacle_with_color(
+                multimeshes_system,
+                gate_center,
+                0.0f,
+                gate_size,
+                starts_open ? gate_open_color : gate_closed_color);
+            DynamicGateState gate_state;
+            gate_state.obstacle_index = -1;
+            gate_state.visible_mesh_index = mesh_idx;
+            gate_state.center = gate_center;
+            gate_state.size = gate_size;
+            gate_state.toggle_interval = navigation_tests_scene.dynamic_gate_spawners[i].toggle_interval;
+            gate_state.time_passed = navigation_tests_scene.dynamic_gate_spawners[i].phase_offset;
+            gate_state.is_open = starts_open;
+            update_gate_mesh(multimeshes_system, gate_state);
+            dynamic_gates.push_back(gate_state);
+        }
+
         multimeshes_system.set_buffer(obstacles_multimesh_index);
     }
 
@@ -489,6 +601,21 @@ namespace rts
         Float2 &position_xz,
         float rotation,
         Float3 &scale)
+    {
+        add_visible_obstacle_with_color(
+            multimeshes_system,
+            position_xz,
+            rotation,
+            scale,
+            obstacle_color);
+    }
+
+    int NavigationTestsSystem::add_visible_obstacle_with_color(
+        MultimeshesSystem &multimeshes_system,
+        Float2 &position_xz,
+        float rotation,
+        Float3 &scale,
+        const Rgba &color)
     {
         int index_on_multimesh = multimeshes_system.multimeshes[obstacles_multimesh_index].get_used_instance_count();
         int multi_mesh_count = index_on_multimesh + 1;
@@ -504,7 +631,8 @@ namespace rts
         basis = Float3x3::rotated(full_rotation, basis);
 
         multimeshes_system.multimeshes[obstacles_multimesh_index].update_instance_position_basis(index_on_multimesh, position, basis);
-        multimeshes_system.multimeshes[obstacles_multimesh_index].update_instance_color(index_on_multimesh, obstacle_color);
+        multimeshes_system.multimeshes[obstacles_multimesh_index].update_instance_color(index_on_multimesh, color);
+        return index_on_multimesh;
     }
 
     void NavigationTestsSystem::create_navmesh_obstacles(
@@ -587,6 +715,34 @@ namespace rts
                     false,
                     false,
                     navigation_system);
+            }
+        }
+
+        int dynamic_gate_spawners_count = navigation_tests_scene.dynamic_gate_spawners.size();
+        int dynamic_gates_count = dynamic_gates.size();
+        for (int i = 0; i < dynamic_gate_spawners_count; i++)
+        {
+            Float2 gate_center = navigation_tests_scene.dynamic_gate_spawners[i].center;
+            Float3 gate_size = navigation_tests_scene.dynamic_gate_spawners[i].size;
+            bool starts_open = navigation_tests_scene.dynamic_gate_spawners[i].starts_open;
+            if (try_add_obstacle(
+                    gate_center,
+                    gate_size,
+                    1.0f,
+                    0.0f,
+                    false,
+                    false,
+                    navigation_system))
+            {
+                int obs_idx = (int)navigation_system.obstacles.size() - 1;
+                navigation_system.obstacles[obs_idx].is_dynamic_walkability = true;
+                navigation_system.obstacles[obs_idx].is_walkability_enabled = !starts_open;
+                navigation_system.unextended_obstacles[obs_idx].is_dynamic_walkability = true;
+                navigation_system.unextended_obstacles[obs_idx].is_walkability_enabled = !starts_open;
+                if (i < dynamic_gates_count)
+                {
+                    dynamic_gates[i].obstacle_index = obs_idx;
+                }
             }
         }
     }
@@ -694,11 +850,25 @@ namespace rts
         }
     }
 
+    void NavigationTestsSystem::refresh_navmesh_walkability(
+        NavigationSystem &navigation_system,
+        GodotWorld &godot_world)
+    {
+        navigation_system.update_nav_mesh_walkability(navigation_system.obstacles, "dynamic_gate_toggle");
+        if (navigation_system.navMesh.last_build_changed)
+        {
+            navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
+            create_all_nav_mesh_drawers(navigation_system, godot_world);
+        }
+    }
+
     void NavigationTestsSystem::create_all_nav_mesh_drawers(
         NavigationSystem &navigation_system,
         GodotWorld &godot_world)
     {
-        float terrain_size = 100.0f;
+        float span_x = navigation_system.worldBounds.maxX - navigation_system.worldBounds.minX;
+        float span_y = navigation_system.worldBounds.maxY - navigation_system.worldBounds.minY;
+        float world_span = MathUtils::max(100.0f, MathUtils::max(span_x, span_y));
         int resolution = 20;
 
         plane_nav_mesh_drawer.create_nav_mesh_drawers = true;
@@ -707,13 +877,14 @@ namespace rts
         plane_nav_mesh_drawer.walkable_mesh_color = Rgba(0.0f, 0.4f, 0.8f, 1.0f);
         plane_nav_mesh_drawer.unwalkable_mesh_color = Rgba(0.8f, 0.4f, 0.0f, 1.0f);
 
-        plane_nav_mesh_drawer.line_width = 0.2f;
+        plane_nav_mesh_drawer.line_width = MathUtils::max(0.2f, world_span * 0.002f);
 
-        plane_nav_mesh_drawer.create_walkable_mesh_drawer(terrain_size, resolution, navigation_system.navMesh, godot_world);
+        plane_nav_mesh_drawer.create_walkable_mesh_drawer(world_span, resolution, navigation_system.navMesh, godot_world);
+        plane_nav_mesh_drawer.create_tile_state_drawers(navigation_system.navMesh, world_span, godot_world);
         if (navigation_system.obstacles.size() > 0)
         {
-            plane_nav_mesh_drawer.create_unwalkable_mesh_drawer(terrain_size, resolution, navigation_system.navMesh, godot_world);
-            plane_nav_mesh_drawer.create_obstacles_mesh_drawer(terrain_size, resolution, navigation_system.obstacles, godot_world);
+            plane_nav_mesh_drawer.create_unwalkable_mesh_drawer(world_span, resolution, navigation_system.navMesh, godot_world);
+            plane_nav_mesh_drawer.create_obstacles_mesh_drawer(world_span, resolution, navigation_system.obstacles, godot_world);
         }
         else
         {
@@ -953,6 +1124,7 @@ namespace rts
             }
 
             navigation_tests_scene.reset();
+            dynamic_gates.clear();
 
             current_scene_index = -1;
             number_of_agents = 0;

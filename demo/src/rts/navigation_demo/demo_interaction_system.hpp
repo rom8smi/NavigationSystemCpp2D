@@ -47,6 +47,7 @@ namespace rts
         Float2 drag_start_screen;
 
         bool is_paused;
+        bool step_once_requested;
         bool control_selected_agents;
         bool show_paths;
         bool show_nav_mesh;

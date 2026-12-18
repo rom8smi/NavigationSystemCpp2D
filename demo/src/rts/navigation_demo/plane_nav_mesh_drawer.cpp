@@ -1,6 +1,8 @@
 #include "plane_nav_mesh_drawer.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/math/heap_sort.hpp"
+#include "rts/math/math_utils.hpp"
+#include "rts/navigation/nav_mesh_builder_mode.hpp"
 
 namespace rts
 {
@@ -26,33 +28,22 @@ namespace rts
 
         reset_walkable_mesh_drawer(godot_world);
 
-        vector<Mesh> line_meshes;
+        Mesh final_mesh;
+        float half_width = 0.5f * line_width;
 
         vector<DelaunatorEdge> edges = navMesh.delaunator.GetEdges();
         int edges_count = edges.size();
+        int walk_count = navMesh.edgesWalkability.size();
         for (int i = 0; i < edges_count; i++)
         {
             int edgeIndex = edges[i].index;
 
-            if (navMesh.edgesWalkability[edgeIndex])
+            if (edgeIndex >= 0 && edgeIndex < walk_count && navMesh.edgesWalkability[edgeIndex])
             {
                 int p = edges[i].p;
                 int q = edges[i].q;
-
-                vector<Float2> line{
-                    navMesh.allPoints[p],
-                    navMesh.allPoints[q]};
-
-                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line, 0.05f));
+                append_flat_line_quad(final_mesh, navMesh.allPoints[p], navMesh.allPoints[q], half_width, 0.05f);
             }
-        }
-
-        Mesh final_mesh = merge_line_meshes(line_meshes);
-
-        int line_meshes_count = line_meshes.size();
-        for (int i = 0; i < line_meshes_count; i++)
-        {
-            line_meshes[i].clear();
         }
 
         if (final_mesh.vertices.size() > 0)
@@ -76,33 +67,22 @@ namespace rts
 
         reset_unwalkable_mesh_drawer(godot_world);
 
-        vector<Mesh> line_meshes;
+        Mesh final_mesh;
+        float half_width = 0.5f * line_width;
 
         vector<DelaunatorEdge> edges = navMesh.delaunator.GetEdges();
         int edges_count = edges.size();
+        int walk_count = navMesh.edgesWalkability.size();
         for (int i = 0; i < edges_count; i++)
         {
             int edgeIndex = edges[i].index;
 
-            if (!navMesh.edgesWalkability[edgeIndex])
+            if (edgeIndex >= 0 && edgeIndex < walk_count && !navMesh.edgesWalkability[edgeIndex])
             {
                 int p = edges[i].p;
                 int q = edges[i].q;
-
-                vector<Float2> line{
-                    navMesh.allPoints[p],
-                    navMesh.allPoints[q]};
-
-                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line, 0.1f));
+                append_flat_line_quad(final_mesh, navMesh.allPoints[p], navMesh.allPoints[q], half_width, 0.1f);
             }
-        }
-
-        Mesh final_mesh = merge_line_meshes(line_meshes);
-
-        int line_meshes_count = line_meshes.size();
-        for (int i = 0; i < line_meshes_count; i++)
-        {
-            line_meshes[i].clear();
         }
 
         if (final_mesh.vertices.size() > 0)
@@ -126,7 +106,8 @@ namespace rts
 
         reset_obstacles_mesh_drawer(godot_world);
 
-        vector<Mesh> line_meshes;
+        Mesh final_mesh;
+        float half_width = 0.5f * line_width;
 
         int obstacles_count = obstacles.size();
         for (int i = 0; i < obstacles_count; i++)
@@ -141,20 +122,13 @@ namespace rts
                     j_next = 0;
                 }
 
-                vector<Float2> line{
+                append_flat_line_quad(
+                    final_mesh,
                     obstacles[i].obstacleCorners[j],
-                    obstacles[i].obstacleCorners[j_next]};
-
-                line_meshes.push_back(create_drawer_line(terrain_size, resolution, line, 0.15f));
+                    obstacles[i].obstacleCorners[j_next],
+                    half_width,
+                    0.15f);
             }
-        }
-
-        Mesh final_mesh = merge_line_meshes(line_meshes);
-
-        int line_meshes_count = line_meshes.size();
-        for (int i = 0; i < line_meshes_count; i++)
-        {
-            line_meshes[i].clear();
         }
 
         if (final_mesh.vertices.size() > 0)
@@ -167,6 +141,161 @@ namespace rts
             obstacles_mesh.push_back(mesh_instance_index);
         }
         final_mesh.clear();
+    }
+
+    void PlaneNavMeshDrawer::create_tile_state_drawers(NavMesh &navMesh, float world_span, GodotWorld &godot_world)
+    {
+        reset_tile_state_drawers(godot_world);
+
+        if (!create_nav_mesh_drawers ||
+            navMesh.builder_mode != NavMeshBuilderMode::TILED_FIXED_POINT ||
+            !navMesh.tiled_fixed_point_builder.has_grid)
+        {
+            return;
+        }
+
+        int tiles_count = navMesh.tiled_fixed_point_builder.tiles.size();
+        if (tiles_count == 0)
+        {
+            return;
+        }
+
+        int geom_dirty_count = navMesh.tiled_fixed_point_builder.tile_geom_dirty.size();
+        int walk_dirty_count = navMesh.tiled_fixed_point_builder.tile_walk_dirty.size();
+        float border_width = MathUtils::max(0.35f, world_span * 0.0035f);
+        float half_border = border_width * 0.5f;
+        float fill_inset = MathUtils::max(0.15f, border_width * 0.5f);
+
+        Mesh dirty_fill;
+        Mesh walk_fill;
+        Mesh reused_fill;
+        Mesh dirty_border;
+        Mesh walk_border;
+        Mesh reused_border;
+
+        for (int t = 0; t < tiles_count; t++)
+        {
+            Aabb tb = navMesh.tiled_fixed_point_builder.tiles[t].bounds;
+            bool is_dirty = (t < geom_dirty_count && navMesh.tiled_fixed_point_builder.tile_geom_dirty[t] != 0);
+            bool is_walk = (!is_dirty && t < walk_dirty_count && navMesh.tiled_fixed_point_builder.tile_walk_dirty[t] != 0);
+
+            float fill_min_x = tb.minX + fill_inset;
+            float fill_max_x = tb.maxX - fill_inset;
+            float fill_min_y = tb.minY + fill_inset;
+            float fill_max_y = tb.maxY - fill_inset;
+
+            Float2 c0 = Float2(tb.minX + half_border, tb.minY + half_border);
+            Float2 c1 = Float2(tb.maxX - half_border, tb.minY + half_border);
+            Float2 c2 = Float2(tb.maxX - half_border, tb.maxY - half_border);
+            Float2 c3 = Float2(tb.minX + half_border, tb.maxY - half_border);
+
+            if (is_dirty)
+            {
+                append_flat_rect_quad(dirty_fill, fill_min_x, fill_max_x, fill_min_y, fill_max_y, 0.02f);
+                append_flat_line_quad(dirty_border, c0, c1, half_border, 0.04f);
+                append_flat_line_quad(dirty_border, c1, c2, half_border, 0.04f);
+                append_flat_line_quad(dirty_border, c2, c3, half_border, 0.04f);
+                append_flat_line_quad(dirty_border, c3, c0, half_border, 0.04f);
+            }
+            else if (is_walk)
+            {
+                append_flat_rect_quad(walk_fill, fill_min_x, fill_max_x, fill_min_y, fill_max_y, 0.02f);
+                append_flat_line_quad(walk_border, c0, c1, half_border, 0.04f);
+                append_flat_line_quad(walk_border, c1, c2, half_border, 0.04f);
+                append_flat_line_quad(walk_border, c2, c3, half_border, 0.04f);
+                append_flat_line_quad(walk_border, c3, c0, half_border, 0.04f);
+            }
+            else
+            {
+                append_flat_rect_quad(reused_fill, fill_min_x, fill_max_x, fill_min_y, fill_max_y, 0.02f);
+                append_flat_line_quad(reused_border, c0, c1, half_border, 0.04f);
+                append_flat_line_quad(reused_border, c1, c2, half_border, 0.04f);
+                append_flat_line_quad(reused_border, c2, c3, half_border, 0.04f);
+                append_flat_line_quad(reused_border, c3, c0, half_border, 0.04f);
+            }
+        }
+
+        add_translucent_mesh_instance(reused_fill, Rgba(0.15f, 0.82f, 0.35f, 0.09f), godot_world);
+        add_translucent_mesh_instance(walk_fill, Rgba(0.08f, 0.85f, 0.98f, 0.24f), godot_world);
+        add_translucent_mesh_instance(dirty_fill, Rgba(1.0f, 0.58f, 0.08f, 0.24f), godot_world);
+        add_translucent_mesh_instance(reused_border, Rgba(0.22f, 0.78f, 0.38f, 0.55f), godot_world);
+        add_translucent_mesh_instance(walk_border, Rgba(0.10f, 0.90f, 1.0f, 0.92f), godot_world);
+        add_translucent_mesh_instance(dirty_border, Rgba(1.0f, 0.65f, 0.08f, 0.90f), godot_world);
+    }
+
+    void PlaneNavMeshDrawer::add_translucent_mesh_instance(Mesh &mesh, const Rgba &color, GodotWorld &godot_world)
+    {
+        if (mesh.vertices.size() == 0)
+        {
+            return;
+        }
+        int mesh_index = godot_world.create_rts_mesh(mesh);
+        int material_index = godot_world.create_standard_material(color, true, true, false, false, false);
+        int mesh_instance_index = godot_world.create_mesh_instance(mesh_index);
+        godot_world.set_mesh_instance_material_override(mesh_instance_index, material_index);
+        if (!is_visible)
+        {
+            godot_world.set_mesh_instance_visible(mesh_instance_index, false);
+        }
+        tile_state_meshes.push_back(mesh_instance_index);
+        mesh.clear();
+    }
+
+    void PlaneNavMeshDrawer::append_flat_line_quad(Mesh &target_mesh, const Float2 &p1, const Float2 &p2, float half_width, float y_offset)
+    {
+        float dx = p2.x - p1.x;
+        float dy = p2.y - p1.y;
+        float len_sqr = dx * dx + dy * dy;
+        if (len_sqr < 0.000001f)
+        {
+            return;
+        }
+        float inv_len = 1.0f / MathUtils::sqrt(len_sqr);
+        float px = -dy * inv_len * half_width;
+        float py = dx * inv_len * half_width;
+
+        int v_base = target_mesh.vertices.size();
+        target_mesh.vertices.push_back(Float3(p1.x + px, y_offset, p1.y + py));
+        target_mesh.vertices.push_back(Float3(p1.x - px, y_offset, p1.y - py));
+        target_mesh.vertices.push_back(Float3(p2.x + px, y_offset, p2.y + py));
+        target_mesh.vertices.push_back(Float3(p2.x - px, y_offset, p2.y - py));
+
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+
+        target_mesh.triangles.push_back(v_base);
+        target_mesh.triangles.push_back(v_base + 1);
+        target_mesh.triangles.push_back(v_base + 3);
+        target_mesh.triangles.push_back(v_base);
+        target_mesh.triangles.push_back(v_base + 3);
+        target_mesh.triangles.push_back(v_base + 2);
+    }
+
+    void PlaneNavMeshDrawer::append_flat_rect_quad(Mesh &target_mesh, float min_x, float max_x, float min_y, float max_y, float y_offset)
+    {
+        if (max_x <= min_x || max_y <= min_y)
+        {
+            return;
+        }
+        int v_base = target_mesh.vertices.size();
+        target_mesh.vertices.push_back(Float3(min_x, y_offset, min_y));
+        target_mesh.vertices.push_back(Float3(max_x, y_offset, min_y));
+        target_mesh.vertices.push_back(Float3(min_x, y_offset, max_y));
+        target_mesh.vertices.push_back(Float3(max_x, y_offset, max_y));
+
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+        target_mesh.uvs.push_back(Float2(0.0f, 0.0f));
+
+        target_mesh.triangles.push_back(v_base);
+        target_mesh.triangles.push_back(v_base + 1);
+        target_mesh.triangles.push_back(v_base + 3);
+        target_mesh.triangles.push_back(v_base);
+        target_mesh.triangles.push_back(v_base + 3);
+        target_mesh.triangles.push_back(v_base + 2);
     }
 
     Mesh PlaneNavMeshDrawer::merge_line_meshes(vector<Mesh> &line_meshes)
@@ -321,6 +450,7 @@ namespace rts
         reset_walkable_mesh_drawer(godot_world);
         reset_unwalkable_mesh_drawer(godot_world);
         reset_obstacles_mesh_drawer(godot_world);
+        reset_tile_state_drawers(godot_world);
     }
 
     void PlaneNavMeshDrawer::set_visible(GodotWorld &godot_world, bool visible)
@@ -343,6 +473,12 @@ namespace rts
         for (int i = 0; i < obstacles_count; i++)
         {
             godot_world.set_mesh_instance_visible(obstacles_mesh[i], visible);
+        }
+
+        int tile_state_count = tile_state_meshes.size();
+        for (int i = 0; i < tile_state_count; i++)
+        {
+            godot_world.set_mesh_instance_visible(tile_state_meshes[i], visible);
         }
     }
 
@@ -374,5 +510,15 @@ namespace rts
             godot_world.destroy_mesh_instance(obstacles_mesh[i]);
         }
         obstacles_mesh.clear();
+    }
+
+    void PlaneNavMeshDrawer::reset_tile_state_drawers(GodotWorld &godot_world)
+    {
+        int tile_state_count = tile_state_meshes.size();
+        for (int i = 0; i < tile_state_count; i++)
+        {
+            godot_world.destroy_mesh_instance(tile_state_meshes[i]);
+        }
+        tile_state_meshes.clear();
     }
 }

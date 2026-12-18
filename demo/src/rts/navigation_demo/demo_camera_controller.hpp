@@ -5,6 +5,7 @@
 #include "rts/input/mouse_motion.hpp"
 #include "rts/input/input_state.hpp"
 #include "rts/scene/scene.hpp"
+#include "rts/navigation/aabb.hpp"
 
 namespace rts
 {
@@ -28,6 +29,8 @@ namespace rts
 
         DemoCameraController();
         void reset(GodotWorld &godot_world, const Scene &scene);
+        void frame_world_bounds(GodotWorld &godot_world, const Scene &scene, const Aabb &world_bounds);
+        void apply_streaming_follow(GodotWorld &godot_world, const Float2 &delta_xz);
         void clear_pan_state();
         void update(
             GodotWorld &godot_world,
