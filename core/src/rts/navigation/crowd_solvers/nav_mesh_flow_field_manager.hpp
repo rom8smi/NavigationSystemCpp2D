@@ -2,6 +2,7 @@
 #define RTS_NAV_MESH_FLOW_FIELD_MANAGER_HPP
 
 #include "rts/math/float2.hpp"
+#include <cstdint>
 #include <vector>
 #include "../agent.hpp"
 #include "../nav_mesh.hpp"
@@ -24,8 +25,7 @@ namespace rts
         float max_congestion_multiplier;
         float goal_cluster_cell_size;
 
-        int last_nav_mesh_build_version;
-        int last_synced_incremental_epoch;
+        bool has_synced_nav_mesh;
         int current_step;
         int macro_discovery_interval;
         int last_macro_discovery_step;
@@ -86,7 +86,7 @@ namespace rts
 
         vector<float> agent_cached_dest_x;
         vector<float> agent_cached_dest_y;
-        vector<int> agent_cached_goal_version;
+        vector<uint8_t> agent_cached_goal_valid;
         vector<int> agent_cached_goal_triangle;
         vector<Float2> agent_cached_resolved_goal;
         vector<unsigned char> agent_cached_goal_clamped;
@@ -126,7 +126,7 @@ namespace rts
         vector<int> agent_meso_cache_tri;
         vector<int> agent_meso_cache_slot;
         vector<int> agent_meso_cache_rebuilt_step;
-        vector<int> agent_meso_cache_version;
+        vector<uint8_t> agent_meso_cache_valid;
         vector<int> agent_meso_cache_countdown;
         vector<Float2> agent_meso_cache_target;
 
@@ -148,6 +148,7 @@ namespace rts
 
         NavMeshFlowFieldManager();
         void Reset();
+        void RebaseStepCounters();
         void SyncWithNavMesh(NavMesh &nav_mesh);
         bool IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const;
         void EnsureHalfedgeLengths(NavMesh &nav_mesh);

@@ -34,7 +34,6 @@ namespace rts
 
         bool has_static_cache;
         int cached_static_count;
-        int cached_static_version;
         vector<Aabb> cached_static_aabbs;
         vector<uint64_t> cached_static_geom_hashes;
 
@@ -93,7 +92,6 @@ namespace rts
 
         bool has_static_tile_cache;
         int cached_static_tile_count;
-        int cached_static_tile_version;
         vector<int> cached_static_tile_offsets;
         vector<int> cached_static_tile_indices;
 
@@ -111,7 +109,6 @@ namespace rts
         vector<unsigned char> temp_sorted_walk_states;
 
         bool slotted_mesh_valid;
-        int incremental_epoch;
         bool last_build_was_incremental;
         int active_points_count;
         int active_triangles_count;
@@ -250,7 +247,6 @@ namespace rts
             vector<Obstacle> &obstacles,
             Aabb &bounds,
             int static_obstacles_count,
-            int static_obstacles_version,
             const string &reason);
 
         void AssembleAndStitch(
@@ -296,7 +292,6 @@ namespace rts
             vector<Obstacle> &obstacles,
             Aabb &bounds,
             int static_obstacles_count,
-            int static_obstacles_version,
             const string &reason,
             Delaunator &out_delaunator,
             vector<Float2> &out_points,
@@ -443,7 +438,6 @@ namespace rts
             vector<Obstacle> &obstacles,
             Aabb &bounds,
             int static_obstacles_count,
-            int static_obstacles_version,
             const string &reason,
             Delaunator &out_delaunator,
             vector<Float2> &out_points,
@@ -457,7 +451,6 @@ namespace rts
         int UpdateWalkabilityOnlySlotted(
             vector<Obstacle> &obstacles,
             int static_obstacles_count,
-            int static_obstacles_version,
             const string &reason,
             Delaunator &out_delaunator,
             vector<Float2> &out_points,
@@ -471,7 +464,6 @@ namespace rts
         int UpdateWalkabilityOnly(
             vector<Obstacle> &obstacles,
             int static_obstacles_count,
-            int static_obstacles_version,
             const string &reason,
             Delaunator &out_delaunator,
             vector<Float2> &out_points,

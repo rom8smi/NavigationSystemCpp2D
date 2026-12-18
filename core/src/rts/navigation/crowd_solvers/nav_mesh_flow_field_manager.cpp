@@ -17,8 +17,7 @@ namespace rts
         max_congestion_multiplier = 1.00f;
         goal_cluster_cell_size = 8.0f;
 
-        last_nav_mesh_build_version = -1;
-        last_synced_incremental_epoch = -1;
+        has_synced_nav_mesh = false;
         current_step = 0;
         macro_discovery_interval = 6;
         last_macro_discovery_step = -1000;
@@ -50,8 +49,7 @@ namespace rts
 
     void NavMeshFlowFieldManager::Reset()
     {
-        last_nav_mesh_build_version = -1;
-        last_synced_incremental_epoch = -1;
+        has_synced_nav_mesh = false;
         current_step = 0;
         last_macro_discovery_step = -1000;
         last_prepared_agents_count = -1;
@@ -181,7 +179,7 @@ namespace rts
         agent_goal_clamped.clear();
         agent_cached_dest_x.clear();
         agent_cached_dest_y.clear();
-        agent_cached_goal_version.clear();
+        agent_cached_goal_valid.clear();
         agent_cached_goal_triangle.clear();
         agent_cached_resolved_goal.clear();
         agent_cached_goal_clamped.clear();
@@ -190,7 +188,7 @@ namespace rts
         agent_meso_cache_tri.clear();
         agent_meso_cache_slot.clear();
         agent_meso_cache_rebuilt_step.clear();
-        agent_meso_cache_version.clear();
+        agent_meso_cache_valid.clear();
         agent_meso_cache_countdown.clear();
         agent_meso_cache_target.clear();
         agent_stuck_anchor_pos.clear();
@@ -448,24 +446,81 @@ namespace rts
         macro_edge_starts[macro_regions_count] = macro_edge_targets.size();
     }
 
+    void NavMeshFlowFieldManager::RebaseStepCounters()
+    {
+        int shift = current_step - 100000;
+        if (shift <= 0)
+        {
+            return;
+        }
+        current_step -= shift;
+        last_macro_discovery_step -= shift;
+        if (last_macro_discovery_step < -1000)
+        {
+            last_macro_discovery_step = -1000;
+        }
+        int tri_steps_count = triangle_smoothed_congestion_step.size();
+        for (int i = 0; i < tri_steps_count; i++)
+        {
+            int v = triangle_smoothed_congestion_step[i] - shift;
+            triangle_smoothed_congestion_step[i] = v > 0 ? v : 0;
+        }
+        int region_steps_count = macro_region_smoothed_step.size();
+        for (int i = 0; i < region_steps_count; i++)
+        {
+            int v = macro_region_smoothed_step[i] - shift;
+            macro_region_smoothed_step[i] = v > 0 ? v : 0;
+        }
+        int meso_steps_count = agent_meso_cache_rebuilt_step.size();
+        for (int i = 0; i < meso_steps_count; i++)
+        {
+            if (agent_meso_cache_rebuilt_step[i] >= 0)
+            {
+                int v = agent_meso_cache_rebuilt_step[i] - shift;
+                agent_meso_cache_rebuilt_step[i] = v > 0 ? v : 0;
+            }
+        }
+        int cooldown_count = agent_astar_fallback_until_step.size();
+        for (int i = 0; i < cooldown_count; i++)
+        {
+            int v = agent_astar_fallback_until_step[i] - shift;
+            agent_astar_fallback_until_step[i] = v > 0 ? v : 0;
+        }
+        int fields_count = flow_fields.size();
+        for (int s = 0; s < fields_count; s++)
+        {
+            int used = flow_fields[s].last_used_step - shift;
+            flow_fields[s].last_used_step = used > 0 ? used : 0;
+            if (flow_fields[s].last_rebuilt_step >= 0)
+            {
+                int rebuilt = flow_fields[s].last_rebuilt_step - shift;
+                flow_fields[s].last_rebuilt_step = rebuilt > 0 ? rebuilt : 0;
+            }
+            int next_refresh = flow_fields[s].next_allowed_refresh_step - shift;
+            flow_fields[s].next_allowed_refresh_step = next_refresh > 0 ? next_refresh : 0;
+        }
+    }
+
     bool NavMeshFlowFieldManager::IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const
     {
         int triangles_count = nav_mesh.trianglesWalkability.size();
         int slot_map_count = triangle_to_field_slot.size();
-        return last_nav_mesh_build_version == nav_mesh.build_version && slot_map_count == triangles_count;
+        return has_synced_nav_mesh && !nav_mesh.flow_field_needs_sync && slot_map_count == triangles_count;
     }
 
     void NavMeshFlowFieldManager::SyncWithNavMesh(NavMesh &nav_mesh)
     {
         int triangles_count = nav_mesh.trianglesWalkability.size();
-        if (last_nav_mesh_build_version != nav_mesh.build_version ||
+        if (!has_synced_nav_mesh ||
+            nav_mesh.flow_field_needs_sync ||
             (int)triangle_to_field_slot.size() != triangles_count)
         {
             bool can_incremental =
+                has_synced_nav_mesh &&
                 nav_mesh.use_halfedge_hull_storage &&
                 nav_mesh.last_update_was_incremental &&
-                last_synced_incremental_epoch == nav_mesh.incremental_epoch &&
-                last_nav_mesh_build_version + 1 == nav_mesh.build_version &&
+                nav_mesh.flow_field_needs_sync &&
+                nav_mesh.flow_field_can_incremental_sync &&
                 (int)triangle_to_field_slot.size() > 0 &&
                 (int)triangle_to_field_slot.size() <= triangles_count;
 
@@ -618,15 +673,15 @@ namespace rts
                 macro_region_graph_dirty = true;
                 vertex_obstacle_flags_dirty = true;
 
-                int cached_goals_count = agent_cached_goal_version.size();
+                int cached_goals_count = agent_cached_goal_valid.size();
                 for (int i = 0; i < cached_goals_count; i++)
                 {
-                    agent_cached_goal_version[i] = -1;
+                    agent_cached_goal_valid[i] = 0;
                 }
-                int cached_meso_count = agent_meso_cache_version.size();
+                int cached_meso_count = agent_meso_cache_valid.size();
                 for (int i = 0; i < cached_meso_count; i++)
                 {
-                    agent_meso_cache_version[i] = -1;
+                    agent_meso_cache_valid[i] = 0;
                 }
                 int slot_by_agent_count = goal_slot_by_agent.size();
                 for (int i = 0; i < slot_by_agent_count; i++)
@@ -634,7 +689,9 @@ namespace rts
                     goal_slot_by_agent[i] = -1;
                 }
 
-                last_nav_mesh_build_version = nav_mesh.build_version;
+                has_synced_nav_mesh = true;
+                nav_mesh.flow_field_needs_sync = false;
+                nav_mesh.flow_field_can_incremental_sync = false;
                 return;
             }
 
@@ -711,15 +768,15 @@ namespace rts
             halfedge_lengths_dirty = true;
             vertex_obstacle_flags_dirty = true;
 
-            int cached_goals_count = agent_cached_goal_version.size();
+            int cached_goals_count = agent_cached_goal_valid.size();
             for (int i = 0; i < cached_goals_count; i++)
             {
-                agent_cached_goal_version[i] = -1;
+                agent_cached_goal_valid[i] = 0;
             }
-            int cached_meso_count = agent_meso_cache_version.size();
+            int cached_meso_count = agent_meso_cache_valid.size();
             for (int i = 0; i < cached_meso_count; i++)
             {
-                agent_meso_cache_version[i] = -1;
+                agent_meso_cache_valid[i] = 0;
             }
             int slot_by_agent_count = goal_slot_by_agent.size();
             for (int i = 0; i < slot_by_agent_count; i++)
@@ -734,8 +791,9 @@ namespace rts
             touched_vertices.clear();
             raw_goal_triangle_touched.clear();
             goal_triangle_touched.clear();
-            last_nav_mesh_build_version = nav_mesh.build_version;
-            last_synced_incremental_epoch = nav_mesh.incremental_epoch;
+            has_synced_nav_mesh = true;
+            nav_mesh.flow_field_needs_sync = false;
+            nav_mesh.flow_field_can_incremental_sync = false;
         }
     }
 
@@ -1267,7 +1325,7 @@ namespace rts
         int prev_stamp = 0;
         if (is_refresh &&
             flow_fields[slot].goal_triangle == goal_triangle &&
-            flow_fields[slot].nav_mesh_build_version == nav_mesh.build_version)
+            flow_fields[slot].is_built_for_current_nav_mesh)
         {
             prev_stamp = flow_fields[slot].field_stamp;
         }
@@ -1383,7 +1441,7 @@ namespace rts
             flow_fields[slot].goal_triangle = goal_triangle;
             flow_fields[slot].goal_position = goal_position;
             flow_fields[slot].goal_is_clamped = goal_is_clamped;
-            flow_fields[slot].nav_mesh_build_version = nav_mesh.build_version;
+            flow_fields[slot].is_built_for_current_nav_mesh = true;
             flow_fields[slot].last_rebuilt_step = current_step;
             triangle_to_field_slot[goal_triangle] = slot;
 
@@ -1532,7 +1590,7 @@ namespace rts
         flow_fields[slot].goal_triangle = goal_triangle;
         flow_fields[slot].goal_position = goal_position;
         flow_fields[slot].goal_is_clamped = goal_is_clamped;
-        flow_fields[slot].nav_mesh_build_version = nav_mesh.build_version;
+        flow_fields[slot].is_built_for_current_nav_mesh = true;
         flow_fields[slot].last_rebuilt_step = current_step;
         triangle_to_field_slot[goal_triangle] = slot;
 
@@ -1825,7 +1883,7 @@ namespace rts
                         agents[i].followingPath &&
                         slot >= 0 &&
                         slot < max_flow_fields &&
-                        flow_fields[slot].nav_mesh_build_version == nav_mesh.build_version &&
+                        flow_fields[slot].is_built_for_current_nav_mesh &&
                         flow_fields[slot].goal_triangle != -1;
                     if (has_valid_slot)
                     {
@@ -2084,7 +2142,8 @@ namespace rts
     {
         int triangles_count = nav_mesh.trianglesWalkability.size();
         bool nav_mesh_changed =
-            (last_nav_mesh_build_version != nav_mesh.build_version) ||
+            (!has_synced_nav_mesh) ||
+            nav_mesh.flow_field_needs_sync ||
             ((int)triangle_to_field_slot.size() != triangles_count);
 
         SyncWithNavMesh(nav_mesh);
@@ -2105,12 +2164,16 @@ namespace rts
         }
 
         current_step++;
+        if (current_step >= 1000000000)
+        {
+            RebaseStepCounters();
+        }
 
         if (!nav_mesh_changed &&
             last_prepared_agents_count > 0 &&
             agents_count > last_prepared_agents_count)
         {
-            int prev_size = agent_cached_goal_version.size();
+            int prev_size = agent_cached_goal_valid.size();
             goal_slot_by_agent.resize(agents_count);
             agent_goal_triangle.resize(agents_count);
             agent_own_goal_triangle.resize(agents_count);
@@ -2118,7 +2181,7 @@ namespace rts
             agent_goal_clamped.resize(agents_count);
             agent_cached_dest_x.resize(agents_count);
             agent_cached_dest_y.resize(agents_count);
-            agent_cached_goal_version.resize(agents_count);
+            agent_cached_goal_valid.resize(agents_count);
             agent_cached_goal_triangle.resize(agents_count);
             agent_cached_resolved_goal.resize(agents_count);
             agent_cached_goal_clamped.resize(agents_count);
@@ -2128,7 +2191,7 @@ namespace rts
             agent_meso_cache_tri.resize(agents_count);
             agent_meso_cache_slot.resize(agents_count);
             agent_meso_cache_rebuilt_step.resize(agents_count);
-            agent_meso_cache_version.resize(agents_count);
+            agent_meso_cache_valid.resize(agents_count);
             agent_meso_cache_countdown.resize(agents_count);
             agent_meso_cache_target.resize(agents_count);
             agent_stuck_anchor_pos.resize(agents_count);
@@ -2144,7 +2207,7 @@ namespace rts
                 agent_goal_clamped[k] = 0;
                 agent_cached_dest_x[k] = 0.0f;
                 agent_cached_dest_y[k] = 0.0f;
-                agent_cached_goal_version[k] = -1;
+                agent_cached_goal_valid[k] = 0;
                 agent_cached_goal_triangle[k] = -1;
                 agent_cached_resolved_goal[k] = Float2(0.0f, 0.0f);
                 agent_cached_goal_clamped[k] = 0;
@@ -2154,7 +2217,7 @@ namespace rts
                 agent_meso_cache_tri[k] = -1;
                 agent_meso_cache_slot[k] = -1;
                 agent_meso_cache_rebuilt_step[k] = -1;
-                agent_meso_cache_version[k] = -1;
+                agent_meso_cache_valid[k] = 0;
                 agent_meso_cache_countdown[k] = 0;
                 agent_meso_cache_target[k] = Float2(0.0f, 0.0f);
                 agent_stuck_anchor_pos[k] = Float2(0.0f, 0.0f);
@@ -2180,7 +2243,7 @@ namespace rts
             for (int s = 0; s < max_flow_fields; s++)
             {
                 if (flow_fields[s].goal_triangle != -1 &&
-                    flow_fields[s].nav_mesh_build_version == nav_mesh.build_version)
+                    flow_fields[s].is_built_for_current_nav_mesh)
                 {
                     has_active_flow_fields = true;
                     break;
@@ -2336,7 +2399,7 @@ namespace rts
                             Float2 goal_pos = raw_dest;
                             bool goal_clamped = false;
                             int goal_tri = -1;
-                            if (agent_cached_goal_version[i] == nav_mesh.build_version &&
+                            if (agent_cached_goal_valid[i] != 0 &&
                                 agent_cached_dest_x[i] == raw_dest.x &&
                                 agent_cached_dest_y[i] == raw_dest.y)
                             {
@@ -2359,7 +2422,7 @@ namespace rts
                                 }
                                 agent_cached_dest_x[i] = raw_dest.x;
                                 agent_cached_dest_y[i] = raw_dest.y;
-                                agent_cached_goal_version[i] = nav_mesh.build_version;
+                                agent_cached_goal_valid[i] = 1;
                                 agent_cached_goal_triangle[i] = goal_tri;
                                 agent_cached_resolved_goal[i] = goal_pos;
                                 agent_cached_goal_clamped[i] = goal_clamped ? 1 : 0;
@@ -2372,7 +2435,7 @@ namespace rts
                                 if (cand_slot >= 0 &&
                                     cand_slot < max_flow_fields &&
                                     flow_fields[cand_slot].goal_triangle == goal_tri &&
-                                    flow_fields[cand_slot].nav_mesh_build_version == nav_mesh.build_version &&
+                                    flow_fields[cand_slot].is_built_for_current_nav_mesh &&
                                     flow_fields[cand_slot].IsTriangleCovered(cur_tri))
                                 {
                                     matched_slot = cand_slot;
@@ -2394,7 +2457,7 @@ namespace rts
                                                     if (adj_slot >= 0 &&
                                                         adj_slot < max_flow_fields &&
                                                         flow_fields[adj_slot].goal_triangle == adj_gt &&
-                                                        flow_fields[adj_slot].nav_mesh_build_version == nav_mesh.build_version &&
+                                                        flow_fields[adj_slot].is_built_for_current_nav_mesh &&
                                                         flow_fields[adj_slot].IsTriangleCovered(cur_tri))
                                                     {
                                                         matched_slot = adj_slot;
@@ -2482,7 +2545,7 @@ namespace rts
         last_macro_discovery_step = current_step;
         last_prepared_agents_count = agents_count;
 
-        int prev_agents_count = agent_cached_goal_version.size();
+        int prev_agents_count = agent_cached_goal_valid.size();
 
         goal_slot_by_agent.resize(agents_count);
         agent_goal_triangle.resize(agents_count);
@@ -2491,7 +2554,7 @@ namespace rts
         agent_goal_clamped.resize(agents_count);
         agent_cached_dest_x.resize(agents_count);
         agent_cached_dest_y.resize(agents_count);
-        agent_cached_goal_version.resize(agents_count);
+        agent_cached_goal_valid.resize(agents_count);
         agent_cached_goal_triangle.resize(agents_count);
         agent_cached_resolved_goal.resize(agents_count);
         agent_cached_goal_clamped.resize(agents_count);
@@ -2501,7 +2564,7 @@ namespace rts
         agent_meso_cache_tri.resize(agents_count);
         agent_meso_cache_slot.resize(agents_count);
         agent_meso_cache_rebuilt_step.resize(agents_count);
-        agent_meso_cache_version.resize(agents_count);
+        agent_meso_cache_valid.resize(agents_count);
         agent_meso_cache_countdown.resize(agents_count);
         agent_meso_cache_target.resize(agents_count);
         agent_stuck_anchor_pos.resize(agents_count);
@@ -2513,7 +2576,7 @@ namespace rts
             goal_slot_by_agent[k] = -1;
             agent_cached_dest_x[k] = 0.0f;
             agent_cached_dest_y[k] = 0.0f;
-            agent_cached_goal_version[k] = -1;
+            agent_cached_goal_valid[k] = 0;
             agent_cached_goal_triangle[k] = -1;
             agent_cached_resolved_goal[k] = Float2(0.0f, 0.0f);
             agent_cached_goal_clamped[k] = 0;
@@ -2522,7 +2585,7 @@ namespace rts
             agent_meso_cache_tri[k] = -1;
             agent_meso_cache_slot[k] = -1;
             agent_meso_cache_rebuilt_step[k] = -1;
-            agent_meso_cache_version[k] = -1;
+            agent_meso_cache_valid[k] = 0;
             agent_meso_cache_countdown[k] = 0;
             agent_meso_cache_target[k] = Float2(0.0f, 0.0f);
             agent_stuck_anchor_pos[k] = Float2(0.0f, 0.0f);
@@ -2609,7 +2672,7 @@ namespace rts
                 int matched_anchor_gt = -1;
                 int matched_own_gt = -1;
 
-                if (agent_cached_goal_version[i] == nav_mesh.build_version &&
+                if (agent_cached_goal_valid[i] != 0 &&
                     agent_cached_dest_x[i] == raw_dest.x &&
                     agent_cached_dest_y[i] == raw_dest.y)
                 {
@@ -2617,7 +2680,7 @@ namespace rts
                     int prev_slot = goal_slot_by_agent[i];
                     if (prev_slot >= 0 &&
                         prev_slot < max_flow_fields &&
-                        flow_fields[prev_slot].nav_mesh_build_version == nav_mesh.build_version)
+                        flow_fields[prev_slot].is_built_for_current_nav_mesh)
                     {
                         int prev_gt = flow_fields[prev_slot].goal_triangle;
                         if (prev_gt >= 0 &&
@@ -2635,7 +2698,7 @@ namespace rts
                         if (direct_slot >= 0 &&
                             direct_slot < max_flow_fields &&
                             flow_fields[direct_slot].goal_triangle == cached_gt &&
-                            flow_fields[direct_slot].nav_mesh_build_version == nav_mesh.build_version)
+                            flow_fields[direct_slot].is_built_for_current_nav_mesh)
                         {
                             matched_anchor_gt = cached_gt;
                             matched_own_gt = cached_gt;
@@ -2820,7 +2883,7 @@ namespace rts
                     bool goal_clamped = false;
                     int goal_tri = -1;
 
-                    if (agent_cached_goal_version[i] == nav_mesh.build_version &&
+                    if (agent_cached_goal_valid[i] != 0 &&
                         agent_cached_dest_x[i] == raw_dest.x &&
                         agent_cached_dest_y[i] == raw_dest.y)
                     {
@@ -2844,7 +2907,7 @@ namespace rts
 
                         agent_cached_dest_x[i] = raw_dest.x;
                         agent_cached_dest_y[i] = raw_dest.y;
-                        agent_cached_goal_version[i] = nav_mesh.build_version;
+                        agent_cached_goal_valid[i] = 1;
                         agent_cached_goal_triangle[i] = goal_tri;
                         agent_cached_resolved_goal[i] = goal_pos;
                         agent_cached_goal_clamped[i] = goal_clamped ? 1 : 0;
@@ -3032,7 +3095,7 @@ namespace rts
                 slot >= 0 &&
                 slot < max_flow_fields &&
                 flow_fields[slot].goal_triangle == gt &&
-                flow_fields[slot].nav_mesh_build_version == nav_mesh.build_version;
+                flow_fields[slot].is_built_for_current_nav_mesh;
 
             if (has_valid_slot)
             {
@@ -3214,7 +3277,7 @@ namespace rts
                 if (slot >= 0 &&
                     slot < max_flow_fields &&
                     flow_fields[slot].goal_triangle == gt &&
-                    flow_fields[slot].nav_mesh_build_version == nav_mesh.build_version)
+                    flow_fields[slot].is_built_for_current_nav_mesh)
                 {
                     int cur_tri = agents[i].current_triangle;
                     if (cur_tri >= 0 &&
@@ -3488,7 +3551,7 @@ namespace rts
             agent_meso_cache_countdown[agent_index] > 0 &&
             agent_meso_cache_slot[agent_index] == slot &&
             agent_meso_cache_rebuilt_step[agent_index] == flow_fields[slot].last_rebuilt_step &&
-            agent_meso_cache_version[agent_index] == nav_mesh.build_version)
+            agent_meso_cache_valid[agent_index] != 0)
         {
             int cached_tri = agent_meso_cache_tri[agent_index];
             bool tri_matches = (cached_tri == cur_tri);
@@ -3831,7 +3894,7 @@ namespace rts
                 agent_meso_cache_tri[agent_index] = cur_tri;
                 agent_meso_cache_slot[agent_index] = slot;
                 agent_meso_cache_rebuilt_step[agent_index] = flow_fields[slot].last_rebuilt_step;
-                agent_meso_cache_version[agent_index] = nav_mesh.build_version;
+                agent_meso_cache_valid[agent_index] = 1;
                 agent_meso_cache_target[agent_index] = result_target;
                 agent_meso_cache_countdown[agent_index] = cache_steps;
             }
@@ -3870,8 +3933,9 @@ namespace rts
             return false;
         }
 
-        if (last_nav_mesh_build_version != nav_mesh.build_version ||
-            flow_fields[slot].nav_mesh_build_version != nav_mesh.build_version)
+        if (!has_synced_nav_mesh ||
+            nav_mesh.flow_field_needs_sync ||
+            !flow_fields[slot].is_built_for_current_nav_mesh)
         {
             return false;
         }

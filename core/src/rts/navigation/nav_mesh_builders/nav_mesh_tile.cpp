@@ -17,7 +17,6 @@ namespace rts
         fixed_height = 1;
         has_built = false;
         last_static_obstacles_count = -1;
-        last_static_obstacles_version = -1;
         world_bound_corners_count = 0;
         unwalkable_components_count = 0;
         walkable_regions_count = 0;

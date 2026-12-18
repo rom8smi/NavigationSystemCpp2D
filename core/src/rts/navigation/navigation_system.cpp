@@ -107,9 +107,8 @@ namespace rts
         if (nav_mesh_rebuild_needed)
         {
             string reason = nav_mesh_rebuild_reason;
-            int prev_build_version = navMesh.build_version;
             create_nav_mesh(obstacles, paddedWorldBounds, reason);
-            if (navMesh.build_version != prev_build_version)
+            if (navMesh.last_build_changed)
             {
                 pathfinding.CreateNodes(navMesh);
             }
@@ -117,9 +116,8 @@ namespace rts
         else if (nav_mesh_walkability_update_needed)
         {
             string reason = nav_mesh_walkability_update_reason;
-            int prev_build_version = navMesh.build_version;
             update_nav_mesh_walkability(obstacles, reason);
-            if (navMesh.build_version != prev_build_version)
+            if (navMesh.last_build_changed)
             {
                 pathfinding.CreateNodes(navMesh);
             }
@@ -276,6 +274,14 @@ namespace rts
         nav_mesh_walkability_update_reason = "";
         navMesh.SetStaticObstaclesCount(0);
         navMesh.tiled_fixed_point_builder.Reset();
+        navMesh.last_build_changed = false;
+        navMesh.pathfinding_needs_sync = true;
+        navMesh.pathfinding_can_incremental_sync = false;
+        navMesh.flow_field_needs_sync = true;
+        navMesh.flow_field_can_incremental_sync = false;
+        navMesh.agents_mover_triangle_cache_dirty = true;
+        pathfinding.has_synced_nav_mesh = false;
+        agentsMover.has_synced_nav_mesh = false;
         agents.clear();
         agentPositions.clear();
         obstacles.clear();

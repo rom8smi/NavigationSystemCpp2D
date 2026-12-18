@@ -13,7 +13,7 @@ namespace rts
         int goal_triangle;
         Float2 goal_position;
         bool goal_is_clamped;
-        int nav_mesh_build_version;
+        bool is_built_for_current_nav_mesh;
         int last_used_step;
         int last_rebuilt_step;
         int next_allowed_refresh_step;

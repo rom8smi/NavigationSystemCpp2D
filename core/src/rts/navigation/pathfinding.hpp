@@ -40,8 +40,7 @@ namespace rts
         bool useIterations;
         float costIncrement;
         bool triangleEdgesMode;
-        int last_synced_nav_mesh_epoch;
-        int last_synced_nav_mesh_build_version;
+        bool has_synced_nav_mesh;
         vector<int> free_edge_node_slots;
         vector<int> node_he_a;
         vector<int> node_he_b;

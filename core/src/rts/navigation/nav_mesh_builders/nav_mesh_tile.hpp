@@ -25,7 +25,6 @@ namespace rts
         int64_t fixed_height;
         bool has_built;
         int last_static_obstacles_count;
-        int last_static_obstacles_version;
 
         vector<uint64_t> last_geom_hashes;
         vector<unsigned char> last_walk_states;

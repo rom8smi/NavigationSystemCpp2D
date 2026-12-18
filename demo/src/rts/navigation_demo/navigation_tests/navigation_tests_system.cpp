@@ -686,9 +686,8 @@ namespace rts
         NavigationSystem &navigation_system,
         GodotWorld &godot_world)
     {
-        int prev_build_version = navigation_system.navMesh.build_version;
         navigation_system.create_nav_mesh(navigation_system.obstacles, navigation_system.paddedWorldBounds, "navigation_tests_system");
-        if (navigation_system.navMesh.build_version != prev_build_version)
+        if (navigation_system.navMesh.last_build_changed)
         {
             navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
             create_all_nav_mesh_drawers(navigation_system, godot_world);
@@ -741,13 +740,10 @@ namespace rts
         for (int i = 0; i < manual_agent_spawners_count; i++)
         {
             int agent_type = agent_type_offset + navigation_tests_scene.manual_agent_spawners[i].agent_type;
-            Float3 scale = Float3(1.0f, 1.0f, 1.0f);
-
-            if (navigation_system.agentTypes[agent_type].isStatic)
-            {
-                float size = 2.0f * navigation_system.agentTypes[agent_type].radius;
-                scale = Float3(size, size, size);
-            }
+            float diameter = 2.0f * navigation_system.agentTypes[agent_type].radius;
+            Float3 scale = navigation_system.agentTypes[agent_type].isStatic
+                ? Float3(diameter, diameter, diameter)
+                : Float3(diameter, 1.0f, diameter);
 
             int agent_instance_index = number_of_agents;
             create_agent(
@@ -819,7 +815,11 @@ namespace rts
         int agent_type,
         bool add_random_dynamic_agent)
     {
-        Float3 scale = Float3(1.0f, 1.0f, 1.0f);
+        int nav_agent_type = agent_type_offset + manual_agent_rectangular_spawner.agent_type;
+        float diameter = 2.0f * navigation_system.agentTypes[nav_agent_type].radius;
+        Float3 scale = navigation_system.agentTypes[nav_agent_type].isStatic
+            ? Float3(diameter, diameter, diameter)
+            : Float3(diameter, 1.0f, diameter);
 
         for (int i = 0; i < number_to_spawn; i++)
         {
@@ -833,7 +833,6 @@ namespace rts
             Float2 position_xz = Float2(x, y);
             int agent_instance_index = number_of_agents;
 
-            int nav_agent_type = agent_type_offset + manual_agent_rectangular_spawner.agent_type;
             create_agent(
                 position_xz,
                 scale,
@@ -860,7 +859,11 @@ namespace rts
         NavigationSystem &navigation_system,
         MultimeshesSystem &multimeshes_system)
     {
-        Float3 scale = Float3(1.0f, 1.0f, 1.0f);
+        int nav_agent_type = agent_type_offset + manual_agent_circular_spawner.agent_type;
+        float diameter = 2.0f * navigation_system.agentTypes[nav_agent_type].radius;
+        Float3 scale = navigation_system.agentTypes[nav_agent_type].isStatic
+            ? Float3(diameter, diameter, diameter)
+            : Float3(diameter, 1.0f, diameter);
 
         for (int i = 0; i < manual_agent_circular_spawner.number_to_spawn; i++)
         {
@@ -869,7 +872,6 @@ namespace rts
                                  manual_agent_circular_spawner.center;
             int agent_instance_index = number_of_agents;
 
-            int nav_agent_type = agent_type_offset + manual_agent_circular_spawner.agent_type;
             create_agent(
                 position_xz,
                 scale,

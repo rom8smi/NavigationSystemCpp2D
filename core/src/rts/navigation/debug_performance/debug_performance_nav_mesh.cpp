@@ -46,7 +46,6 @@ namespace rts
                 obstacles,
                 bounds,
                 nav_mesh.static_obstacles_count,
-                nav_mesh.static_obstacles_version,
                 reason,
                 nav_mesh.delaunator,
                 nav_mesh.allPoints,
@@ -61,6 +60,7 @@ namespace rts
             if (build_result == 0)
             {
                 nav_mesh.built_obstacles_count = obstacles.size();
+                nav_mesh.last_build_changed = false;
                 return;
             }
 
@@ -81,7 +81,6 @@ namespace rts
 
             if (!nav_mesh.tiled_fixed_point_builder.last_build_was_incremental)
             {
-                nav_mesh.incremental_epoch = nav_mesh.tiled_fixed_point_builder.incremental_epoch;
                 nav_mesh.last_update_was_incremental = false;
                 for (int c = 0; c < nav_mesh.unwalkable_components_count; c++)
                 {
@@ -90,7 +89,7 @@ namespace rts
                 nav_mesh.RebuildHalfedgeHullStorageFull();
                 int tri_cap = nav_mesh.trianglesWalkability.size();
                 nav_mesh.visitedTriangles.assign(tri_cap, false);
-                nav_mesh.topology_version++;
+                nav_mesh.MarkFullBuildCompleted(true);
             }
             else
             {
@@ -101,10 +100,7 @@ namespace rts
                 {
                     nav_mesh.visitedTriangles.resize(tri_cap, false);
                 }
-                if (build_result == 2)
-                {
-                    nav_mesh.topology_version++;
-                }
+                nav_mesh.MarkIncrementalUpdateCompleted();
             }
             t_resolve_obstacle_hull_edges = std::chrono::high_resolution_clock::now();
             t_calculate_hull_edge_indices = t_resolve_obstacle_hull_edges;
@@ -112,14 +108,12 @@ namespace rts
             t_create_triangulation_search = t_resolve_obstacle_hull_edges;
             t_create_visited_triangles = t_resolve_obstacle_hull_edges;
             nav_mesh.built_obstacles_count = obstacles.size();
-            nav_mesh.build_version++;
         }
         else if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
         {
             nav_mesh.use_halfedge_hull_storage = false;
             nav_mesh.legacy_derived_arrays_dirty = false;
             nav_mesh.last_update_was_incremental = false;
-            nav_mesh.incremental_epoch++;
             nav_mesh.totalNumberOfWorldBoundCorners = 0;
             t_get_subdivided_world_bound_edges = std::chrono::high_resolution_clock::now();
             t_points_clear = t_get_subdivided_world_bound_edges;
@@ -128,7 +122,6 @@ namespace rts
                 obstacles,
                 bounds,
                 nav_mesh.static_obstacles_count,
-                nav_mesh.static_obstacles_version,
                 nav_mesh.allPoints,
                 nav_mesh.last_constraint_edges,
                 nav_mesh.totalNumberOfWorldBoundCorners);
@@ -185,15 +178,13 @@ namespace rts
             nav_mesh.CreateVisitedTriangles();
             t_create_visited_triangles = std::chrono::high_resolution_clock::now();
             nav_mesh.built_obstacles_count = obstacles.size();
-            nav_mesh.build_version++;
-            nav_mesh.topology_version++;
+            nav_mesh.MarkFullBuildCompleted(true);
         }
         else
         {
             nav_mesh.use_halfedge_hull_storage = false;
             nav_mesh.legacy_derived_arrays_dirty = false;
             nav_mesh.last_update_was_incremental = false;
-            nav_mesh.incremental_epoch++;
             nav_mesh.triangle_walkable_region_ids.clear();
             nav_mesh.unwalkable_components_count = obstacles.size();
 
@@ -284,8 +275,7 @@ namespace rts
             nav_mesh.CreateVisitedTriangles();
             t_create_visited_triangles = std::chrono::high_resolution_clock::now();
             nav_mesh.built_obstacles_count = obstacles.size();
-            nav_mesh.build_version++;
-            nav_mesh.topology_version++;
+            nav_mesh.MarkFullBuildCompleted(true);
         }
 
         const int allPointsCount = nav_mesh.GetActivePointsCount();
@@ -350,7 +340,6 @@ namespace rts
             int build_result = nav_mesh.tiled_fixed_point_builder.UpdateWalkabilityOnlySlotted(
                 obstacles,
                 nav_mesh.static_obstacles_count,
-                nav_mesh.static_obstacles_version,
                 reason,
                 nav_mesh.delaunator,
                 nav_mesh.allPoints,
@@ -364,6 +353,7 @@ namespace rts
 
             if (build_result == 0)
             {
+                nav_mesh.last_build_changed = false;
                 return;
             }
 
@@ -376,7 +366,6 @@ namespace rts
 
             if (!nav_mesh.tiled_fixed_point_builder.last_build_was_incremental)
             {
-                nav_mesh.incremental_epoch = nav_mesh.tiled_fixed_point_builder.incremental_epoch;
                 nav_mesh.last_update_was_incremental = false;
                 for (int c = 0; c < nav_mesh.unwalkable_components_count; c++)
                 {
@@ -385,7 +374,7 @@ namespace rts
                 nav_mesh.RebuildHalfedgeHullStorageFull();
                 int tri_cap = nav_mesh.trianglesWalkability.size();
                 nav_mesh.visitedTriangles.assign(tri_cap, false);
-                nav_mesh.topology_version++;
+                nav_mesh.MarkFullBuildCompleted(true);
             }
             else
             {
@@ -396,13 +385,9 @@ namespace rts
                 {
                     nav_mesh.visitedTriangles.resize(tri_cap, false);
                 }
-                if (build_result == 2)
-                {
-                    nav_mesh.topology_version++;
-                }
+                nav_mesh.MarkIncrementalUpdateCompleted();
             }
             const auto t_done = std::chrono::high_resolution_clock::now();
-            nav_mesh.build_version++;
             const int allPointsCount = nav_mesh.GetActivePointsCount();
             const double dt_find_walkable_edges = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_initial).count();
             const double dt_resolve_obstacle_hull_edges = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
@@ -463,7 +448,7 @@ namespace rts
         nav_mesh.CalculateSizeOfSmallestHullEdge();
         const auto t_calculate_smallest_hull_edge = std::chrono::high_resolution_clock::now();
 
-        nav_mesh.build_version++;
+        nav_mesh.MarkFullBuildCompleted(false);
 
         const int allPointsCount = nav_mesh.GetActivePointsCount();
         const double dt_find_walkable_edges = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_initial).count();

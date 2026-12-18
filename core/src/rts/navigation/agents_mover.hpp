@@ -25,8 +25,7 @@ namespace rts
         int crowd_solver_mode;
         int last_crowd_solver_mode;
         bool force_walkable_check_next_step;
-        int last_nav_mesh_topology_version;
-        int last_nav_mesh_incremental_epoch;
+        bool has_synced_nav_mesh;
 
         CrowdSpatialGrid spatial_grid;
         LegacyCrowdSolver legacy_crowd_solver;

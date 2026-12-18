@@ -82,9 +82,8 @@ namespace rts
         if (navigation_system.nav_mesh_rebuild_needed)
         {
             string reason = navigation_system.nav_mesh_rebuild_reason;
-            int prev_build_version = navigation_system.navMesh.build_version;
             create_nav_mesh(navigation_system, navigation_system.obstacles, navigation_system.paddedWorldBounds, reason);
-            if (navigation_system.navMesh.build_version != prev_build_version)
+            if (navigation_system.navMesh.last_build_changed)
             {
                 navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
             }
@@ -92,9 +91,8 @@ namespace rts
         else if (navigation_system.nav_mesh_walkability_update_needed)
         {
             string reason = navigation_system.nav_mesh_walkability_update_reason;
-            int prev_build_version = navigation_system.navMesh.build_version;
             update_nav_mesh_walkability(navigation_system, navigation_system.obstacles, reason);
-            if (navigation_system.navMesh.build_version != prev_build_version)
+            if (navigation_system.navMesh.last_build_changed)
             {
                 navigation_system.pathfinding.CreateNodes(navigation_system.navMesh);
             }

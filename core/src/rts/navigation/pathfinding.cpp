@@ -13,8 +13,7 @@ namespace rts
         useIterations = true;
         costIncrement = 1.0f;
         triangleEdgesMode = true;
-        last_synced_nav_mesh_epoch = -1;
-        last_synced_nav_mesh_build_version = -1;
+        has_synced_nav_mesh = false;
         current_dirty_tri_mark = 0;
     }
 
@@ -24,15 +23,18 @@ namespace rts
 
         if (triangleEdgesMode)
         {
-            if (navMesh.use_halfedge_hull_storage &&
+            if (has_synced_nav_mesh &&
+                navMesh.use_halfedge_hull_storage &&
                 navMesh.last_update_was_incremental &&
-                last_synced_nav_mesh_epoch == navMesh.incremental_epoch &&
-                last_synced_nav_mesh_build_version + 1 == navMesh.build_version &&
+                navMesh.pathfinding_needs_sync &&
+                navMesh.pathfinding_can_incremental_sync &&
                 nodesCount >= 0 &&
                 (int)node_he_a.size() == nodesCount + 2)
             {
                 useIterations = false;
                 UpdateNodesEdgesIncremental(navMesh);
+                navMesh.pathfinding_needs_sync = false;
+                navMesh.pathfinding_can_incremental_sync = false;
                 return;
             }
             CreateNodesEdges(navMesh);
@@ -50,8 +52,9 @@ namespace rts
         free_edge_node_slots.clear();
         node_he_a.clear();
         node_he_b.clear();
-        last_synced_nav_mesh_epoch = navMesh.incremental_epoch;
-        last_synced_nav_mesh_build_version = navMesh.build_version;
+        has_synced_nav_mesh = true;
+        navMesh.pathfinding_needs_sync = false;
+        navMesh.pathfinding_can_incremental_sync = false;
         openSet.Clear(nodes);
         nodes.clear();
         nodePositions.clear();
@@ -255,8 +258,9 @@ namespace rts
             node_he_b.push_back(-1);
         }
 
-        last_synced_nav_mesh_epoch = navMesh.incremental_epoch;
-        last_synced_nav_mesh_build_version = navMesh.build_version;
+        has_synced_nav_mesh = true;
+        navMesh.pathfinding_needs_sync = false;
+        navMesh.pathfinding_can_incremental_sync = false;
     }
 
     void Pathfinding::AddEdgeNodeNeighbour(int node_a, int node_b)
@@ -551,7 +555,9 @@ namespace rts
             }
         }
 
-        last_synced_nav_mesh_build_version = navMesh.build_version;
+        has_synced_nav_mesh = true;
+        navMesh.pathfinding_needs_sync = false;
+        navMesh.pathfinding_can_incremental_sync = false;
     }
 
     Path Pathfinding::FindPath(Float2 startPos, Float2 targetPos, NavMesh &navMesh)

@@ -14,7 +14,6 @@ namespace rts
         bounds_height_fixed = 1;
         has_static_cache = false;
         cached_static_obstacles_count = 0;
-        cached_static_obstacles_version = -1;
         cached_static_bounds = Aabb{
             .minX = 0.0f,
             .maxX = 0.0f,
@@ -650,6 +649,7 @@ namespace rts
     void FixedPointGridNavMeshBuilder::InvalidateStaticObstacleCache()
     {
         has_static_cache = false;
+        cached_static_obstacles_count = -1;
     }
 
     bool FixedPointGridNavMeshBuilder::CollectSegmentGridCellsFlat(
@@ -1660,7 +1660,6 @@ namespace rts
         vector<Obstacle> &obstacles,
         Aabb &world_bounds,
         int static_obstacles_count,
-        int static_obstacles_version,
         vector<Float2> &out_points,
         vector<ConstraintEdge> &out_constraint_edges,
         int &out_world_bound_corners_count)
@@ -1700,7 +1699,6 @@ namespace rts
             local_height_fixed,
             true,
             static_obstacles_count,
-            static_obstacles_version,
             out_points,
             out_constraint_edges,
             out_world_bound_corners_count);
@@ -1716,7 +1714,6 @@ namespace rts
         int64_t p_bounds_height_fixed,
         bool subdivide_world_bounds,
         int static_obstacles_count,
-        int static_obstacles_version,
         vector<Float2> &out_points,
         vector<ConstraintEdge> &out_constraint_edges,
         int &out_world_bound_corners_count)
@@ -1776,7 +1773,6 @@ namespace rts
 
             if (!has_static_cache ||
                 cached_static_obstacles_count != clamped_static_count ||
-                cached_static_obstacles_version != static_obstacles_version ||
                 !bounds_match)
             {
                 cached_static_poly_x.clear();
@@ -1834,7 +1830,6 @@ namespace rts
 
                 has_static_cache = true;
                 cached_static_obstacles_count = clamped_static_count;
-                cached_static_obstacles_version = static_obstacles_version;
                 cached_static_bounds = world_bounds;
             }
 

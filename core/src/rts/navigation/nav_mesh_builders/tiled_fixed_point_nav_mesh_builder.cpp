@@ -25,7 +25,6 @@ namespace rts
         tile_rows = 0;
         has_static_cache = false;
         cached_static_count = -1;
-        cached_static_version = -1;
         last_dirty_tiles_count = 0;
         last_walkability_only_tiles_count = 0;
         last_reused_tiles_count = 0;
@@ -37,9 +36,7 @@ namespace rts
         streaming_world_tile_origin_y = 0;
         has_static_tile_cache = false;
         cached_static_tile_count = 0;
-        cached_static_tile_version = -1;
         slotted_mesh_valid = false;
-        incremental_epoch = 0;
         last_build_was_incremental = false;
         active_points_count = 0;
         active_triangles_count = 0;
@@ -74,7 +71,6 @@ namespace rts
         cached_static_geom_hashes.clear();
         has_static_tile_cache = false;
         cached_static_tile_count = -1;
-        cached_static_tile_version = -1;
         cached_static_tile_offsets.clear();
         cached_static_tile_indices.clear();
         int tiles_count = tiles.size();
@@ -832,7 +828,6 @@ namespace rts
             streaming_world_tile_origin_y = new_origin_y;
             has_static_tile_cache = false;
             cached_static_tile_count = -1;
-            cached_static_tile_version = -1;
             has_grid = true;
             return true;
         }
@@ -852,7 +847,6 @@ namespace rts
         last_reused_tiles_count = 0;
         has_static_tile_cache = false;
         cached_static_tile_count = -1;
-        cached_static_tile_version = -1;
 
         cached_world_bounds = bounds;
         origin_x = (double)bounds.minX;
@@ -955,7 +949,6 @@ namespace rts
         vector<Obstacle> &obstacles,
         Aabb &bounds,
         int static_obstacles_count,
-        int static_obstacles_version,
         const string &reason)
     {
         EnsureTileGrid(bounds);
@@ -974,8 +967,7 @@ namespace rts
         if (clamped_static_count > 0)
         {
             if (!has_static_cache ||
-                cached_static_count != clamped_static_count ||
-                cached_static_version != static_obstacles_version)
+                cached_static_count != clamped_static_count)
             {
                 cached_static_aabbs.resize(clamped_static_count);
                 cached_static_geom_hashes.resize(clamped_static_count);
@@ -986,15 +978,13 @@ namespace rts
                 }
                 has_static_cache = true;
                 cached_static_count = clamped_static_count;
-                cached_static_version = static_obstacles_version;
                 has_static_tile_cache = false;
             }
         }
-        else if (cached_static_count != 0 || cached_static_version != static_obstacles_version)
+        else if (has_static_cache || cached_static_count != 0)
         {
             has_static_cache = false;
             cached_static_count = 0;
-            cached_static_version = static_obstacles_version;
             has_static_tile_cache = false;
         }
 
@@ -1016,7 +1006,6 @@ namespace rts
 
         if (!has_static_tile_cache ||
             cached_static_tile_count != clamped_static_count ||
-            cached_static_tile_version != static_obstacles_version ||
             (int)cached_static_tile_offsets.size() != total_tiles + 1)
         {
             tile_obs_counts.resize(total_tiles);
@@ -1159,7 +1148,6 @@ namespace rts
 
             has_static_tile_cache = true;
             cached_static_tile_count = clamped_static_count;
-            cached_static_tile_version = static_obstacles_version;
         }
 
         temp_dynamic_tile_counts.resize(total_tiles);
@@ -1491,7 +1479,6 @@ namespace rts
                             tiles[t].fixed_height,
                             false,
                             s_count,
-                            static_obstacles_version,
                             tiles[t].points,
                             tiles[t].constraint_edges,
                             tiles[t].world_bound_corners_count);
@@ -1549,7 +1536,6 @@ namespace rts
 
                         tiles[t].has_built = true;
                         tiles[t].last_static_obstacles_count = s_count;
-                        tiles[t].last_static_obstacles_version = static_obstacles_version;
                         tiles[t].last_geom_hashes = temp_tile_hashes;
                         tiles[t].last_walk_states = temp_tile_walk_states;
                         tiles[t].last_sorted_geom_hashes = temp_sorted_geom_hashes;
@@ -4545,7 +4531,6 @@ namespace rts
 
         slotted_mesh_valid = true;
         last_build_was_incremental = false;
-        incremental_epoch++;
         streaming_shift_pending = false;
         streaming_scale_changed = false;
     }
@@ -5136,7 +5121,6 @@ namespace rts
         vector<Obstacle> &obstacles,
         Aabb &bounds,
         int static_obstacles_count,
-        int static_obstacles_version,
         const string &reason,
         Delaunator &out_delaunator,
         vector<Float2> &out_points,
@@ -5152,7 +5136,7 @@ namespace rts
         {
             last_reused_tiles_count = tiles.size();
         }
-        RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, static_obstacles_version, reason);
+        RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, reason);
 
         if (!grid_changed &&
             last_dirty_tiles_count == 0 &&
@@ -5230,7 +5214,6 @@ namespace rts
     int TiledFixedPointNavMeshBuilder::UpdateWalkabilityOnlySlotted(
         vector<Obstacle> &obstacles,
         int static_obstacles_count,
-        int static_obstacles_version,
         const string &reason,
         Delaunator &out_delaunator,
         vector<Float2> &out_points,
@@ -5246,7 +5229,6 @@ namespace rts
             obstacles,
             bounds,
             static_obstacles_count,
-            static_obstacles_version,
             reason,
             out_delaunator,
             out_points,
@@ -5262,7 +5244,6 @@ namespace rts
         vector<Obstacle> &obstacles,
         Aabb &bounds,
         int static_obstacles_count,
-        int static_obstacles_version,
         const string &reason,
         Delaunator &out_delaunator,
         vector<Float2> &out_points,
@@ -5277,7 +5258,7 @@ namespace rts
         {
             last_reused_tiles_count = tiles.size();
         }
-        RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, static_obstacles_version, reason);
+        RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, reason);
         if (!grid_changed &&
             last_dirty_tiles_count == 0 &&
             last_walkability_only_tiles_count == 0 &&
@@ -5312,7 +5293,6 @@ namespace rts
     int TiledFixedPointNavMeshBuilder::UpdateWalkabilityOnly(
         vector<Obstacle> &obstacles,
         int static_obstacles_count,
-        int static_obstacles_version,
         const string &reason,
         Delaunator &out_delaunator,
         vector<Float2> &out_points,
@@ -5328,7 +5308,7 @@ namespace rts
         {
             last_reused_tiles_count = tiles.size();
         }
-        RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, static_obstacles_version, reason);
+        RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, reason);
         if (!grid_changed &&
             last_dirty_tiles_count == 0 &&
             last_walkability_only_tiles_count == 0 &&

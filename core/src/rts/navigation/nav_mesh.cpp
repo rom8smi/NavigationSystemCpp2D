@@ -9,18 +9,62 @@ namespace rts
     {
         smallestHullEdgeSize = 0.0f;
         totalNumberOfWorldBoundCorners = 0;
-        build_version = 0;
-        topology_version = 0;
         builder_mode = NavMeshBuilderMode::TILED_FIXED_POINT;
         unwalkable_components_count = 0;
         built_obstacles_count = -1;
         static_obstacles_count = 0;
-        static_obstacles_version = 0;
         use_halfedge_hull_storage = false;
         legacy_derived_arrays_dirty = false;
         last_update_was_incremental = false;
-        incremental_epoch = 0;
+        last_build_changed = false;
+        pathfinding_needs_sync = true;
+        pathfinding_can_incremental_sync = false;
+        flow_field_needs_sync = true;
+        flow_field_can_incremental_sync = false;
+        agents_mover_triangle_cache_dirty = true;
         random.seed = 8;
+    }
+
+    void NavMesh::InvalidateStaticObstacleCache()
+    {
+        fixed_point_builder.InvalidateStaticObstacleCache();
+        tiled_fixed_point_builder.InvalidateStaticObstacleCache();
+    }
+
+    void NavMesh::MarkFullBuildCompleted(bool reset_agent_triangle_cache)
+    {
+        last_build_changed = true;
+        pathfinding_needs_sync = true;
+        pathfinding_can_incremental_sync = false;
+        flow_field_needs_sync = true;
+        flow_field_can_incremental_sync = false;
+        if (reset_agent_triangle_cache)
+        {
+            agents_mover_triangle_cache_dirty = true;
+        }
+    }
+
+    void NavMesh::MarkIncrementalUpdateCompleted()
+    {
+        last_build_changed = true;
+        if (!pathfinding_needs_sync)
+        {
+            pathfinding_needs_sync = true;
+            pathfinding_can_incremental_sync = true;
+        }
+        else
+        {
+            pathfinding_can_incremental_sync = false;
+        }
+        if (!flow_field_needs_sync)
+        {
+            flow_field_needs_sync = true;
+            flow_field_can_incremental_sync = true;
+        }
+        else
+        {
+            flow_field_can_incremental_sync = false;
+        }
     }
 
     void NavMesh::SetStaticObstaclesCount(int count)
@@ -28,9 +72,7 @@ namespace rts
         if (static_obstacles_count != count)
         {
             static_obstacles_count = count;
-            static_obstacles_version++;
-            fixed_point_builder.InvalidateStaticObstacleCache();
-            tiled_fixed_point_builder.InvalidateStaticObstacleCache();
+            InvalidateStaticObstacleCache();
         }
     }
 
@@ -78,7 +120,6 @@ namespace rts
                 obstacles,
                 bounds,
                 static_obstacles_count,
-                static_obstacles_version,
                 reason,
                 delaunator,
                 allPoints,
@@ -92,6 +133,7 @@ namespace rts
             if (build_result == 0)
             {
                 built_obstacles_count = obstacles.size();
+                last_build_changed = false;
                 return;
             }
 
@@ -104,7 +146,6 @@ namespace rts
 
             if (!tiled_fixed_point_builder.last_build_was_incremental)
             {
-                incremental_epoch = tiled_fixed_point_builder.incremental_epoch;
                 last_update_was_incremental = false;
                 for (int c = 0; c < unwalkable_components_count; c++)
                 {
@@ -113,7 +154,7 @@ namespace rts
                 RebuildHalfedgeHullStorageFull();
                 int tri_cap = trianglesWalkability.size();
                 visitedTriangles.assign(tri_cap, false);
-                topology_version++;
+                MarkFullBuildCompleted(true);
             }
             else
             {
@@ -124,14 +165,10 @@ namespace rts
                 {
                     visitedTriangles.resize(tri_cap, false);
                 }
-                if (build_result == 2)
-                {
-                    topology_version++;
-                }
+                MarkIncrementalUpdateCompleted();
             }
 
             built_obstacles_count = obstacles.size();
-            build_version++;
             return;
         }
 
@@ -140,13 +177,11 @@ namespace rts
             use_halfedge_hull_storage = false;
             legacy_derived_arrays_dirty = false;
             last_update_was_incremental = false;
-            incremental_epoch++;
             totalNumberOfWorldBoundCorners = 0;
             fixed_point_builder.BuildArrangement(
                 obstacles,
                 bounds,
                 static_obstacles_count,
-                static_obstacles_version,
                 allPoints,
                 last_constraint_edges,
                 totalNumberOfWorldBoundCorners);
@@ -185,15 +220,13 @@ namespace rts
             CreateTriangulationSearch();
             CreateVisitedTriangles();
             built_obstacles_count = obstacles.size();
-            build_version++;
-            topology_version++;
+            MarkFullBuildCompleted(true);
             return;
         }
 
         use_halfedge_hull_storage = false;
         legacy_derived_arrays_dirty = false;
         last_update_was_incremental = false;
-        incremental_epoch++;
         triangle_walkable_region_ids.clear();
         unwalkable_components_count = obstacles.size();
         last_constraint_edges.clear();
@@ -238,8 +271,7 @@ namespace rts
         CreateTriangulationSearch();
         CreateVisitedTriangles();
         built_obstacles_count = obstacles.size();
-        build_version++;
-        topology_version++;
+        MarkFullBuildCompleted(true);
     }
 
     void NavMesh::UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason)
@@ -257,7 +289,6 @@ namespace rts
             int build_result = tiled_fixed_point_builder.UpdateWalkabilityOnlySlotted(
                 obstacles,
                 static_obstacles_count,
-                static_obstacles_version,
                 reason,
                 delaunator,
                 allPoints,
@@ -270,6 +301,7 @@ namespace rts
 
             if (build_result == 0)
             {
+                last_build_changed = false;
                 return;
             }
 
@@ -282,7 +314,6 @@ namespace rts
 
             if (!tiled_fixed_point_builder.last_build_was_incremental)
             {
-                incremental_epoch = tiled_fixed_point_builder.incremental_epoch;
                 last_update_was_incremental = false;
                 for (int c = 0; c < unwalkable_components_count; c++)
                 {
@@ -291,7 +322,7 @@ namespace rts
                 RebuildHalfedgeHullStorageFull();
                 int tri_cap = trianglesWalkability.size();
                 visitedTriangles.assign(tri_cap, false);
-                topology_version++;
+                MarkFullBuildCompleted(true);
             }
             else
             {
@@ -302,13 +333,9 @@ namespace rts
                 {
                     visitedTriangles.resize(tri_cap, false);
                 }
-                if (build_result == 2)
-                {
-                    topology_version++;
-                }
+                MarkIncrementalUpdateCompleted();
             }
 
-            build_version++;
             return;
         }
 
@@ -333,7 +360,7 @@ namespace rts
             ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
             CalculateHullEdgeTriangulationEdgeToObstacleIndices();
             CalculateSizeOfSmallestHullEdge();
-            build_version++;
+            MarkFullBuildCompleted(false);
             return;
         }
 
@@ -353,7 +380,7 @@ namespace rts
         ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
         CalculateHullEdgeTriangulationEdgeToObstacleIndices();
         CalculateSizeOfSmallestHullEdge();
-        build_version++;
+        MarkFullBuildCompleted(false);
     }
 
     void NavMesh::FindWalkableTriangles(vector<Obstacle> &obstacles)

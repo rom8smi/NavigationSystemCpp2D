@@ -54,13 +54,10 @@ namespace rts
         float smallestHullEdgeSize;
         Aabb worldBounds;
         int totalNumberOfWorldBoundCorners;
-        int build_version;
-        int topology_version;
         int builder_mode;
         int unwalkable_components_count;
         int built_obstacles_count;
         int static_obstacles_count;
-        int static_obstacles_version;
         vector<int> triangle_walkable_region_ids;
         vector<ConstraintEdge> last_constraint_edges;
         LegacyNavMeshBuilder legacy_builder;
@@ -72,13 +69,21 @@ namespace rts
         bool use_halfedge_hull_storage;
         bool legacy_derived_arrays_dirty;
         bool last_update_was_incremental;
-        int incremental_epoch;
+        bool last_build_changed;
+        bool pathfinding_needs_sync;
+        bool pathfinding_can_incremental_sync;
+        bool flow_field_needs_sync;
+        bool flow_field_can_incremental_sync;
+        bool agents_mover_triangle_cache_dirty;
         vector<int> hull_halfedge_pos_in_component;
         vector<int> hull_he_p;
         vector<int> hull_he_q;
         vector<vector<int>> vertex_hull_halfedges;
 
         NavMesh();
+        void InvalidateStaticObstacleCache();
+        void MarkFullBuildCompleted(bool reset_agent_triangle_cache);
+        void MarkIncrementalUpdateCompleted();
         void SetStaticObstaclesCount(int count);
         void ConfigureStreamingTileGrid(
             float tile_size,

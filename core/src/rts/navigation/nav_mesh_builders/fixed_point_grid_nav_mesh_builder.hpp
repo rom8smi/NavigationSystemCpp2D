@@ -95,7 +95,6 @@ namespace rts
 
         bool has_static_cache;
         int cached_static_obstacles_count;
-        int cached_static_obstacles_version;
         Aabb cached_static_bounds;
         int64_t cached_static_min_dist_bottom;
         int64_t cached_static_min_dist_right;
@@ -325,7 +324,6 @@ namespace rts
             vector<Obstacle> &obstacles,
             Aabb &world_bounds,
             int static_obstacles_count,
-            int static_obstacles_version,
             vector<Float2> &out_points,
             vector<ConstraintEdge> &out_constraint_edges,
             int &out_world_bound_corners_count);
@@ -340,7 +338,6 @@ namespace rts
             int64_t p_bounds_height_fixed,
             bool subdivide_world_bounds,
             int static_obstacles_count,
-            int static_obstacles_version,
             vector<Float2> &out_points,
             vector<ConstraintEdge> &out_constraint_edges,
             int &out_world_bound_corners_count);
