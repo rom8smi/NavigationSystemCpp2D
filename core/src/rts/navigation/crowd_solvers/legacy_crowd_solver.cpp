@@ -252,12 +252,12 @@ namespace rts
             int b_start = spatial_grid.grid_bucket_starts[b];
             int b_end = spatial_grid.grid_bucket_starts[b + 1];
 
-            int nb_start[9];
-            int nb_end[9];
-            int nb_cx[9];
-            int nb_cy[9];
-            unsigned char nb_single[9];
-            uint16_t nb_dir_mask[9];
+            array<int, 9> nb_start;
+            array<int, 9> nb_end;
+            array<int, 9> nb_cx;
+            array<int, 9> nb_cy;
+            array<unsigned char, 9> nb_single;
+            array<uint16_t, 9> nb_dir_mask;
             uint16_t combined_dir_mask = 0;
             unsigned char any_active = 0;
             int nb_count = 0;

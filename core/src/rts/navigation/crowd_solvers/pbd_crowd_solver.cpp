@@ -672,12 +672,12 @@ namespace rts
 
                 if (any_can_predict)
                 {
-                    int nb_start[9];
-                    int nb_end[9];
-                    int nb_cx[9];
-                    int nb_cy[9];
-                    unsigned char nb_single[9];
-                    uint16_t nb_dir_mask[9];
+                    array<int, 9> nb_start;
+                    array<int, 9> nb_end;
+                    array<int, 9> nb_cx;
+                    array<int, 9> nb_cy;
+                    array<unsigned char, 9> nb_single;
+                    array<uint16_t, 9> nb_dir_mask;
                     uint16_t combined_dir_mask = 0;
                     unsigned char any_active = 0;
                     int nb_count = 0;
@@ -829,12 +829,12 @@ namespace rts
 
                     if (spatial_grid.grid_bucket_single_cell[b] != 0)
                     {
-                        int fwd_start[4];
-                        int fwd_end[4];
-                        int fwd_cx[4];
-                        int fwd_cy[4];
-                        unsigned char fwd_single[4];
-                        unsigned char fwd_has_active[4];
+                        array<int, 4> fwd_start;
+                        array<int, 4> fwd_end;
+                        array<int, 4> fwd_cx;
+                        array<int, 4> fwd_cy;
+                        array<unsigned char, 4> fwd_single;
+                        array<unsigned char, 4> fwd_has_active;
                         int fwd_count = spatial_grid.GatherFourForwardNeighborBuckets(
                             spatial_grid.grid_sorted_cell_x[b_start],
                             spatial_grid.grid_sorted_cell_y[b_start],
@@ -1047,12 +1047,12 @@ namespace rts
                                 }
                             }
 
-                            int fwd_start[4];
-                            int fwd_end[4];
-                            int fwd_cx[4];
-                            int fwd_cy[4];
-                            unsigned char fwd_single[4];
-                            unsigned char fwd_has_active[4];
+                            array<int, 4> fwd_start;
+                            array<int, 4> fwd_end;
+                            array<int, 4> fwd_cx;
+                            array<int, 4> fwd_cy;
+                            array<unsigned char, 4> fwd_single;
+                            array<unsigned char, 4> fwd_has_active;
                             int fwd_count = spatial_grid.GatherFourForwardNeighborBuckets(
                                 cell_x,
                                 cell_y,

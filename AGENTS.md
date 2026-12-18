@@ -18,6 +18,7 @@
 - Do not use default arguments in functions (use explicit parameters or matching overloads).
 - Do not use forward declarations so circular dependencies are not introduced.
 - No inheritance in this project; all structs must remain linear.
+- Do not use raw pointers; pass values or references (`&` / `const &`) instead (e.g., `array<T, N> &` or `vector<T> &` instead of `T *`).
 
 ## Infinite-Loop Prevention
 

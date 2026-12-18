@@ -375,12 +375,12 @@ namespace rts
     int CrowdSpatialGrid::GatherNineNeighborBuckets(
         int cell_x,
         int cell_y,
-        int *out_start,
-        int *out_end,
-        int *out_cx,
-        int *out_cy,
-        unsigned char *out_single,
-        uint16_t *out_dir_mask,
+        array<int, 9> &out_start,
+        array<int, 9> &out_end,
+        array<int, 9> &out_cx,
+        array<int, 9> &out_cy,
+        array<unsigned char, 9> &out_single,
+        array<uint16_t, 9> &out_dir_mask,
         uint16_t &out_combined_dir_mask,
         unsigned char &out_any_active) const
     {
@@ -427,12 +427,12 @@ namespace rts
     int CrowdSpatialGrid::GatherFourForwardNeighborBuckets(
         int cell_x,
         int cell_y,
-        int *out_start,
-        int *out_end,
-        int *out_cx,
-        int *out_cy,
-        unsigned char *out_single,
-        unsigned char *out_has_active) const
+        array<int, 4> &out_start,
+        array<int, 4> &out_end,
+        array<int, 4> &out_cx,
+        array<int, 4> &out_cy,
+        array<unsigned char, 4> &out_single,
+        array<unsigned char, 4> &out_has_active) const
     {
         const int forward_dx[4] = { 1, -1, 0, 1 };
         const int forward_dy[4] = { 0, 1, 1, 1 };
@@ -478,12 +478,12 @@ namespace rts
         float min_other_approach_sqr,
         float min_closing_sqr,
         uint16_t opposing_mask,
-        const int *nb_start,
-        const int *nb_end,
-        const int *nb_cx,
-        const int *nb_cy,
-        const unsigned char *nb_single,
-        const uint16_t *nb_dir_mask,
+        const array<int, 9> &nb_start,
+        const array<int, 9> &nb_end,
+        const array<int, 9> &nb_cx,
+        const array<int, 9> &nb_cy,
+        const array<unsigned char, 9> &nb_single,
+        const array<uint16_t, 9> &nb_dir_mask,
         int nb_count,
         uint16_t combined_dir_mask,
         bool check_remaining_overlap,
