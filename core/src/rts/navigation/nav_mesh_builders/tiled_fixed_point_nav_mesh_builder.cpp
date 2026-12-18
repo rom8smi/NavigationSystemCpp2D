@@ -38,6 +38,32 @@ namespace rts
         has_static_tile_cache = false;
         cached_static_tile_count = 0;
         cached_static_tile_version = -1;
+        slotted_mesh_valid = false;
+        incremental_epoch = 0;
+        last_build_was_incremental = false;
+        active_points_count = 0;
+        active_triangles_count = 0;
+        active_walkable_triangles_count = 0;
+        active_unwalkable_triangles_count = 0;
+        active_shared_edge_pairs = 0;
+        active_edges_count = 0;
+        border_hash_live_count = 0;
+        border_hash_tombstone_count = 0;
+        current_comp_claim_stamp = 0;
+        global_unwalkable_slot_capacity = 0;
+        current_region_claim_stamp = 0;
+        global_walkable_slot_capacity = 0;
+        current_delta_mark = 0;
+        streaming_shift_pending = false;
+        streaming_scale_changed = false;
+        streaming_old_cols = 0;
+        streaming_old_rows = 0;
+        streaming_old_origin_x = 0;
+        streaming_old_origin_y = 0;
+        slotted_anchor_origin_x = 0.0;
+        slotted_anchor_origin_y = 0.0;
+        slotted_anchor_world_tile_x = 0;
+        slotted_anchor_world_tile_y = 0;
     }
 
     void TiledFixedPointNavMeshBuilder::InvalidateStaticObstacleCache()
@@ -77,6 +103,7 @@ namespace rts
         streaming_tile_rows = 0;
         streaming_world_tile_origin_x = 0;
         streaming_world_tile_origin_y = 0;
+        ClearSlottedState();
         InvalidateStaticObstacleCache();
     }
 
@@ -693,6 +720,22 @@ namespace rts
             tiles.resize(total_tiles);
             last_reused_tiles_count = 0;
 
+            bool track_shift = can_reuse && old_scale == coordinate_scale && slotted_mesh_valid;
+            streaming_shift_pending = track_shift;
+            streaming_scale_changed = (old_scale != coordinate_scale);
+            streaming_old_cols = old_cols;
+            streaming_old_rows = old_rows;
+            streaming_old_origin_x = old_origin_x;
+            streaming_old_origin_y = old_origin_y;
+            streaming_old_to_new_tile.clear();
+            streaming_old_tile_reused.clear();
+            if (track_shift)
+            {
+                int old_total = old_cols * old_rows;
+                streaming_old_to_new_tile.resize(old_total, -1);
+                streaming_old_tile_reused.resize(old_total, 0);
+            }
+
             for (int ty = 0; ty < tile_rows; ty++)
             {
                 for (int tx = 0; tx < tile_cols; tx++)
@@ -725,6 +768,11 @@ namespace rts
                                     .maxX = tile_x_world[tx + 1],
                                     .minY = tile_y_world[ty],
                                     .maxY = tile_y_world[ty + 1]};
+                                if (track_shift)
+                                {
+                                    streaming_old_to_new_tile[old_idx] = t;
+                                    streaming_old_tile_reused[old_idx] = 1;
+                                }
                                 last_reused_tiles_count++;
                                 reused = true;
                             }
@@ -747,6 +795,35 @@ namespace rts
                         tiles[t].fixed_width = tile_fixed_w;
                         tiles[t].fixed_height = tile_fixed_h;
                         tiles[t].has_built = false;
+                        tiles[t].is_inserted_in_slots = false;
+                    }
+                }
+            }
+
+            if (track_shift)
+            {
+                evicted_vertex_ids.clear();
+                evicted_triangle_ids.clear();
+                int old_total = old_tiles.size();
+                for (int oi = 0; oi < old_total; oi++)
+                {
+                    if (streaming_old_tile_reused[oi] == 0 && old_tiles[oi].is_inserted_in_slots)
+                    {
+                        int v_count = old_tiles[oi].global_vertex_ids.size();
+                        for (int vi = 0; vi < v_count; vi++)
+                        {
+                            evicted_vertex_ids.push_back(old_tiles[oi].global_vertex_ids[vi]);
+                        }
+                        int t_count = old_tiles[oi].global_triangle_ids.size();
+                        for (int ti = 0; ti < t_count; ti++)
+                        {
+                            evicted_triangle_ids.push_back(old_tiles[oi].global_triangle_ids[ti]);
+                        }
+                        int ex_count = old_tiles[oi].extra_split_triangle_ids.size();
+                        for (int ei = 0; ei < ex_count; ei++)
+                        {
+                            evicted_triangle_ids.push_back(old_tiles[oi].extra_split_triangle_ids[ei]);
+                        }
                     }
                 }
             }
@@ -1229,6 +1306,13 @@ namespace rts
 
         last_dirty_tiles_count = 0;
         last_walkability_only_tiles_count = 0;
+        tile_geom_dirty.resize(total_tiles);
+        tile_walk_dirty.resize(total_tiles);
+        for (int t = 0; t < total_tiles; t++)
+        {
+            tile_geom_dirty[t] = 0;
+            tile_walk_dirty[t] = 0;
+        }
 
         for (int t = 0; t < total_tiles; t++)
         {
@@ -1370,6 +1454,7 @@ namespace rts
                     if (can_apply_walkability_only)
                     {
                         last_walkability_only_tiles_count++;
+                        tile_walk_dirty[t] = 1;
                         tiles[t].builder.ApplyDynamicObstacleStates(temp_tile_obstacles);
                         tiles[t].unwalkable_components_count = tiles[t].builder.ResolveWalkabilityAndComponents(
                             tiles[t].delaunator,
@@ -1395,6 +1480,7 @@ namespace rts
                     else
                     {
                         last_dirty_tiles_count++;
+                        tile_geom_dirty[t] = 1;
                         tiles[t].builder.BuildArrangementWithScale(
                             temp_tile_obstacles,
                             tiles[t].bounds,
@@ -2129,7 +2215,9 @@ namespace rts
 
         int start = tiles[tile_index].triangulation_grid_search.trianglesStart[cell];
         int count = tiles[tile_index].triangulation_grid_search.trianglesCount[cell];
-        int tri_base = tile_triangle_bases[tile_index];
+        bool use_slotted_ids = slotted_mesh_valid && tiles[tile_index].is_inserted_in_slots;
+        int tri_base = use_slotted_ids ? 0 : tile_triangle_bases[tile_index];
+        int slotted_ids_count = tiles[tile_index].global_triangle_ids.size();
         int coords_count = triangle_coords.size();
         int walk_count = triangles_walkability.size();
         int split_size = split_next_triangle.size();
@@ -2138,28 +2226,42 @@ namespace rts
         for (int i = 0; i < count; i++)
         {
             int local_tri = tiles[tile_index].triangulation_grid_search.trianglesByCells[start + i];
-            int cur = tri_base + local_tri;
+            int cur = -1;
+            if (use_slotted_ids)
+            {
+                if (local_tri >= 0 && local_tri < slotted_ids_count)
+                {
+                    cur = tiles[tile_index].global_triangle_ids[local_tri];
+                }
+            }
+            else
+            {
+                cur = tri_base + local_tri;
+            }
             int chain_steps = 0;
             while (cur >= 0 && cur < walk_count && chain_steps < max_chain_steps)
             {
-                bool walk_ok = true;
-                if (filter_walkability)
+                int w = triangles_walkability[cur];
+                if (w != -2)
                 {
-                    int w = triangles_walkability[cur];
-                    walk_ok = required_walkability == -1 ? (w == -1) : (w >= 0);
-                }
-
-                if (walk_ok)
-                {
-                    int coord_base = cur * 6;
-                    if (coord_base + 5 < coords_count)
+                    bool walk_ok = true;
+                    if (filter_walkability)
                     {
-                        Float2 p0 = Float2(triangle_coords[coord_base], triangle_coords[coord_base + 1]);
-                        Float2 p1 = Float2(triangle_coords[coord_base + 2], triangle_coords[coord_base + 3]);
-                        Float2 p2 = Float2(triangle_coords[coord_base + 4], triangle_coords[coord_base + 5]);
-                        if (VectorUtils::PointInTriangle(position, p0, p1, p2))
+                        walk_ok = required_walkability == -1 ? (w == -1) : (w >= 0);
+                    }
+
+                    if (walk_ok)
+                    {
+                        int coord_base = cur * 6;
+                        if (coord_base + 5 < coords_count)
                         {
-                            return cur;
+                            Float2 p0 = Float2(triangle_coords[coord_base], triangle_coords[coord_base + 1]);
+                            Float2 p1 = Float2(triangle_coords[coord_base + 2], triangle_coords[coord_base + 3]);
+                            Float2 p2 = Float2(triangle_coords[coord_base + 4], triangle_coords[coord_base + 5]);
+                            if (VectorUtils::PointInTriangle(position, p0, p1, p2))
+                            {
+                                return cur;
+                            }
                         }
                     }
                 }
@@ -2546,6 +2648,2614 @@ namespace rts
         }
 
         return -1;
+    }
+
+    void TiledFixedPointNavMeshBuilder::ClearSlottedState()
+    {
+        slotted_mesh_valid = false;
+        last_build_was_incremental = false;
+        active_points_count = 0;
+        active_triangles_count = 0;
+        active_walkable_triangles_count = 0;
+        active_unwalkable_triangles_count = 0;
+        active_shared_edge_pairs = 0;
+        active_edges_count = 0;
+        border_hash_live_count = 0;
+        border_hash_tombstone_count = 0;
+        free_vertex_slots.clear();
+        vertex_ref_counts.clear();
+        vertex_is_active.clear();
+        vertex_is_border.clear();
+        free_triangle_slots.clear();
+        triangle_owner_tile.clear();
+        triangle_local_walk.clear();
+        triangle_local_reg.clear();
+        seams.clear();
+        he_to_seam_id.clear();
+        he_to_seam_pos.clear();
+        he_to_seam_side.clear();
+        global_unwalkable_slot_claimed_stamp.clear();
+        current_comp_claim_stamp = 0;
+        global_unwalkable_slot_capacity = 0;
+        free_unwalkable_comp_slots.clear();
+        global_walkable_slot_claimed_stamp.clear();
+        current_region_claim_stamp = 0;
+        global_walkable_slot_capacity = 0;
+        free_walkable_region_slots.clear();
+        last_removed_triangles.clear();
+        last_added_triangles.clear();
+        removed_tri_marks.clear();
+        added_tri_marks.clear();
+        current_delta_mark = 0;
+        streaming_shift_pending = false;
+        streaming_scale_changed = false;
+        streaming_old_to_new_tile.clear();
+        streaming_old_tile_reused.clear();
+        evicted_vertex_ids.clear();
+        evicted_triangle_ids.clear();
+        border_vertex_hash_table.clear();
+        int tiles_count = tiles.size();
+        for (int t = 0; t < tiles_count; t++)
+        {
+            tiles[t].is_inserted_in_slots = false;
+            tiles[t].global_vertex_ids.clear();
+            tiles[t].global_triangle_ids.clear();
+            tiles[t].extra_split_triangle_ids.clear();
+            tiles[t].extra_split_local_walk.clear();
+            tiles[t].extra_split_local_reg.clear();
+            tiles[t].mapped_unwalkable_ids.clear();
+            tiles[t].mapped_walkable_ids.clear();
+        }
+    }
+
+    void TiledFixedPointNavMeshBuilder::BeginDeltaTracking()
+    {
+        last_removed_triangles.clear();
+        last_added_triangles.clear();
+        current_delta_mark++;
+        if (current_delta_mark <= 0 || current_delta_mark > 2000000000)
+        {
+            current_delta_mark = 1;
+            int r_count = removed_tri_marks.size();
+            for (int i = 0; i < r_count; i++)
+            {
+                removed_tri_marks[i] = 0;
+            }
+            int a_count = added_tri_marks.size();
+            for (int i = 0; i < a_count; i++)
+            {
+                added_tri_marks[i] = 0;
+            }
+        }
+    }
+
+    void TiledFixedPointNavMeshBuilder::MarkTriangleRemoved(int tri)
+    {
+        if (tri >= 0)
+        {
+            if (tri >= (int)removed_tri_marks.size())
+            {
+                removed_tri_marks.resize(tri + 1, 0);
+            }
+            if (removed_tri_marks[tri] != current_delta_mark)
+            {
+                removed_tri_marks[tri] = current_delta_mark;
+                last_removed_triangles.push_back(tri);
+            }
+        }
+    }
+
+    void TiledFixedPointNavMeshBuilder::MarkTriangleAdded(int tri)
+    {
+        if (tri >= 0)
+        {
+            if (tri >= (int)added_tri_marks.size())
+            {
+                added_tri_marks.resize(tri + 1, 0);
+            }
+            if (added_tri_marks[tri] != current_delta_mark)
+            {
+                added_tri_marks[tri] = current_delta_mark;
+                last_added_triangles.push_back(tri);
+            }
+        }
+    }
+
+    void TiledFixedPointNavMeshBuilder::RehashBorderVertexTable(int min_capacity)
+    {
+        const int max_table_size = 1 << 23;
+        int needed = border_hash_live_count * 2 + 16;
+        if (min_capacity > needed)
+        {
+            needed = min_capacity;
+        }
+        if (needed > max_table_size)
+        {
+            needed = max_table_size;
+        }
+        int new_size = 64;
+        int steps = 0;
+        while (new_size < needed && new_size < max_table_size && steps < 32)
+        {
+            new_size = new_size * 2;
+            steps++;
+        }
+        if (steps >= 32)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder RehashBorderVertexTable step limit reached");
+        }
+
+        border_vertex_hash_table.resize(new_size);
+        for (int i = 0; i < new_size; i++)
+        {
+            border_vertex_hash_table[i] = -1;
+        }
+        border_hash_live_count = 0;
+        border_hash_tombstone_count = 0;
+
+        int mask = new_size - 1;
+        int v_count = vertex_is_active.size();
+        for (int v = 0; v < v_count; v++)
+        {
+            if (vertex_is_active[v] != 0 && vertex_is_border[v] != 0)
+            {
+                int64_t gfx = global_vertex_fixed_x[v];
+                int64_t gfy = global_vertex_fixed_y[v];
+                int slot = (int)(FixedPointGridNavMeshBuilder::HashVertexKey(gfx, gfy) & (uint64_t)mask);
+                int probe_steps = 0;
+                bool inserted = false;
+                while (probe_steps < new_size)
+                {
+                    if (border_vertex_hash_table[slot] == -1)
+                    {
+                        border_vertex_hash_table[slot] = v;
+                        border_hash_live_count++;
+                        inserted = true;
+                        break;
+                    }
+                    slot = (slot + 1) & mask;
+                    probe_steps++;
+                }
+                if (!inserted)
+                {
+                    Debug::log("TiledFixedPointNavMeshBuilder RehashBorderVertexTable insert limit reached");
+                }
+            }
+        }
+    }
+
+    int TiledFixedPointNavMeshBuilder::AcquireBorderVertexSlot(
+        int64_t gfx,
+        int64_t gfy,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points)
+    {
+        if (border_vertex_hash_table.size() == 0)
+        {
+            RehashBorderVertexTable(64);
+        }
+
+        int table_size = border_vertex_hash_table.size();
+        int table_mask = table_size - 1;
+        int slot = (int)(FixedPointGridNavMeshBuilder::HashVertexKey(gfx, gfy) & (uint64_t)table_mask);
+        int first_tombstone = -1;
+        int probe_steps = 0;
+
+        while (probe_steps < table_size)
+        {
+            int existing = border_vertex_hash_table[slot];
+            if (existing == -1)
+            {
+                break;
+            }
+            if (existing == -2)
+            {
+                if (first_tombstone == -1)
+                {
+                    first_tombstone = slot;
+                }
+            }
+            else if (global_vertex_fixed_x[existing] == gfx && global_vertex_fixed_y[existing] == gfy)
+            {
+                vertex_ref_counts[existing]++;
+                return existing;
+            }
+            slot = (slot + 1) & table_mask;
+            probe_steps++;
+        }
+
+        if ((border_hash_live_count + border_hash_tombstone_count + 1) * 10 >= table_size * 7)
+        {
+            int next_cap = table_size;
+            if (border_hash_live_count * 2 + 16 >= table_size && table_size < (1 << 23))
+            {
+                next_cap = table_size * 2;
+            }
+            RehashBorderVertexTable(next_cap);
+            table_size = border_vertex_hash_table.size();
+            table_mask = table_size - 1;
+            slot = (int)(FixedPointGridNavMeshBuilder::HashVertexKey(gfx, gfy) & (uint64_t)table_mask);
+            first_tombstone = -1;
+            probe_steps = 0;
+            while (probe_steps < table_size)
+            {
+                int existing = border_vertex_hash_table[slot];
+                if (existing == -1)
+                {
+                    break;
+                }
+                if (global_vertex_fixed_x[existing] == gfx && global_vertex_fixed_y[existing] == gfy)
+                {
+                    vertex_ref_counts[existing]++;
+                    return existing;
+                }
+                slot = (slot + 1) & table_mask;
+                probe_steps++;
+            }
+        }
+
+        int v = -1;
+        double base_ox = streaming_enabled ? slotted_anchor_origin_x : origin_x;
+        double base_oy = streaming_enabled ? slotted_anchor_origin_y : origin_y;
+        float wx = (float)(base_ox + (double)gfx * inverse_coordinate_scale);
+        float wy = (float)(base_oy + (double)gfy * inverse_coordinate_scale);
+
+        if (free_vertex_slots.size() > 0)
+        {
+            v = free_vertex_slots.back();
+            free_vertex_slots.pop_back();
+            global_vertex_fixed_x[v] = gfx;
+            global_vertex_fixed_y[v] = gfy;
+            out_points[v] = Float2(wx, wy);
+            out_delaunator.coords[2 * v] = (double)wx;
+            out_delaunator.coords[2 * v + 1] = (double)wy;
+            vertex_ref_counts[v] = 1;
+            vertex_is_active[v] = 1;
+            vertex_is_border[v] = 1;
+        }
+        else
+        {
+            v = out_points.size();
+            global_vertex_fixed_x.push_back(gfx);
+            global_vertex_fixed_y.push_back(gfy);
+            out_points.push_back(Float2(wx, wy));
+            out_delaunator.coords.push_back((double)wx);
+            out_delaunator.coords.push_back((double)wy);
+            vertex_ref_counts.push_back(1);
+            vertex_is_active.push_back(1);
+            vertex_is_border.push_back(1);
+        }
+        active_points_count++;
+
+        int insert_slot = first_tombstone != -1 ? first_tombstone : slot;
+        if (first_tombstone != -1)
+        {
+            border_hash_tombstone_count--;
+        }
+        if (insert_slot >= 0 && insert_slot < table_size)
+        {
+            border_vertex_hash_table[insert_slot] = v;
+            border_hash_live_count++;
+        }
+        else
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder AcquireBorderVertexSlot invalid insert slot");
+        }
+        return v;
+    }
+
+    int TiledFixedPointNavMeshBuilder::AllocateInteriorVertexSlot(
+        int64_t gfx,
+        int64_t gfy,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points)
+    {
+        double base_ox = streaming_enabled ? slotted_anchor_origin_x : origin_x;
+        double base_oy = streaming_enabled ? slotted_anchor_origin_y : origin_y;
+        float wx = (float)(base_ox + (double)gfx * inverse_coordinate_scale);
+        float wy = (float)(base_oy + (double)gfy * inverse_coordinate_scale);
+        int v = -1;
+
+        if (free_vertex_slots.size() > 0)
+        {
+            v = free_vertex_slots.back();
+            free_vertex_slots.pop_back();
+            global_vertex_fixed_x[v] = gfx;
+            global_vertex_fixed_y[v] = gfy;
+            out_points[v] = Float2(wx, wy);
+            out_delaunator.coords[2 * v] = (double)wx;
+            out_delaunator.coords[2 * v + 1] = (double)wy;
+            vertex_ref_counts[v] = 1;
+            vertex_is_active[v] = 1;
+            vertex_is_border[v] = 0;
+        }
+        else
+        {
+            v = out_points.size();
+            global_vertex_fixed_x.push_back(gfx);
+            global_vertex_fixed_y.push_back(gfy);
+            out_points.push_back(Float2(wx, wy));
+            out_delaunator.coords.push_back((double)wx);
+            out_delaunator.coords.push_back((double)wy);
+            vertex_ref_counts.push_back(1);
+            vertex_is_active.push_back(1);
+            vertex_is_border.push_back(0);
+        }
+        active_points_count++;
+        return v;
+    }
+
+    void TiledFixedPointNavMeshBuilder::ReleaseVertexSlot(int v)
+    {
+        if (v < 0 || v >= (int)vertex_ref_counts.size())
+        {
+            return;
+        }
+        if (vertex_is_active[v] == 0)
+        {
+            return;
+        }
+        vertex_ref_counts[v]--;
+        if (vertex_ref_counts[v] <= 0)
+        {
+            vertex_ref_counts[v] = 0;
+            vertex_is_active[v] = 0;
+            if (vertex_is_border[v] != 0)
+            {
+                int table_size = border_vertex_hash_table.size();
+                if (table_size > 0)
+                {
+                    int table_mask = table_size - 1;
+                    int64_t gfx = global_vertex_fixed_x[v];
+                    int64_t gfy = global_vertex_fixed_y[v];
+                    int slot = (int)(FixedPointGridNavMeshBuilder::HashVertexKey(gfx, gfy) & (uint64_t)table_mask);
+                    int probe_steps = 0;
+                    while (probe_steps < table_size)
+                    {
+                        int existing = border_vertex_hash_table[slot];
+                        if (existing == -1)
+                        {
+                            break;
+                        }
+                        if (existing == v)
+                        {
+                            border_vertex_hash_table[slot] = -2;
+                            border_hash_live_count--;
+                            border_hash_tombstone_count++;
+                            break;
+                        }
+                        slot = (slot + 1) & table_mask;
+                        probe_steps++;
+                    }
+                    if (probe_steps >= table_size)
+                    {
+                        Debug::log("TiledFixedPointNavMeshBuilder ReleaseVertexSlot hash probe limit reached");
+                    }
+                }
+                vertex_is_border[v] = 0;
+            }
+            free_vertex_slots.push_back(v);
+            active_points_count--;
+        }
+    }
+
+    int TiledFixedPointNavMeshBuilder::AllocateTriangleSlot(
+        Delaunator &out_delaunator,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids)
+    {
+        int tri = -1;
+        if (free_triangle_slots.size() > 0)
+        {
+            tri = free_triangle_slots.back();
+            free_triangle_slots.pop_back();
+            int e0 = tri * 3;
+            out_delaunator.triangles[e0] = -1;
+            out_delaunator.triangles[e0 + 1] = -1;
+            out_delaunator.triangles[e0 + 2] = -1;
+            out_delaunator.halfedges[e0] = -1;
+            out_delaunator.halfedges[e0 + 1] = -1;
+            out_delaunator.halfedges[e0 + 2] = -1;
+            out_edges_walkability[e0] = false;
+            out_edges_walkability[e0 + 1] = false;
+            out_edges_walkability[e0 + 2] = false;
+            he_to_border_entry[e0] = -1;
+            he_to_border_entry[e0 + 1] = -1;
+            he_to_border_entry[e0 + 2] = -1;
+            he_to_seam_id[e0] = -1;
+            he_to_seam_id[e0 + 1] = -1;
+            he_to_seam_id[e0 + 2] = -1;
+            he_to_seam_pos[e0] = -1;
+            he_to_seam_pos[e0 + 1] = -1;
+            he_to_seam_pos[e0 + 2] = -1;
+            he_to_seam_side[e0] = -1;
+            he_to_seam_side[e0 + 1] = -1;
+            he_to_seam_side[e0 + 2] = -1;
+            out_triangles_walkability[tri] = -2;
+            out_triangle_walkable_region_ids[tri] = -1;
+            triangle_owner_tile[tri] = -1;
+            triangle_local_walk[tri] = -1;
+            triangle_local_reg[tri] = -1;
+            split_next_triangle[tri] = -1;
+        }
+        else
+        {
+            tri = out_triangles_walkability.size();
+            out_delaunator.triangles.push_back(-1);
+            out_delaunator.triangles.push_back(-1);
+            out_delaunator.triangles.push_back(-1);
+            out_delaunator.halfedges.push_back(-1);
+            out_delaunator.halfedges.push_back(-1);
+            out_delaunator.halfedges.push_back(-1);
+            out_edges_walkability.push_back(false);
+            out_edges_walkability.push_back(false);
+            out_edges_walkability.push_back(false);
+            he_to_border_entry.push_back(-1);
+            he_to_border_entry.push_back(-1);
+            he_to_border_entry.push_back(-1);
+            he_to_seam_id.push_back(-1);
+            he_to_seam_id.push_back(-1);
+            he_to_seam_id.push_back(-1);
+            he_to_seam_pos.push_back(-1);
+            he_to_seam_pos.push_back(-1);
+            he_to_seam_pos.push_back(-1);
+            he_to_seam_side.push_back(-1);
+            he_to_seam_side.push_back(-1);
+            he_to_seam_side.push_back(-1);
+            out_triangles_walkability.push_back(-2);
+            out_triangle_walkable_region_ids.push_back(-1);
+            out_triangle_coords.push_back(0.0f);
+            out_triangle_coords.push_back(0.0f);
+            out_triangle_coords.push_back(0.0f);
+            out_triangle_coords.push_back(0.0f);
+            out_triangle_coords.push_back(0.0f);
+            out_triangle_coords.push_back(0.0f);
+            out_triangle_centroids.push_back(Float2(0.0f, 0.0f));
+            triangle_owner_tile.push_back(-1);
+            triangle_local_walk.push_back(-1);
+            triangle_local_reg.push_back(-1);
+            split_next_triangle.push_back(-1);
+            removed_tri_marks.push_back(0);
+            added_tri_marks.push_back(0);
+            out_delaunator.trianglesLen = out_delaunator.triangles.size();
+        }
+        active_triangles_count++;
+        return tri;
+    }
+
+    void TiledFixedPointNavMeshBuilder::WriteTriangleGeometry(
+        int tri,
+        int p0,
+        int p1,
+        int p2,
+        vector<Float2> &out_points,
+        Delaunator &out_delaunator,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids)
+    {
+        int e0 = tri * 3;
+        out_delaunator.triangles[e0] = p0;
+        out_delaunator.triangles[e0 + 1] = p1;
+        out_delaunator.triangles[e0 + 2] = p2;
+        Float2 v0 = out_points[p0];
+        Float2 v1 = out_points[p1];
+        Float2 v2 = out_points[p2];
+        int c0 = tri * 6;
+        out_triangle_coords[c0] = v0.x;
+        out_triangle_coords[c0 + 1] = v0.y;
+        out_triangle_coords[c0 + 2] = v1.x;
+        out_triangle_coords[c0 + 3] = v1.y;
+        out_triangle_coords[c0 + 4] = v2.x;
+        out_triangle_coords[c0 + 5] = v2.y;
+        out_triangle_centroids[tri] = Float2(
+            (v0.x + v1.x + v2.x) / 3.0f,
+            (v0.y + v1.y + v2.y) / 3.0f);
+    }
+
+    void TiledFixedPointNavMeshBuilder::FreeTriangleSlot(
+        int tri,
+        Delaunator &out_delaunator,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids)
+    {
+        if (tri < 0 || tri >= (int)out_triangles_walkability.size())
+        {
+            return;
+        }
+        int old_w = out_triangles_walkability[tri];
+        if (old_w == -2)
+        {
+            return;
+        }
+        if (old_w == -1)
+        {
+            active_walkable_triangles_count--;
+        }
+        else if (old_w >= 0)
+        {
+            active_unwalkable_triangles_count--;
+        }
+
+        MarkTriangleRemoved(tri);
+
+        int e0 = tri * 3;
+        for (int k = 0; k < 3; k++)
+        {
+            int e = e0 + k;
+            int opp = out_delaunator.halfedges[e];
+            if (opp >= 0)
+            {
+                if (opp > e)
+                {
+                    active_shared_edge_pairs--;
+                }
+                else
+                {
+                    int opp_tri = opp / 3;
+                    if (out_triangles_walkability[opp_tri] == -2)
+                    {
+                        // Partner already freed; pair count was already decremented.
+                    }
+                    else
+                    {
+                        out_delaunator.halfedges[opp] = -1;
+                        active_shared_edge_pairs--;
+                    }
+                }
+            }
+            out_delaunator.triangles[e] = -1;
+            out_delaunator.halfedges[e] = -1;
+            out_edges_walkability[e] = false;
+            he_to_border_entry[e] = -1;
+            he_to_seam_id[e] = -1;
+            he_to_seam_pos[e] = -1;
+            he_to_seam_side[e] = -1;
+        }
+
+        out_triangles_walkability[tri] = -2;
+        out_triangle_walkable_region_ids[tri] = -1;
+        triangle_owner_tile[tri] = -1;
+        triangle_local_walk[tri] = -1;
+        triangle_local_reg[tri] = -1;
+        split_next_triangle[tri] = -1;
+        free_triangle_slots.push_back(tri);
+        active_triangles_count--;
+    }
+
+    void TiledFixedPointNavMeshBuilder::UnstitchSeam(
+        int seam_index,
+        Delaunator &out_delaunator,
+        vector<int> &out_triangles_walkability,
+        bool save_edges,
+        vector<int> &out_saved_he_a,
+        vector<int> &out_saved_he_b)
+    {
+        if (seam_index < 0 || seam_index >= (int)seams.size())
+        {
+            return;
+        }
+        int count = seams[seam_index].he_a.size();
+        if (save_edges)
+        {
+            out_saved_he_a.clear();
+            out_saved_he_b.clear();
+            out_saved_he_a.reserve(count);
+            out_saved_he_b.reserve(count);
+        }
+        for (int k = 0; k < count; k++)
+        {
+            int ha = seams[seam_index].he_a[k];
+            int hb = seams[seam_index].he_b[k];
+            if (save_edges)
+            {
+                out_saved_he_a.push_back(ha);
+                out_saved_he_b.push_back(hb);
+            }
+            if (ha >= 0 && ha < out_delaunator.trianglesLen)
+            {
+                if (out_delaunator.halfedges[ha] == hb)
+                {
+                    active_shared_edge_pairs--;
+                }
+                out_delaunator.halfedges[ha] = -1;
+                he_to_seam_id[ha] = -1;
+                he_to_seam_pos[ha] = -1;
+                he_to_seam_side[ha] = -1;
+                int ta = ha / 3;
+                if (out_triangles_walkability[ta] != -2)
+                {
+                    MarkTriangleRemoved(ta);
+                    MarkTriangleAdded(ta);
+                }
+            }
+            if (hb >= 0 && hb < out_delaunator.trianglesLen)
+            {
+                out_delaunator.halfedges[hb] = -1;
+                he_to_seam_id[hb] = -1;
+                he_to_seam_pos[hb] = -1;
+                he_to_seam_side[hb] = -1;
+                int tb = hb / 3;
+                if (out_triangles_walkability[tb] != -2)
+                {
+                    MarkTriangleRemoved(tb);
+                    MarkTriangleAdded(tb);
+                }
+            }
+        }
+    }
+
+    void TiledFixedPointNavMeshBuilder::RetireTileSlots(
+        int tile_index,
+        Delaunator &out_delaunator,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids)
+    {
+        if (!tiles[tile_index].is_inserted_in_slots)
+        {
+            return;
+        }
+        int tri_count = tiles[tile_index].global_triangle_ids.size();
+        for (int i = 0; i < tri_count; i++)
+        {
+            FreeTriangleSlot(
+                tiles[tile_index].global_triangle_ids[i],
+                out_delaunator,
+                out_triangles_walkability,
+                out_edges_walkability,
+                out_triangle_walkable_region_ids);
+        }
+        int extra_count = tiles[tile_index].extra_split_triangle_ids.size();
+        for (int i = 0; i < extra_count; i++)
+        {
+            FreeTriangleSlot(
+                tiles[tile_index].extra_split_triangle_ids[i],
+                out_delaunator,
+                out_triangles_walkability,
+                out_edges_walkability,
+                out_triangle_walkable_region_ids);
+        }
+        int v_count = tiles[tile_index].global_vertex_ids.size();
+        for (int i = 0; i < v_count; i++)
+        {
+            ReleaseVertexSlot(tiles[tile_index].global_vertex_ids[i]);
+        }
+        tiles[tile_index].global_triangle_ids.clear();
+        tiles[tile_index].extra_split_triangle_ids.clear();
+        tiles[tile_index].extra_split_local_walk.clear();
+        tiles[tile_index].extra_split_local_reg.clear();
+        tiles[tile_index].global_vertex_ids.clear();
+        tiles[tile_index].mapped_unwalkable_ids.clear();
+        tiles[tile_index].mapped_walkable_ids.clear();
+        tiles[tile_index].is_inserted_in_slots = false;
+    }
+
+    void TiledFixedPointNavMeshBuilder::InsertTileSlots(
+        int tile_index,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids)
+    {
+        int pts_count = tiles[tile_index].points.size();
+        tiles[tile_index].global_vertex_ids.resize(pts_count);
+        int64_t fw = tiles[tile_index].fixed_width;
+        int64_t fh = tiles[tile_index].fixed_height;
+        int64_t ox = tiles[tile_index].fixed_origin_x;
+        int64_t oy = tiles[tile_index].fixed_origin_y;
+        if (streaming_enabled)
+        {
+            ox = (int64_t)(tiles[tile_index].world_tile_x - slotted_anchor_world_tile_x) * fw;
+            oy = (int64_t)(tiles[tile_index].world_tile_y - slotted_anchor_world_tile_y) * fh;
+        }
+
+        for (int v = 0; v < pts_count; v++)
+        {
+            int64_t lx = tiles[tile_index].fixed_x[v];
+            int64_t ly = tiles[tile_index].fixed_y[v];
+            int64_t gfx = ox + lx;
+            int64_t gfy = oy + ly;
+            if (lx > 0 && lx < fw && ly > 0 && ly < fh)
+            {
+                tiles[tile_index].global_vertex_ids[v] = AllocateInteriorVertexSlot(
+                    gfx,
+                    gfy,
+                    out_delaunator,
+                    out_points);
+            }
+            else
+            {
+                tiles[tile_index].global_vertex_ids[v] = AcquireBorderVertexSlot(
+                    gfx,
+                    gfy,
+                    out_delaunator,
+                    out_points);
+            }
+        }
+
+        int tile_he_count = tiles[tile_index].delaunator.trianglesLen;
+        int tile_tri_count = tile_he_count / 3;
+        tiles[tile_index].global_triangle_ids.resize(tile_tri_count);
+        tiles[tile_index].extra_split_triangle_ids.clear();
+        tiles[tile_index].extra_split_local_walk.clear();
+        tiles[tile_index].extra_split_local_reg.clear();
+
+        for (int local_tri = 0; local_tri < tile_tri_count; local_tri++)
+        {
+            int gtri = AllocateTriangleSlot(
+                out_delaunator,
+                out_triangles_walkability,
+                out_edges_walkability,
+                out_triangle_walkable_region_ids,
+                out_triangle_coords,
+                out_triangle_centroids);
+            tiles[tile_index].global_triangle_ids[local_tri] = gtri;
+            int le0 = local_tri * 3;
+            int gp0 = tiles[tile_index].global_vertex_ids[tiles[tile_index].delaunator.triangles[le0]];
+            int gp1 = tiles[tile_index].global_vertex_ids[tiles[tile_index].delaunator.triangles[le0 + 1]];
+            int gp2 = tiles[tile_index].global_vertex_ids[tiles[tile_index].delaunator.triangles[le0 + 2]];
+            WriteTriangleGeometry(
+                gtri,
+                gp0,
+                gp1,
+                gp2,
+                out_points,
+                out_delaunator,
+                out_triangle_coords,
+                out_triangle_centroids);
+            int local_walk = tiles[tile_index].triangles_walkability[local_tri];
+            int local_reg = tiles[tile_index].triangle_walkable_region_ids[local_tri];
+            triangle_owner_tile[gtri] = tile_index;
+            triangle_local_walk[gtri] = local_walk;
+            triangle_local_reg[gtri] = local_reg;
+            out_triangles_walkability[gtri] = local_walk >= 0 ? 0 : -1;
+            out_triangle_walkable_region_ids[gtri] = local_reg >= 0 ? 0 : -1;
+            if (local_walk >= 0)
+            {
+                active_unwalkable_triangles_count++;
+            }
+            else
+            {
+                active_walkable_triangles_count++;
+            }
+            MarkTriangleAdded(gtri);
+        }
+
+        for (int local_tri = 0; local_tri < tile_tri_count; local_tri++)
+        {
+            int gtri = tiles[tile_index].global_triangle_ids[local_tri];
+            int ge0 = gtri * 3;
+            int le0 = local_tri * 3;
+            for (int k = 0; k < 3; k++)
+            {
+                int le = le0 + k;
+                int local_opp = tiles[tile_index].delaunator.halfedges[le];
+                if (local_opp >= 0)
+                {
+                    int global_opp = tiles[tile_index].global_triangle_ids[local_opp / 3] * 3 + (local_opp % 3);
+                    out_delaunator.halfedges[ge0 + k] = global_opp;
+                    if (local_opp > le)
+                    {
+                        active_shared_edge_pairs++;
+                    }
+                }
+                else
+                {
+                    out_delaunator.halfedges[ge0 + k] = -1;
+                }
+            }
+        }
+
+        tiles[tile_index].is_inserted_in_slots = true;
+    }
+
+    void TiledFixedPointNavMeshBuilder::SplitBorderTriangleAtVertexSlotted(
+        int border_he,
+        int v_split,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids,
+        int &out_he_u_vsplit,
+        int &out_he_vsplit_w)
+    {
+        int t = border_he / 3;
+        int e0 = border_he;
+        int e1 = (e0 % 3 == 2) ? (e0 - 2) : (e0 + 1);
+        int e2 = (e0 % 3 == 0) ? (e0 + 2) : (e0 - 1);
+
+        int u = out_delaunator.triangles[e0];
+        int w = out_delaunator.triangles[e1];
+        int r = out_delaunator.triangles[e2];
+        int opp1 = out_delaunator.halfedges[e1];
+        int old_e1_border_entry = he_to_border_entry[e1];
+        int old_e1_seam_id = he_to_seam_id[e1];
+        int old_e1_seam_pos = he_to_seam_pos[e1];
+        int old_e1_seam_side = he_to_seam_side[e1];
+        int owner = triangle_owner_tile[t];
+        int local_walk = triangle_local_walk[t];
+        int local_reg = triangle_local_reg[t];
+        int cur_walk = out_triangles_walkability[t];
+        int cur_reg = out_triangle_walkable_region_ids[t];
+
+        MarkTriangleRemoved(t);
+        MarkTriangleAdded(t);
+        if (opp1 >= 0)
+        {
+            int opp_tri = opp1 / 3;
+            MarkTriangleRemoved(opp_tri);
+            MarkTriangleAdded(opp_tri);
+        }
+
+        int new_tri = AllocateTriangleSlot(
+            out_delaunator,
+            out_triangles_walkability,
+            out_edges_walkability,
+            out_triangle_walkable_region_ids,
+            out_triangle_coords,
+            out_triangle_centroids);
+
+        int base_new = new_tri * 3;
+        int n0 = base_new;
+        int n1 = base_new + 1;
+        int n2 = base_new + 2;
+
+        WriteTriangleGeometry(
+            new_tri,
+            v_split,
+            w,
+            r,
+            out_points,
+            out_delaunator,
+            out_triangle_coords,
+            out_triangle_centroids);
+
+        int t_e0 = t * 3;
+        int t_p0 = (e0 == t_e0) ? u : ((e1 == t_e0) ? v_split : r);
+        int t_p1 = (e0 == t_e0 + 1) ? u : ((e1 == t_e0 + 1) ? v_split : r);
+        int t_p2 = (e0 == t_e0 + 2) ? u : ((e1 == t_e0 + 2) ? v_split : r);
+        WriteTriangleGeometry(
+            t,
+            t_p0,
+            t_p1,
+            t_p2,
+            out_points,
+            out_delaunator,
+            out_triangle_coords,
+            out_triangle_centroids);
+
+        out_delaunator.halfedges[n0] = -1;
+        out_delaunator.halfedges[n1] = opp1;
+        out_delaunator.halfedges[n2] = e1;
+        out_delaunator.halfedges[e0] = -1;
+        out_delaunator.halfedges[e1] = n2;
+        active_shared_edge_pairs++;
+
+        if (opp1 >= 0)
+        {
+            out_delaunator.halfedges[opp1] = n1;
+        }
+
+        if (old_e1_border_entry != -1)
+        {
+            stitch_border_entries[old_e1_border_entry].halfedge = n1;
+            he_to_border_entry[n1] = old_e1_border_entry;
+            he_to_border_entry[e1] = -1;
+        }
+
+        if (old_e1_seam_id != -1)
+        {
+            if (old_e1_seam_side == 0)
+            {
+                seams[old_e1_seam_id].he_a[old_e1_seam_pos] = n1;
+            }
+            else
+            {
+                seams[old_e1_seam_id].he_b[old_e1_seam_pos] = n1;
+            }
+            he_to_seam_id[n1] = old_e1_seam_id;
+            he_to_seam_pos[n1] = old_e1_seam_pos;
+            he_to_seam_side[n1] = old_e1_seam_side;
+            he_to_seam_id[e1] = -1;
+            he_to_seam_pos[e1] = -1;
+            he_to_seam_side[e1] = -1;
+        }
+
+        split_next_triangle[new_tri] = split_next_triangle[t];
+        split_next_triangle[t] = new_tri;
+
+        out_triangles_walkability[new_tri] = cur_walk;
+        out_triangle_walkable_region_ids[new_tri] = cur_reg;
+        triangle_owner_tile[new_tri] = owner;
+        triangle_local_walk[new_tri] = local_walk;
+        triangle_local_reg[new_tri] = local_reg;
+        if (cur_walk >= 0)
+        {
+            active_unwalkable_triangles_count++;
+        }
+        else if (cur_walk == -1)
+        {
+            active_walkable_triangles_count++;
+        }
+
+        if (owner >= 0 && owner < (int)tiles.size())
+        {
+            tiles[owner].extra_split_triangle_ids.push_back(new_tri);
+            tiles[owner].extra_split_local_walk.push_back(local_walk);
+            tiles[owner].extra_split_local_reg.push_back(local_reg);
+            vertex_ref_counts[v_split]++;
+            tiles[owner].global_vertex_ids.push_back(v_split);
+        }
+
+        MarkTriangleAdded(new_tri);
+
+        out_he_u_vsplit = e0;
+        out_he_vsplit_w = n0;
+    }
+
+    void TiledFixedPointNavMeshBuilder::CollectLiveBorderEdgesForTileSide(
+        int tile_index,
+        int side,
+        Delaunator &out_delaunator,
+        vector<NavMeshTileBorderEdge> &out_entries)
+    {
+        out_entries.clear();
+        int64_t fw = tiles[tile_index].fixed_width;
+        int64_t fh = tiles[tile_index].fixed_height;
+        int64_t ox = tiles[tile_index].fixed_origin_x;
+        int64_t oy = tiles[tile_index].fixed_origin_y;
+        if (streaming_enabled)
+        {
+            ox = (int64_t)(tiles[tile_index].world_tile_x - slotted_anchor_world_tile_x) * fw;
+            oy = (int64_t)(tiles[tile_index].world_tile_y - slotted_anchor_world_tile_y) * fh;
+        }
+        int64_t target_x_left = ox;
+        int64_t target_x_right = ox + fw;
+        int64_t target_y_bottom = oy;
+        int64_t target_y_top = oy + fh;
+
+        int base_tris_count = tiles[tile_index].global_triangle_ids.size();
+        int extra_tris_count = tiles[tile_index].extra_split_triangle_ids.size();
+        int total_tile_tris = base_tris_count + extra_tris_count;
+
+        for (int ti = 0; ti < total_tile_tris; ti++)
+        {
+            int tri = ti < base_tris_count
+                ? tiles[tile_index].global_triangle_ids[ti]
+                : tiles[tile_index].extra_split_triangle_ids[ti - base_tris_count];
+            int e0 = tri * 3;
+            for (int k = 0; k < 3; k++)
+            {
+                int e = e0 + k;
+                if (out_delaunator.halfedges[e] == -1)
+                {
+                    int p = out_delaunator.triangles[e];
+                    int q = out_delaunator.triangles[Delaunator::NextHalfedge(e)];
+                    if (p >= 0 && q >= 0)
+                    {
+                        int64_t px = global_vertex_fixed_x[p];
+                        int64_t py = global_vertex_fixed_y[p];
+                        int64_t qx = global_vertex_fixed_x[q];
+                        int64_t qy = global_vertex_fixed_y[q];
+                        if (side == 0 && px == target_x_left && qx == target_x_left && py != qy)
+                        {
+                            out_entries.push_back(NavMeshTileBorderEdge{
+                                .halfedge = e,
+                                .low_coord = (py < qy ? py : qy) - oy,
+                                .high_coord = (py < qy ? qy : py) - oy,
+                                .start_is_low = (unsigned char)(py < qy ? 1 : 0)});
+                        }
+                        else if (side == 1 && px == target_x_right && qx == target_x_right && py != qy)
+                        {
+                            out_entries.push_back(NavMeshTileBorderEdge{
+                                .halfedge = e,
+                                .low_coord = (py < qy ? py : qy) - oy,
+                                .high_coord = (py < qy ? qy : py) - oy,
+                                .start_is_low = (unsigned char)(py < qy ? 1 : 0)});
+                        }
+                        else if (side == 2 && py == target_y_bottom && qy == target_y_bottom && px != qx)
+                        {
+                            out_entries.push_back(NavMeshTileBorderEdge{
+                                .halfedge = e,
+                                .low_coord = (px < qx ? px : qx) - ox,
+                                .high_coord = (px < qx ? qx : px) - ox,
+                                .start_is_low = (unsigned char)(px < qx ? 1 : 0)});
+                        }
+                        else if (side == 3 && py == target_y_top && qy == target_y_top && px != qx)
+                        {
+                            out_entries.push_back(NavMeshTileBorderEdge{
+                                .halfedge = e,
+                                .low_coord = (px < qx ? px : qx) - ox,
+                                .high_coord = (px < qx ? qx : px) - ox,
+                                .start_is_low = (unsigned char)(px < qx ? 1 : 0)});
+                        }
+                    }
+                }
+            }
+        }
+        SortBorderEdges(out_entries);
+    }
+
+    void TiledFixedPointNavMeshBuilder::StitchSeamIncremental(
+        int tile_a,
+        int tile_b,
+        bool is_vertical,
+        int a_start,
+        int a_count,
+        int b_start,
+        int b_count,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids,
+        int &out_seam_index)
+    {
+        out_seam_index = -1;
+        if (a_count == 0 || b_count == 0)
+        {
+            return;
+        }
+
+        int seam_index = seams.size();
+        seams.push_back(NavMeshTileSeam());
+        seams[seam_index].tile_a = tile_a;
+        seams[seam_index].tile_b = tile_b;
+        seams[seam_index].is_vertical = is_vertical;
+        out_seam_index = seam_index;
+
+        int ia = 0;
+        int ib = 0;
+        int max_steps = (a_count + b_count) * 4 + 64;
+        int steps = 0;
+
+        while (ia < a_count && ib < b_count)
+        {
+            if (steps >= max_steps)
+            {
+                Debug::log("TiledFixedPointNavMeshBuilder StitchSeamIncremental step limit reached");
+                break;
+            }
+            steps++;
+
+            int entry_a = a_start + ia;
+            int entry_b = b_start + ib;
+            NavMeshTileBorderEdge ea = stitch_border_entries[entry_a];
+            NavMeshTileBorderEdge eb = stitch_border_entries[entry_b];
+
+            if (ea.high_coord == eb.high_coord)
+            {
+                int he_a = ea.halfedge;
+                int he_b = eb.halfedge;
+                int pa = out_delaunator.triangles[he_a];
+                int qa = out_delaunator.triangles[Delaunator::NextHalfedge(he_a)];
+                int pb = out_delaunator.triangles[he_b];
+                int qb = out_delaunator.triangles[Delaunator::NextHalfedge(he_b)];
+
+                if (pa == qb && qa == pb)
+                {
+                    out_delaunator.halfedges[he_a] = he_b;
+                    out_delaunator.halfedges[he_b] = he_a;
+                    active_shared_edge_pairs++;
+                    int pos = seams[seam_index].he_a.size();
+                    seams[seam_index].he_a.push_back(he_a);
+                    seams[seam_index].he_b.push_back(he_b);
+                    he_to_seam_id[he_a] = seam_index;
+                    he_to_seam_pos[he_a] = pos;
+                    he_to_seam_side[he_a] = 0;
+                    he_to_seam_id[he_b] = seam_index;
+                    he_to_seam_pos[he_b] = pos;
+                    he_to_seam_side[he_b] = 1;
+                    MarkTriangleRemoved(he_a / 3);
+                    MarkTriangleAdded(he_a / 3);
+                    MarkTriangleRemoved(he_b / 3);
+                    MarkTriangleAdded(he_b / 3);
+                }
+                else
+                {
+                    Debug::log("TiledFixedPointNavMeshBuilder border vertex mismatch during incremental stitch");
+                }
+
+                he_to_border_entry[he_a] = -1;
+                he_to_border_entry[he_b] = -1;
+                ia++;
+                ib++;
+            }
+            else if (ea.high_coord < eb.high_coord)
+            {
+                int he_a = ea.halfedge;
+                int he_b = eb.halfedge;
+                int pa = out_delaunator.triangles[he_a];
+                int qa = out_delaunator.triangles[Delaunator::NextHalfedge(he_a)];
+                int v_split = ea.start_is_low != 0 ? qa : pa;
+
+                int out_first = -1;
+                int out_second = -1;
+                SplitBorderTriangleAtVertexSlotted(
+                    he_b,
+                    v_split,
+                    out_delaunator,
+                    out_points,
+                    out_triangles_walkability,
+                    out_edges_walkability,
+                    out_triangle_walkable_region_ids,
+                    out_triangle_coords,
+                    out_triangle_centroids,
+                    out_first,
+                    out_second);
+
+                int he_b_match = eb.start_is_low != 0 ? out_first : out_second;
+                int he_b_rem = eb.start_is_low != 0 ? out_second : out_first;
+
+                out_delaunator.halfedges[he_a] = he_b_match;
+                out_delaunator.halfedges[he_b_match] = he_a;
+                active_shared_edge_pairs++;
+                int pos = seams[seam_index].he_a.size();
+                seams[seam_index].he_a.push_back(he_a);
+                seams[seam_index].he_b.push_back(he_b_match);
+                he_to_seam_id[he_a] = seam_index;
+                he_to_seam_pos[he_a] = pos;
+                he_to_seam_side[he_a] = 0;
+                he_to_seam_id[he_b_match] = seam_index;
+                he_to_seam_pos[he_b_match] = pos;
+                he_to_seam_side[he_b_match] = 1;
+                MarkTriangleRemoved(he_a / 3);
+                MarkTriangleAdded(he_a / 3);
+                MarkTriangleAdded(he_b_match / 3);
+
+                he_to_border_entry[he_a] = -1;
+                he_to_border_entry[he_b_match] = -1;
+                stitch_border_entries[entry_b].halfedge = he_b_rem;
+                stitch_border_entries[entry_b].low_coord = ea.high_coord;
+                he_to_border_entry[he_b_rem] = entry_b;
+
+                ia++;
+            }
+            else
+            {
+                int he_a = ea.halfedge;
+                int he_b = eb.halfedge;
+                int pb = out_delaunator.triangles[he_b];
+                int qb = out_delaunator.triangles[Delaunator::NextHalfedge(he_b)];
+                int v_split = eb.start_is_low != 0 ? qb : pb;
+
+                int out_first = -1;
+                int out_second = -1;
+                SplitBorderTriangleAtVertexSlotted(
+                    he_a,
+                    v_split,
+                    out_delaunator,
+                    out_points,
+                    out_triangles_walkability,
+                    out_edges_walkability,
+                    out_triangle_walkable_region_ids,
+                    out_triangle_coords,
+                    out_triangle_centroids,
+                    out_first,
+                    out_second);
+
+                int he_a_match = ea.start_is_low != 0 ? out_first : out_second;
+                int he_a_rem = ea.start_is_low != 0 ? out_second : out_first;
+
+                out_delaunator.halfedges[he_a_match] = he_b;
+                out_delaunator.halfedges[he_b] = he_a_match;
+                active_shared_edge_pairs++;
+                int pos = seams[seam_index].he_a.size();
+                seams[seam_index].he_a.push_back(he_a_match);
+                seams[seam_index].he_b.push_back(he_b);
+                he_to_seam_id[he_a_match] = seam_index;
+                he_to_seam_pos[he_a_match] = pos;
+                he_to_seam_side[he_a_match] = 0;
+                he_to_seam_id[he_b] = seam_index;
+                he_to_seam_pos[he_b] = pos;
+                he_to_seam_side[he_b] = 1;
+                MarkTriangleAdded(he_a_match / 3);
+                MarkTriangleRemoved(he_b / 3);
+                MarkTriangleAdded(he_b / 3);
+
+                he_to_border_entry[he_b] = -1;
+                he_to_border_entry[he_a_match] = -1;
+                stitch_border_entries[entry_a].halfedge = he_a_rem;
+                stitch_border_entries[entry_a].low_coord = eb.high_coord;
+                he_to_border_entry[he_a_rem] = entry_a;
+
+                ib++;
+            }
+        }
+    }
+
+    void TiledFixedPointNavMeshBuilder::ResolveComponentsIncremental(
+        bool is_full_rebuild,
+        Delaunator &out_delaunator,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        int &out_unwalkable_components_count)
+    {
+        int total_tiles = tiles.size();
+        tile_unwalkable_bases.resize(total_tiles);
+        tile_walkable_bases.resize(total_tiles);
+        int total_u = 0;
+        int total_w = 0;
+        for (int t = 0; t < total_tiles; t++)
+        {
+            tile_unwalkable_bases[t] = total_u;
+            total_u += tiles[t].unwalkable_components_count;
+            tile_walkable_bases[t] = total_w;
+            total_w += tiles[t].walkable_regions_count;
+        }
+
+        uf_unwalkable_parent.resize(total_u);
+        for (int i = 0; i < total_u; i++)
+        {
+            uf_unwalkable_parent[i] = i;
+        }
+        uf_walkable_parent.resize(total_w);
+        for (int i = 0; i < total_w; i++)
+        {
+            uf_walkable_parent[i] = i;
+        }
+
+        int seams_count = seams.size();
+        for (int s = 0; s < seams_count; s++)
+        {
+            int pair_count = seams[s].he_a.size();
+            for (int k = 0; k < pair_count; k++)
+            {
+                int ha = seams[s].he_a[k];
+                int hb = seams[s].he_b[k];
+                int ta = ha / 3;
+                int tb = hb / 3;
+                int oa = triangle_owner_tile[ta];
+                int ob = triangle_owner_tile[tb];
+                if (oa >= 0 && ob >= 0)
+                {
+                    int la = triangle_local_walk[ta];
+                    int lb = triangle_local_walk[tb];
+                    if (la >= 0 && lb >= 0)
+                    {
+                        UnionSets(uf_unwalkable_parent, tile_unwalkable_bases[oa] + la, tile_unwalkable_bases[ob] + lb);
+                    }
+                    else if (la == -1 && lb == -1)
+                    {
+                        int ra = triangle_local_reg[ta];
+                        int rb = triangle_local_reg[tb];
+                        if (ra >= 0 && rb >= 0)
+                        {
+                            UnionSets(uf_walkable_parent, tile_walkable_bases[oa] + ra, tile_walkable_bases[ob] + rb);
+                        }
+                    }
+                }
+            }
+        }
+
+        unwalkable_remap.resize(total_u);
+        for (int i = 0; i < total_u; i++)
+        {
+            unwalkable_remap[i] = -1;
+        }
+        walkable_remap.resize(total_w);
+        for (int i = 0; i < total_w; i++)
+        {
+            walkable_remap[i] = -1;
+        }
+
+        if (is_full_rebuild)
+        {
+            int next_u = 0;
+            int next_w = 0;
+            for (int i = 0; i < total_u; i++)
+            {
+                int root = FindRoot(uf_unwalkable_parent, i);
+                if (unwalkable_remap[root] == -1)
+                {
+                    unwalkable_remap[root] = next_u;
+                    next_u++;
+                }
+            }
+            for (int i = 0; i < total_w; i++)
+            {
+                int root = FindRoot(uf_walkable_parent, i);
+                if (walkable_remap[root] == -1)
+                {
+                    walkable_remap[root] = next_w;
+                    next_w++;
+                }
+            }
+            global_unwalkable_slot_capacity = next_u;
+            global_unwalkable_slot_claimed_stamp.assign(next_u, 0);
+            free_unwalkable_comp_slots.clear();
+            current_comp_claim_stamp = 0;
+
+            global_walkable_slot_capacity = next_w;
+            global_walkable_slot_claimed_stamp.assign(next_w, 0);
+            free_walkable_region_slots.clear();
+            current_region_claim_stamp = 0;
+        }
+        else
+        {
+            current_comp_claim_stamp++;
+            if (current_comp_claim_stamp <= 0 || current_comp_claim_stamp > 2000000000)
+            {
+                current_comp_claim_stamp = 1;
+                int cap = global_unwalkable_slot_claimed_stamp.size();
+                for (int i = 0; i < cap; i++)
+                {
+                    global_unwalkable_slot_claimed_stamp[i] = 0;
+                }
+            }
+            current_region_claim_stamp++;
+            if (current_region_claim_stamp <= 0 || current_region_claim_stamp > 2000000000)
+            {
+                current_region_claim_stamp = 1;
+                int cap = global_walkable_slot_claimed_stamp.size();
+                for (int i = 0; i < cap; i++)
+                {
+                    global_walkable_slot_claimed_stamp[i] = 0;
+                }
+            }
+
+            // Pass 1: preserve existing global IDs for clean tiles.
+            for (int t = 0; t < total_tiles; t++)
+            {
+                if (tile_reinsert_mask[t] == 0 && tile_walk_dirty[t] == 0)
+                {
+                    int u_cnt = tiles[t].mapped_unwalkable_ids.size();
+                    int u_base = tile_unwalkable_bases[t];
+                    if (u_cnt == tiles[t].unwalkable_components_count)
+                    {
+                        for (int c = 0; c < u_cnt; c++)
+                        {
+                            int old_gid = tiles[t].mapped_unwalkable_ids[c];
+                            if (old_gid >= 0 && old_gid < global_unwalkable_slot_capacity)
+                            {
+                                int root = FindRoot(uf_unwalkable_parent, u_base + c);
+                                if (unwalkable_remap[root] == -1 &&
+                                    global_unwalkable_slot_claimed_stamp[old_gid] != current_comp_claim_stamp)
+                                {
+                                    unwalkable_remap[root] = old_gid;
+                                    global_unwalkable_slot_claimed_stamp[old_gid] = current_comp_claim_stamp;
+                                }
+                            }
+                        }
+                    }
+                    int w_cnt = tiles[t].mapped_walkable_ids.size();
+                    int w_base = tile_walkable_bases[t];
+                    if (w_cnt == tiles[t].walkable_regions_count)
+                    {
+                        for (int r = 0; r < w_cnt; r++)
+                        {
+                            int old_gid = tiles[t].mapped_walkable_ids[r];
+                            if (old_gid >= 0 && old_gid < global_walkable_slot_capacity)
+                            {
+                                int root = FindRoot(uf_walkable_parent, w_base + r);
+                                if (walkable_remap[root] == -1 &&
+                                    global_walkable_slot_claimed_stamp[old_gid] != current_region_claim_stamp)
+                                {
+                                    walkable_remap[root] = old_gid;
+                                    global_walkable_slot_claimed_stamp[old_gid] = current_region_claim_stamp;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            free_unwalkable_comp_slots.clear();
+            for (int gid = 0; gid < global_unwalkable_slot_capacity; gid++)
+            {
+                if (global_unwalkable_slot_claimed_stamp[gid] != current_comp_claim_stamp)
+                {
+                    free_unwalkable_comp_slots.push_back(gid);
+                }
+            }
+            free_walkable_region_slots.clear();
+            for (int gid = 0; gid < global_walkable_slot_capacity; gid++)
+            {
+                if (global_walkable_slot_claimed_stamp[gid] != current_region_claim_stamp)
+                {
+                    free_walkable_region_slots.push_back(gid);
+                }
+            }
+
+            // Pass 2: assign unclaimed roots to recycled slots or fresh IDs.
+            for (int i = 0; i < total_u; i++)
+            {
+                int root = FindRoot(uf_unwalkable_parent, i);
+                if (unwalkable_remap[root] == -1)
+                {
+                    int gid = -1;
+                    if (free_unwalkable_comp_slots.size() > 0)
+                    {
+                        gid = free_unwalkable_comp_slots.back();
+                        free_unwalkable_comp_slots.pop_back();
+                    }
+                    else
+                    {
+                        gid = global_unwalkable_slot_capacity;
+                        global_unwalkable_slot_capacity++;
+                        global_unwalkable_slot_claimed_stamp.push_back(0);
+                    }
+                    unwalkable_remap[root] = gid;
+                    global_unwalkable_slot_claimed_stamp[gid] = current_comp_claim_stamp;
+                }
+            }
+            for (int i = 0; i < total_w; i++)
+            {
+                int root = FindRoot(uf_walkable_parent, i);
+                if (walkable_remap[root] == -1)
+                {
+                    int gid = -1;
+                    if (free_walkable_region_slots.size() > 0)
+                    {
+                        gid = free_walkable_region_slots.back();
+                        free_walkable_region_slots.pop_back();
+                    }
+                    else
+                    {
+                        gid = global_walkable_slot_capacity;
+                        global_walkable_slot_capacity++;
+                        global_walkable_slot_claimed_stamp.push_back(0);
+                    }
+                    walkable_remap[root] = gid;
+                    global_walkable_slot_claimed_stamp[gid] = current_region_claim_stamp;
+                }
+            }
+        }
+
+        // Patch tiles whose mapping changed, were reinserted, or had walkability-only updates.
+        int max_chain_steps = (int)out_triangles_walkability.size() + 4;
+        int split_size = split_next_triangle.size();
+
+        for (int t = 0; t < total_tiles; t++)
+        {
+            int u_cnt = tiles[t].unwalkable_components_count;
+            int w_cnt = tiles[t].walkable_regions_count;
+            int u_base = tile_unwalkable_bases[t];
+            int w_base = tile_walkable_bases[t];
+
+            bool need_patch = is_full_rebuild || tile_reinsert_mask[t] != 0 || tile_walk_dirty[t] != 0;
+            if (!need_patch)
+            {
+                if ((int)tiles[t].mapped_unwalkable_ids.size() != u_cnt ||
+                    (int)tiles[t].mapped_walkable_ids.size() != w_cnt)
+                {
+                    need_patch = true;
+                }
+                else
+                {
+                    for (int c = 0; c < u_cnt; c++)
+                    {
+                        int root = FindRoot(uf_unwalkable_parent, u_base + c);
+                        if (tiles[t].mapped_unwalkable_ids[c] != unwalkable_remap[root])
+                        {
+                            need_patch = true;
+                            break;
+                        }
+                    }
+                    if (!need_patch)
+                    {
+                        for (int r = 0; r < w_cnt; r++)
+                        {
+                            int root = FindRoot(uf_walkable_parent, w_base + r);
+                            if (tiles[t].mapped_walkable_ids[r] != walkable_remap[root])
+                            {
+                                need_patch = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (need_patch)
+            {
+                tiles[t].mapped_unwalkable_ids.resize(u_cnt);
+                for (int c = 0; c < u_cnt; c++)
+                {
+                    tiles[t].mapped_unwalkable_ids[c] = unwalkable_remap[FindRoot(uf_unwalkable_parent, u_base + c)];
+                }
+                tiles[t].mapped_walkable_ids.resize(w_cnt);
+                for (int r = 0; r < w_cnt; r++)
+                {
+                    tiles[t].mapped_walkable_ids[r] = walkable_remap[FindRoot(uf_walkable_parent, w_base + r)];
+                }
+
+                if (tile_walk_dirty[t] != 0 && tile_reinsert_mask[t] == 0)
+                {
+                    int orig_tris = tiles[t].global_triangle_ids.size();
+                    for (int local_tri = 0; local_tri < orig_tris; local_tri++)
+                    {
+                        int local_walk = tiles[t].triangles_walkability[local_tri];
+                        int local_reg = tiles[t].triangle_walkable_region_ids[local_tri];
+                        int new_w = local_walk >= 0 ? tiles[t].mapped_unwalkable_ids[local_walk] : -1;
+                        int new_r = local_reg >= 0 ? tiles[t].mapped_walkable_ids[local_reg] : -1;
+                        int cur = tiles[t].global_triangle_ids[local_tri];
+                        int chain_steps = 0;
+                        while (cur >= 0 && cur < (int)out_triangles_walkability.size() && chain_steps < max_chain_steps)
+                        {
+                            int old_w = out_triangles_walkability[cur];
+                            int old_r = out_triangle_walkable_region_ids[cur];
+                            triangle_local_walk[cur] = local_walk;
+                            triangle_local_reg[cur] = local_reg;
+                            if (old_w != new_w || old_r != new_r)
+                            {
+                                if (old_w == -1 && new_w >= 0)
+                                {
+                                    active_walkable_triangles_count--;
+                                    active_unwalkable_triangles_count++;
+                                }
+                                else if (old_w >= 0 && new_w == -1)
+                                {
+                                    active_unwalkable_triangles_count--;
+                                    active_walkable_triangles_count++;
+                                }
+                                out_triangles_walkability[cur] = new_w;
+                                out_triangle_walkable_region_ids[cur] = new_r;
+                                MarkTriangleRemoved(cur);
+                                MarkTriangleAdded(cur);
+                            }
+                            cur = cur < split_size ? split_next_triangle[cur] : -1;
+                            chain_steps++;
+                        }
+                        if (chain_steps >= max_chain_steps)
+                        {
+                            Debug::log("TiledFixedPointNavMeshBuilder ResolveComponentsIncremental split chain limit reached");
+                        }
+                    }
+                    int ex_count = tiles[t].extra_split_triangle_ids.size();
+                    for (int ei = 0; ei < ex_count; ei++)
+                    {
+                        int ex_tri = tiles[t].extra_split_triangle_ids[ei];
+                        tiles[t].extra_split_local_walk[ei] = triangle_local_walk[ex_tri];
+                        tiles[t].extra_split_local_reg[ei] = triangle_local_reg[ex_tri];
+                    }
+                }
+                else
+                {
+                    int base_count = tiles[t].global_triangle_ids.size();
+                    int ex_count = tiles[t].extra_split_triangle_ids.size();
+                    int total_t_tris = base_count + ex_count;
+                    for (int ti = 0; ti < total_t_tris; ti++)
+                    {
+                        int tri = ti < base_count
+                            ? tiles[t].global_triangle_ids[ti]
+                            : tiles[t].extra_split_triangle_ids[ti - base_count];
+                        int lw = triangle_local_walk[tri];
+                        int lr = triangle_local_reg[tri];
+                        int new_w = lw >= 0 ? tiles[t].mapped_unwalkable_ids[lw] : -1;
+                        int new_r = lr >= 0 ? tiles[t].mapped_walkable_ids[lr] : -1;
+                        int old_w = out_triangles_walkability[tri];
+                        int old_r = out_triangle_walkable_region_ids[tri];
+                        if (old_w != new_w || old_r != new_r)
+                        {
+                            out_triangles_walkability[tri] = new_w;
+                            out_triangle_walkable_region_ids[tri] = new_r;
+                            if (!is_full_rebuild && tile_reinsert_mask[t] == 0)
+                            {
+                                MarkTriangleRemoved(tri);
+                                MarkTriangleAdded(tri);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (is_full_rebuild)
+        {
+            int final_he_count = out_delaunator.trianglesLen;
+            for (int e = 0; e < final_he_count; e++)
+            {
+                int ta = e / 3;
+                int wa = out_triangles_walkability[ta];
+                if (wa == -2)
+                {
+                    out_edges_walkability[e] = false;
+                }
+                else
+                {
+                    int opp = out_delaunator.halfedges[e];
+                    if (opp >= 0)
+                    {
+                        int wb = out_triangles_walkability[opp / 3];
+                        out_edges_walkability[e] = !(wa >= 0 && wb >= 0);
+                    }
+                    else
+                    {
+                        out_edges_walkability[e] = (wa == -1);
+                    }
+                }
+            }
+        }
+        else
+        {
+            int added_count = last_added_triangles.size();
+            for (int i = 0; i < added_count; i++)
+            {
+                int tri = last_added_triangles[i];
+                int wa = out_triangles_walkability[tri];
+                if (wa != -2)
+                {
+                    int e0 = tri * 3;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int e = e0 + k;
+                        int opp = out_delaunator.halfedges[e];
+                        if (opp >= 0)
+                        {
+                            int wb = out_triangles_walkability[opp / 3];
+                            bool walk = !(wa >= 0 && wb >= 0);
+                            out_edges_walkability[e] = walk;
+                            out_edges_walkability[opp] = walk;
+                        }
+                        else
+                        {
+                            out_edges_walkability[e] = (wa == -1);
+                        }
+                    }
+                }
+            }
+        }
+
+        active_edges_count = active_triangles_count * 3 - active_shared_edge_pairs;
+        out_unwalkable_components_count = global_unwalkable_slot_capacity;
+    }
+
+    void TiledFixedPointNavMeshBuilder::AssembleAndStitchSlottedFull(
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids,
+        int &out_unwalkable_components_count)
+    {
+        ClearSlottedState();
+        out_points.clear();
+        global_vertex_fixed_x.clear();
+        global_vertex_fixed_y.clear();
+        out_delaunator.coords.clear();
+        out_delaunator.triangles.clear();
+        out_delaunator.halfedges.clear();
+        out_delaunator.trianglesLen = 0;
+        out_triangles_walkability.clear();
+        out_triangle_walkable_region_ids.clear();
+        out_edges_walkability.clear();
+        out_triangle_coords.clear();
+        out_triangle_centroids.clear();
+        he_to_border_entry.clear();
+        split_next_triangle.clear();
+
+        slotted_anchor_origin_x = origin_x;
+        slotted_anchor_origin_y = origin_y;
+        slotted_anchor_world_tile_x = streaming_enabled ? streaming_world_tile_origin_x : 0;
+        slotted_anchor_world_tile_y = streaming_enabled ? streaming_world_tile_origin_y : 0;
+
+        int total_tiles = tiles.size();
+        int total_border_vertices = 0;
+        int total_points_estimate = 0;
+        int total_triangles_estimate = 0;
+        int total_border_entries_estimate = 0;
+
+        for (int t = 0; t < total_tiles; t++)
+        {
+            int pts_count = tiles[t].points.size();
+            total_points_estimate += pts_count;
+            int64_t fw = tiles[t].fixed_width;
+            int64_t fh = tiles[t].fixed_height;
+            for (int v = 0; v < pts_count; v++)
+            {
+                int64_t lx = tiles[t].fixed_x[v];
+                int64_t ly = tiles[t].fixed_y[v];
+                if (lx == 0 || lx == fw || ly == 0 || ly == fh)
+                {
+                    total_border_vertices++;
+                }
+            }
+            total_triangles_estimate += tiles[t].delaunator.trianglesLen / 3;
+            total_border_entries_estimate +=
+                tiles[t].border_left.size() +
+                tiles[t].border_right.size() +
+                tiles[t].border_bottom.size() +
+                tiles[t].border_top.size();
+        }
+
+        RehashBorderVertexTable(total_border_vertices * 2 + 16);
+
+        out_points.reserve(total_points_estimate + 64);
+        global_vertex_fixed_x.reserve(total_points_estimate + 64);
+        global_vertex_fixed_y.reserve(total_points_estimate + 64);
+        out_delaunator.coords.reserve(total_points_estimate * 2 + 128);
+        out_delaunator.triangles.reserve(total_triangles_estimate * 3 + 192);
+        out_delaunator.halfedges.reserve(total_triangles_estimate * 3 + 192);
+        out_edges_walkability.reserve(total_triangles_estimate * 3 + 192);
+        he_to_border_entry.reserve(total_triangles_estimate * 3 + 192);
+        he_to_seam_id.reserve(total_triangles_estimate * 3 + 192);
+        he_to_seam_pos.reserve(total_triangles_estimate * 3 + 192);
+        he_to_seam_side.reserve(total_triangles_estimate * 3 + 192);
+        out_triangles_walkability.reserve(total_triangles_estimate + 64);
+        out_triangle_walkable_region_ids.reserve(total_triangles_estimate + 64);
+        out_triangle_coords.reserve(total_triangles_estimate * 6 + 384);
+        out_triangle_centroids.reserve(total_triangles_estimate + 64);
+        triangle_owner_tile.reserve(total_triangles_estimate + 64);
+        triangle_local_walk.reserve(total_triangles_estimate + 64);
+        triangle_local_reg.reserve(total_triangles_estimate + 64);
+        split_next_triangle.reserve(total_triangles_estimate + 64);
+        removed_tri_marks.reserve(total_triangles_estimate + 64);
+        added_tri_marks.reserve(total_triangles_estimate + 64);
+
+        BeginDeltaTracking();
+        tile_reinsert_mask.assign(total_tiles, 1);
+
+        stitch_border_entries.clear();
+        stitch_border_entries.reserve(total_border_entries_estimate);
+        tile_left_entry_starts.resize(total_tiles);
+        tile_left_entry_counts.resize(total_tiles);
+        tile_right_entry_starts.resize(total_tiles);
+        tile_right_entry_counts.resize(total_tiles);
+        tile_bottom_entry_starts.resize(total_tiles);
+        tile_bottom_entry_counts.resize(total_tiles);
+        tile_top_entry_starts.resize(total_tiles);
+        tile_top_entry_counts.resize(total_tiles);
+
+        for (int t = 0; t < total_tiles; t++)
+        {
+            InsertTileSlots(
+                t,
+                out_delaunator,
+                out_points,
+                out_triangles_walkability,
+                out_edges_walkability,
+                out_triangle_walkable_region_ids,
+                out_triangle_coords,
+                out_triangle_centroids);
+
+            int left_start = stitch_border_entries.size();
+            int left_count = tiles[t].border_left.size();
+            tile_left_entry_starts[t] = left_start;
+            tile_left_entry_counts[t] = left_count;
+            for (int b = 0; b < left_count; b++)
+            {
+                NavMeshTileBorderEdge entry = tiles[t].border_left[b];
+                entry.halfedge = tiles[t].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                stitch_border_entries.push_back(entry);
+            }
+
+            int right_start = stitch_border_entries.size();
+            int right_count = tiles[t].border_right.size();
+            tile_right_entry_starts[t] = right_start;
+            tile_right_entry_counts[t] = right_count;
+            for (int b = 0; b < right_count; b++)
+            {
+                NavMeshTileBorderEdge entry = tiles[t].border_right[b];
+                entry.halfedge = tiles[t].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                stitch_border_entries.push_back(entry);
+            }
+
+            int bottom_start = stitch_border_entries.size();
+            int bottom_count = tiles[t].border_bottom.size();
+            tile_bottom_entry_starts[t] = bottom_start;
+            tile_bottom_entry_counts[t] = bottom_count;
+            for (int b = 0; b < bottom_count; b++)
+            {
+                NavMeshTileBorderEdge entry = tiles[t].border_bottom[b];
+                entry.halfedge = tiles[t].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                stitch_border_entries.push_back(entry);
+            }
+
+            int top_start = stitch_border_entries.size();
+            int top_count = tiles[t].border_top.size();
+            tile_top_entry_starts[t] = top_start;
+            tile_top_entry_counts[t] = top_count;
+            for (int b = 0; b < top_count; b++)
+            {
+                NavMeshTileBorderEdge entry = tiles[t].border_top[b];
+                entry.halfedge = tiles[t].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                stitch_border_entries.push_back(entry);
+            }
+        }
+
+        int border_entries_count = stitch_border_entries.size();
+        for (int b = 0; b < border_entries_count; b++)
+        {
+            he_to_border_entry[stitch_border_entries[b].halfedge] = b;
+        }
+
+        int dummy_seam_idx = -1;
+        for (int ty = 0; ty < tile_rows; ty++)
+        {
+            for (int tx = 0; tx + 1 < tile_cols; tx++)
+            {
+                int ta = ty * tile_cols + tx;
+                int tb = ta + 1;
+                StitchSeamIncremental(
+                    ta,
+                    tb,
+                    true,
+                    tile_right_entry_starts[ta],
+                    tile_right_entry_counts[ta],
+                    tile_left_entry_starts[tb],
+                    tile_left_entry_counts[tb],
+                    out_delaunator,
+                    out_points,
+                    out_triangles_walkability,
+                    out_edges_walkability,
+                    out_triangle_walkable_region_ids,
+                    out_triangle_coords,
+                    out_triangle_centroids,
+                    dummy_seam_idx);
+            }
+        }
+
+        for (int ty = 0; ty + 1 < tile_rows; ty++)
+        {
+            for (int tx = 0; tx < tile_cols; tx++)
+            {
+                int ta = ty * tile_cols + tx;
+                int tb = (ty + 1) * tile_cols + tx;
+                StitchSeamIncremental(
+                    ta,
+                    tb,
+                    false,
+                    tile_top_entry_starts[ta],
+                    tile_top_entry_counts[ta],
+                    tile_bottom_entry_starts[tb],
+                    tile_bottom_entry_counts[tb],
+                    out_delaunator,
+                    out_points,
+                    out_triangles_walkability,
+                    out_edges_walkability,
+                    out_triangle_walkable_region_ids,
+                    out_triangle_coords,
+                    out_triangle_centroids,
+                    dummy_seam_idx);
+            }
+        }
+
+        for (int b = 0; b < border_entries_count; b++)
+        {
+            int he = stitch_border_entries[b].halfedge;
+            if (he >= 0 && he < (int)he_to_border_entry.size())
+            {
+                he_to_border_entry[he] = -1;
+            }
+        }
+
+        ResolveComponentsIncremental(
+            true,
+            out_delaunator,
+            out_triangles_walkability,
+            out_edges_walkability,
+            out_triangle_walkable_region_ids,
+            out_unwalkable_components_count);
+
+        slotted_mesh_valid = true;
+        last_build_was_incremental = false;
+        incremental_epoch++;
+        streaming_shift_pending = false;
+        streaming_scale_changed = false;
+    }
+
+    void TiledFixedPointNavMeshBuilder::ApplyIncrementalSlottedUpdate(
+        bool handle_streaming_shift,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids,
+        int &out_unwalkable_components_count)
+    {
+        BeginDeltaTracking();
+        int total_tiles = tiles.size();
+        tile_reinsert_mask.resize(total_tiles);
+        bool any_reinsert = false;
+        for (int t = 0; t < total_tiles; t++)
+        {
+            bool reinsert = (tile_geom_dirty[t] != 0) || (!tiles[t].is_inserted_in_slots);
+            tile_reinsert_mask[t] = reinsert ? 1 : 0;
+            if (reinsert)
+            {
+                any_reinsert = true;
+            }
+        }
+
+        if (any_reinsert)
+        {
+            for (int ty = 0; ty < tile_rows; ty++)
+            {
+                for (int tx = 0; tx < tile_cols; tx++)
+                {
+                    int t = ty * tile_cols + tx;
+                    if (tile_reinsert_mask[t] == 0 &&
+                        tiles[t].is_inserted_in_slots &&
+                        tiles[t].extra_split_triangle_ids.size() > 0)
+                    {
+                        bool touch_dirty = false;
+                        if (tx > 0)
+                        {
+                            int nb = t - 1;
+                            if (tile_geom_dirty[nb] != 0 || !tiles[nb].is_inserted_in_slots)
+                            {
+                                touch_dirty = true;
+                            }
+                        }
+                        if (!touch_dirty && tx + 1 < tile_cols)
+                        {
+                            int nb = t + 1;
+                            if (tile_geom_dirty[nb] != 0 || !tiles[nb].is_inserted_in_slots)
+                            {
+                                touch_dirty = true;
+                            }
+                        }
+                        if (!touch_dirty && ty > 0)
+                        {
+                            int nb = t - tile_cols;
+                            if (tile_geom_dirty[nb] != 0 || !tiles[nb].is_inserted_in_slots)
+                            {
+                                touch_dirty = true;
+                            }
+                        }
+                        if (!touch_dirty && ty + 1 < tile_rows)
+                        {
+                            int nb = t + tile_cols;
+                            if (tile_geom_dirty[nb] != 0 || !tiles[nb].is_inserted_in_slots)
+                            {
+                                touch_dirty = true;
+                            }
+                        }
+                        if (touch_dirty)
+                        {
+                            tile_reinsert_mask[t] = 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (any_reinsert || handle_streaming_shift)
+        {
+            int side_slots = total_tiles * 4;
+            saved_side_he_starts.assign(side_slots, 0);
+            saved_side_he_counts.assign(side_slots, 0);
+            saved_side_hes.clear();
+
+            temp_old_seams.swap(seams);
+            seams.clear();
+            int old_seams_count = temp_old_seams.size();
+            for (int s = 0; s < old_seams_count; s++)
+            {
+                int old_ta = temp_old_seams[s].tile_a;
+                int old_tb = temp_old_seams[s].tile_b;
+                int new_ta = old_ta;
+                int new_tb = old_tb;
+                if (handle_streaming_shift)
+                {
+                    new_ta = (old_ta >= 0 && old_ta < (int)streaming_old_to_new_tile.size()) ? streaming_old_to_new_tile[old_ta] : -1;
+                    new_tb = (old_tb >= 0 && old_tb < (int)streaming_old_to_new_tile.size()) ? streaming_old_to_new_tile[old_tb] : -1;
+                }
+                bool ta_clean = new_ta >= 0 && new_ta < total_tiles && tile_reinsert_mask[new_ta] == 0;
+                bool tb_clean = new_tb >= 0 && new_tb < total_tiles && tile_reinsert_mask[new_tb] == 0;
+
+                if (ta_clean && tb_clean)
+                {
+                    int new_sid = seams.size();
+                    seams.push_back(temp_old_seams[s]);
+                    seams[new_sid].tile_a = new_ta;
+                    seams[new_sid].tile_b = new_tb;
+                    int p_count = seams[new_sid].he_a.size();
+                    for (int k = 0; k < p_count; k++)
+                    {
+                        he_to_seam_id[seams[new_sid].he_a[k]] = new_sid;
+                        he_to_seam_id[seams[new_sid].he_b[k]] = new_sid;
+                    }
+                }
+                else
+                {
+                    int side_a = temp_old_seams[s].is_vertical ? 1 : 3;
+                    int side_b = temp_old_seams[s].is_vertical ? 0 : 2;
+                    int p_count = temp_old_seams[s].he_a.size();
+                    if (ta_clean)
+                    {
+                        int key = new_ta * 4 + side_a;
+                        saved_side_he_starts[key] = saved_side_hes.size();
+                        saved_side_he_counts[key] = p_count;
+                        for (int k = 0; k < p_count; k++)
+                        {
+                            saved_side_hes.push_back(temp_old_seams[s].he_a[k]);
+                        }
+                    }
+                    if (tb_clean)
+                    {
+                        int key = new_tb * 4 + side_b;
+                        saved_side_he_starts[key] = saved_side_hes.size();
+                        saved_side_he_counts[key] = p_count;
+                        for (int k = 0; k < p_count; k++)
+                        {
+                            saved_side_hes.push_back(temp_old_seams[s].he_b[k]);
+                        }
+                    }
+                    for (int k = 0; k < p_count; k++)
+                    {
+                        int ha = temp_old_seams[s].he_a[k];
+                        int hb = temp_old_seams[s].he_b[k];
+                        if (ha >= 0 && ha < out_delaunator.trianglesLen)
+                        {
+                            if (out_delaunator.halfedges[ha] == hb)
+                            {
+                                active_shared_edge_pairs--;
+                            }
+                            out_delaunator.halfedges[ha] = -1;
+                            he_to_seam_id[ha] = -1;
+                            he_to_seam_pos[ha] = -1;
+                            he_to_seam_side[ha] = -1;
+                            int tri_a = ha / 3;
+                            if (out_triangles_walkability[tri_a] != -2)
+                            {
+                                MarkTriangleRemoved(tri_a);
+                                MarkTriangleAdded(tri_a);
+                            }
+                        }
+                        if (hb >= 0 && hb < out_delaunator.trianglesLen)
+                        {
+                            out_delaunator.halfedges[hb] = -1;
+                            he_to_seam_id[hb] = -1;
+                            he_to_seam_pos[hb] = -1;
+                            he_to_seam_side[hb] = -1;
+                            int tri_b = hb / 3;
+                            if (out_triangles_walkability[tri_b] != -2)
+                            {
+                                MarkTriangleRemoved(tri_b);
+                                MarkTriangleAdded(tri_b);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (handle_streaming_shift)
+            {
+                int et_count = evicted_triangle_ids.size();
+                for (int i = 0; i < et_count; i++)
+                {
+                    FreeTriangleSlot(
+                        evicted_triangle_ids[i],
+                        out_delaunator,
+                        out_triangles_walkability,
+                        out_edges_walkability,
+                        out_triangle_walkable_region_ids);
+                }
+                int ev_count = evicted_vertex_ids.size();
+                for (int i = 0; i < ev_count; i++)
+                {
+                    ReleaseVertexSlot(evicted_vertex_ids[i]);
+                }
+                evicted_triangle_ids.clear();
+                evicted_vertex_ids.clear();
+
+                for (int t = 0; t < total_tiles; t++)
+                {
+                    if (tile_reinsert_mask[t] == 0 && tiles[t].is_inserted_in_slots)
+                    {
+                        int base_tri_count = tiles[t].global_triangle_ids.size();
+                        for (int i = 0; i < base_tri_count; i++)
+                        {
+                            triangle_owner_tile[tiles[t].global_triangle_ids[i]] = t;
+                        }
+                        int extra_tri_count = tiles[t].extra_split_triangle_ids.size();
+                        for (int i = 0; i < extra_tri_count; i++)
+                        {
+                            triangle_owner_tile[tiles[t].extra_split_triangle_ids[i]] = t;
+                        }
+                    }
+                }
+            }
+
+            for (int t = 0; t < total_tiles; t++)
+            {
+                if (tile_reinsert_mask[t] != 0)
+                {
+                    if (tiles[t].is_inserted_in_slots)
+                    {
+                        RetireTileSlots(
+                            t,
+                            out_delaunator,
+                            out_triangles_walkability,
+                            out_edges_walkability,
+                            out_triangle_walkable_region_ids);
+                    }
+                    InsertTileSlots(
+                        t,
+                        out_delaunator,
+                        out_points,
+                        out_triangles_walkability,
+                        out_edges_walkability,
+                        out_triangle_walkable_region_ids,
+                        out_triangle_coords,
+                        out_triangle_centroids);
+                }
+            }
+
+            // Build border entry slices for every seam touching a reinserted tile.
+            stitch_border_entries.clear();
+            tile_side_entry_starts.assign(side_slots, -1);
+            tile_side_entry_counts.assign(side_slots, 0);
+            pending_seam_tile_a.clear();
+            pending_seam_tile_b.clear();
+            pending_seam_is_vertical.clear();
+            pending_seam_a_start.clear();
+            pending_seam_a_count.clear();
+            pending_seam_b_start.clear();
+            pending_seam_b_count.clear();
+
+            for (int ty = 0; ty < tile_rows; ty++)
+            {
+                for (int tx = 0; tx + 1 < tile_cols; tx++)
+                {
+                    int ta = ty * tile_cols + tx;
+                    int tb = ta + 1;
+                    bool seam_dirty = tile_reinsert_mask[ta] != 0 || tile_reinsert_mask[tb] != 0;
+                    if (!seam_dirty && handle_streaming_shift)
+                    {
+                        // Also check if two surviving clean tiles had no seam (cannot happen for same window, safe check).
+                        int key_a = ta * 4 + 1;
+                        if (saved_side_he_counts[key_a] > 0)
+                        {
+                            seam_dirty = true;
+                        }
+                    }
+                    if (seam_dirty)
+                    {
+                        pending_seam_tile_a.push_back(ta);
+                        pending_seam_tile_b.push_back(tb);
+                        pending_seam_is_vertical.push_back(1);
+                    }
+                }
+            }
+            for (int ty = 0; ty + 1 < tile_rows; ty++)
+            {
+                for (int tx = 0; tx < tile_cols; tx++)
+                {
+                    int ta = ty * tile_cols + tx;
+                    int tb = (ty + 1) * tile_cols + tx;
+                    bool seam_dirty = tile_reinsert_mask[ta] != 0 || tile_reinsert_mask[tb] != 0;
+                    if (!seam_dirty && handle_streaming_shift)
+                    {
+                        int key_a = ta * 4 + 3;
+                        if (saved_side_he_counts[key_a] > 0)
+                        {
+                            seam_dirty = true;
+                        }
+                    }
+                    if (seam_dirty)
+                    {
+                        pending_seam_tile_a.push_back(ta);
+                        pending_seam_tile_b.push_back(tb);
+                        pending_seam_is_vertical.push_back(0);
+                    }
+                }
+            }
+
+            int pending_count = pending_seam_tile_a.size();
+            pending_seam_a_start.resize(pending_count);
+            pending_seam_a_count.resize(pending_count);
+            pending_seam_b_start.resize(pending_count);
+            pending_seam_b_count.resize(pending_count);
+
+            for (int ps = 0; ps < pending_count; ps++)
+            {
+                int ta = pending_seam_tile_a[ps];
+                int tb = pending_seam_tile_b[ps];
+                bool is_vert = pending_seam_is_vertical[ps] != 0;
+                int side_a = is_vert ? 1 : 3;
+                int side_b = is_vert ? 0 : 2;
+                int key_a = ta * 4 + side_a;
+                int key_b = tb * 4 + side_b;
+
+                int a_start = stitch_border_entries.size();
+                int a_count = 0;
+                if (tile_reinsert_mask[ta] != 0)
+                {
+                    if (is_vert)
+                    {
+                        a_count = tiles[ta].border_right.size();
+                        for (int b = 0; b < a_count; b++)
+                        {
+                            NavMeshTileBorderEdge entry = tiles[ta].border_right[b];
+                            entry.halfedge = tiles[ta].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                            stitch_border_entries.push_back(entry);
+                        }
+                    }
+                    else
+                    {
+                        a_count = tiles[ta].border_top.size();
+                        for (int b = 0; b < a_count; b++)
+                        {
+                            NavMeshTileBorderEdge entry = tiles[ta].border_top[b];
+                            entry.halfedge = tiles[ta].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                            stitch_border_entries.push_back(entry);
+                        }
+                    }
+                }
+                else if (saved_side_he_counts[key_a] > 0)
+                {
+                    int ss = saved_side_he_starts[key_a];
+                    int sc = saved_side_he_counts[key_a];
+                    int64_t fw = tiles[ta].fixed_width;
+                    int64_t fh = tiles[ta].fixed_height;
+                    int64_t ox = streaming_enabled
+                        ? (int64_t)(tiles[ta].world_tile_x - slotted_anchor_world_tile_x) * fw
+                        : tiles[ta].fixed_origin_x;
+                    int64_t oy = streaming_enabled
+                        ? (int64_t)(tiles[ta].world_tile_y - slotted_anchor_world_tile_y) * fh
+                        : tiles[ta].fixed_origin_y;
+                    temp_border_entries_a.clear();
+                    for (int k = 0; k < sc; k++)
+                    {
+                        int he = saved_side_hes[ss + k];
+                        int p = out_delaunator.triangles[he];
+                        int q = out_delaunator.triangles[Delaunator::NextHalfedge(he)];
+                        int64_t c_p = is_vert ? (global_vertex_fixed_y[p] - oy) : (global_vertex_fixed_x[p] - ox);
+                        int64_t c_q = is_vert ? (global_vertex_fixed_y[q] - oy) : (global_vertex_fixed_x[q] - ox);
+                        temp_border_entries_a.push_back(NavMeshTileBorderEdge{
+                            .halfedge = he,
+                            .low_coord = c_p < c_q ? c_p : c_q,
+                            .high_coord = c_p < c_q ? c_q : c_p,
+                            .start_is_low = (unsigned char)(c_p < c_q ? 1 : 0)});
+                    }
+                    SortBorderEdges(temp_border_entries_a);
+                    a_count = temp_border_entries_a.size();
+                    for (int b = 0; b < a_count; b++)
+                    {
+                        stitch_border_entries.push_back(temp_border_entries_a[b]);
+                    }
+                }
+                else
+                {
+                    CollectLiveBorderEdgesForTileSide(ta, side_a, out_delaunator, temp_border_entries_a);
+                    a_count = temp_border_entries_a.size();
+                    for (int b = 0; b < a_count; b++)
+                    {
+                        stitch_border_entries.push_back(temp_border_entries_a[b]);
+                    }
+                }
+                pending_seam_a_start[ps] = a_start;
+                pending_seam_a_count[ps] = a_count;
+                tile_side_entry_starts[key_a] = a_start;
+                tile_side_entry_counts[key_a] = a_count;
+
+                int b_start = stitch_border_entries.size();
+                int b_count = 0;
+                if (tile_reinsert_mask[tb] != 0)
+                {
+                    if (is_vert)
+                    {
+                        b_count = tiles[tb].border_left.size();
+                        for (int b = 0; b < b_count; b++)
+                        {
+                            NavMeshTileBorderEdge entry = tiles[tb].border_left[b];
+                            entry.halfedge = tiles[tb].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                            stitch_border_entries.push_back(entry);
+                        }
+                    }
+                    else
+                    {
+                        b_count = tiles[tb].border_bottom.size();
+                        for (int b = 0; b < b_count; b++)
+                        {
+                            NavMeshTileBorderEdge entry = tiles[tb].border_bottom[b];
+                            entry.halfedge = tiles[tb].global_triangle_ids[entry.halfedge / 3] * 3 + (entry.halfedge % 3);
+                            stitch_border_entries.push_back(entry);
+                        }
+                    }
+                }
+                else if (saved_side_he_counts[key_b] > 0)
+                {
+                    int ss = saved_side_he_starts[key_b];
+                    int sc = saved_side_he_counts[key_b];
+                    int64_t fw = tiles[tb].fixed_width;
+                    int64_t fh = tiles[tb].fixed_height;
+                    int64_t ox = streaming_enabled
+                        ? (int64_t)(tiles[tb].world_tile_x - slotted_anchor_world_tile_x) * fw
+                        : tiles[tb].fixed_origin_x;
+                    int64_t oy = streaming_enabled
+                        ? (int64_t)(tiles[tb].world_tile_y - slotted_anchor_world_tile_y) * fh
+                        : tiles[tb].fixed_origin_y;
+                    temp_border_entries_b.clear();
+                    for (int k = 0; k < sc; k++)
+                    {
+                        int he = saved_side_hes[ss + k];
+                        int p = out_delaunator.triangles[he];
+                        int q = out_delaunator.triangles[Delaunator::NextHalfedge(he)];
+                        int64_t c_p = is_vert ? (global_vertex_fixed_y[p] - oy) : (global_vertex_fixed_x[p] - ox);
+                        int64_t c_q = is_vert ? (global_vertex_fixed_y[q] - oy) : (global_vertex_fixed_x[q] - ox);
+                        temp_border_entries_b.push_back(NavMeshTileBorderEdge{
+                            .halfedge = he,
+                            .low_coord = c_p < c_q ? c_p : c_q,
+                            .high_coord = c_p < c_q ? c_q : c_p,
+                            .start_is_low = (unsigned char)(c_p < c_q ? 1 : 0)});
+                    }
+                    SortBorderEdges(temp_border_entries_b);
+                    b_count = temp_border_entries_b.size();
+                    for (int b = 0; b < b_count; b++)
+                    {
+                        stitch_border_entries.push_back(temp_border_entries_b[b]);
+                    }
+                }
+                else
+                {
+                    CollectLiveBorderEdgesForTileSide(tb, side_b, out_delaunator, temp_border_entries_b);
+                    b_count = temp_border_entries_b.size();
+                    for (int b = 0; b < b_count; b++)
+                    {
+                        stitch_border_entries.push_back(temp_border_entries_b[b]);
+                    }
+                }
+                pending_seam_b_start[ps] = b_start;
+                pending_seam_b_count[ps] = b_count;
+                tile_side_entry_starts[key_b] = b_start;
+                tile_side_entry_counts[key_b] = b_count;
+            }
+
+            int border_entries_count = stitch_border_entries.size();
+            for (int b = 0; b < border_entries_count; b++)
+            {
+                he_to_border_entry[stitch_border_entries[b].halfedge] = b;
+            }
+
+            int dummy_seam_idx = -1;
+            for (int ps = 0; ps < pending_count; ps++)
+            {
+                StitchSeamIncremental(
+                    pending_seam_tile_a[ps],
+                    pending_seam_tile_b[ps],
+                    pending_seam_is_vertical[ps] != 0,
+                    pending_seam_a_start[ps],
+                    pending_seam_a_count[ps],
+                    pending_seam_b_start[ps],
+                    pending_seam_b_count[ps],
+                    out_delaunator,
+                    out_points,
+                    out_triangles_walkability,
+                    out_edges_walkability,
+                    out_triangle_walkable_region_ids,
+                    out_triangle_coords,
+                    out_triangle_centroids,
+                    dummy_seam_idx);
+            }
+
+            for (int b = 0; b < border_entries_count; b++)
+            {
+                int he = stitch_border_entries[b].halfedge;
+                if (he >= 0 && he < (int)he_to_border_entry.size())
+                {
+                    he_to_border_entry[he] = -1;
+                }
+            }
+        }
+
+        ResolveComponentsIncremental(
+            false,
+            out_delaunator,
+            out_triangles_walkability,
+            out_edges_walkability,
+            out_triangle_walkable_region_ids,
+            out_unwalkable_components_count);
+
+        last_build_was_incremental = true;
+        streaming_shift_pending = false;
+        streaming_scale_changed = false;
+    }
+
+    void TiledFixedPointNavMeshBuilder::CollectConstraintEdges(
+        Delaunator &delaunator,
+        vector<ConstraintEdge> &out_constraint_edges)
+    {
+        out_constraint_edges.clear();
+        if (!slotted_mesh_valid)
+        {
+            return;
+        }
+        int total_tiles = tiles.size();
+        for (int t = 0; t < total_tiles; t++)
+        {
+            int64_t fw = tiles[t].fixed_width;
+            int64_t fh = tiles[t].fixed_height;
+            int c_count = tiles[t].constraint_edges.size();
+            int g_v_count = tiles[t].global_vertex_ids.size();
+            for (int ce = 0; ce < c_count; ce++)
+            {
+                int lp = tiles[t].constraint_edges[ce].p;
+                int lq = tiles[t].constraint_edges[ce].q;
+                if (lp >= 0 && lq >= 0 && lp < g_v_count && lq < g_v_count)
+                {
+                    int64_t lpx = tiles[t].fixed_x[lp];
+                    int64_t lpy = tiles[t].fixed_y[lp];
+                    int64_t lqx = tiles[t].fixed_x[lq];
+                    int64_t lqy = tiles[t].fixed_y[lq];
+                    bool on_same_border =
+                        (lpx == 0 && lqx == 0) ||
+                        (lpx == fw && lqx == fw) ||
+                        (lpy == 0 && lqy == 0) ||
+                        (lpy == fh && lqy == fh);
+                    if (!on_same_border)
+                    {
+                        out_constraint_edges.push_back(ConstraintEdge{
+                            .p = tiles[t].global_vertex_ids[lp],
+                            .q = tiles[t].global_vertex_ids[lq]});
+                    }
+                }
+            }
+        }
+        int seams_count = seams.size();
+        for (int s = 0; s < seams_count; s++)
+        {
+            int p_count = seams[s].he_a.size();
+            for (int k = 0; k < p_count; k++)
+            {
+                int ha = seams[s].he_a[k];
+                int p = delaunator.triangles[ha];
+                int q = delaunator.triangles[Delaunator::NextHalfedge(ha)];
+                if (p >= 0 && q >= 0)
+                {
+                    out_constraint_edges.push_back(ConstraintEdge{.p = p, .q = q});
+                }
+            }
+        }
+        int he_count = delaunator.trianglesLen;
+        for (int e = 0; e < he_count; e++)
+        {
+            if (delaunator.triangles[e] >= 0 && delaunator.halfedges[e] == -1)
+            {
+                int p = delaunator.triangles[e];
+                int q = delaunator.triangles[Delaunator::NextHalfedge(e)];
+                if (p >= 0 && q >= 0)
+                {
+                    out_constraint_edges.push_back(ConstraintEdge{.p = p, .q = q});
+                }
+            }
+        }
+    }
+
+    int TiledFixedPointNavMeshBuilder::BuildSlotted(
+        vector<Obstacle> &obstacles,
+        Aabb &bounds,
+        int static_obstacles_count,
+        int static_obstacles_version,
+        const string &reason,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids,
+        int &out_unwalkable_components_count)
+    {
+        bool grid_changed = EnsureTileGrid(bounds);
+        if (!grid_changed)
+        {
+            last_reused_tiles_count = tiles.size();
+        }
+        RebuildDirtyTiles(obstacles, bounds, static_obstacles_count, static_obstacles_version, reason);
+
+        if (!grid_changed &&
+            last_dirty_tiles_count == 0 &&
+            last_walkability_only_tiles_count == 0 &&
+            slotted_mesh_valid)
+        {
+            last_build_was_incremental = true;
+            BeginDeltaTracking();
+            return 0;
+        }
+
+        int total_u = 0;
+        int total_w = 0;
+        int total_tiles = tiles.size();
+        for (int t = 0; t < total_tiles; t++)
+        {
+            total_u += tiles[t].unwalkable_components_count;
+            total_w += tiles[t].walkable_regions_count;
+        }
+
+        bool anchor_drift_too_large = false;
+        if (streaming_enabled && total_tiles > 0)
+        {
+            int dx = streaming_world_tile_origin_x - slotted_anchor_world_tile_x;
+            int dy = streaming_world_tile_origin_y - slotted_anchor_world_tile_y;
+            if (dx < -4096 || dx > 4096 || dy < -4096 || dy > 4096)
+            {
+                anchor_drift_too_large = true;
+            }
+        }
+
+        bool force_full =
+            !slotted_mesh_valid ||
+            streaming_scale_changed ||
+            anchor_drift_too_large ||
+            (!streaming_enabled && grid_changed) ||
+            ((int)free_triangle_slots.size() > active_triangles_count + 256) ||
+            ((int)free_vertex_slots.size() > active_points_count + 256) ||
+            (global_unwalkable_slot_capacity > (total_u * 2 + 128)) ||
+            (global_walkable_slot_capacity > (total_w * 2 + 128));
+
+        if (force_full)
+        {
+            AssembleAndStitchSlottedFull(
+                out_delaunator,
+                out_points,
+                out_triangles_walkability,
+                out_edges_walkability,
+                out_triangle_walkable_region_ids,
+                out_triangle_coords,
+                out_triangle_centroids,
+                out_unwalkable_components_count);
+            return 2;
+        }
+
+        bool had_shift = streaming_shift_pending;
+        ApplyIncrementalSlottedUpdate(
+            had_shift,
+            out_delaunator,
+            out_points,
+            out_triangles_walkability,
+            out_edges_walkability,
+            out_triangle_walkable_region_ids,
+            out_triangle_coords,
+            out_triangle_centroids,
+            out_unwalkable_components_count);
+
+        if (last_dirty_tiles_count == 0 && !had_shift)
+        {
+            return 1;
+        }
+        return 2;
+    }
+
+    int TiledFixedPointNavMeshBuilder::UpdateWalkabilityOnlySlotted(
+        vector<Obstacle> &obstacles,
+        int static_obstacles_count,
+        int static_obstacles_version,
+        const string &reason,
+        Delaunator &out_delaunator,
+        vector<Float2> &out_points,
+        vector<int> &out_triangles_walkability,
+        vector<bool> &out_edges_walkability,
+        vector<int> &out_triangle_walkable_region_ids,
+        vector<float> &out_triangle_coords,
+        vector<Float2> &out_triangle_centroids,
+        int &out_unwalkable_components_count)
+    {
+        Aabb bounds = cached_world_bounds;
+        return BuildSlotted(
+            obstacles,
+            bounds,
+            static_obstacles_count,
+            static_obstacles_version,
+            reason,
+            out_delaunator,
+            out_points,
+            out_triangles_walkability,
+            out_edges_walkability,
+            out_triangle_walkable_region_ids,
+            out_triangle_coords,
+            out_triangle_centroids,
+            out_unwalkable_components_count);
     }
 
     int TiledFixedPointNavMeshBuilder::Build(

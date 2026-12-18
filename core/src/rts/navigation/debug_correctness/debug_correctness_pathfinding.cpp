@@ -21,6 +21,7 @@ namespace rts
 
     void DebugCorrectnessPathfinding::build_for_nav_mesh(NavMesh &nav_mesh, int nav_mesh_build_count)
     {
+        nav_mesh.EnsureLegacyDerivedArrays();
         built_for_nav_mesh_build_count = nav_mesh_build_count;
         scratch_pathfinding.CreateNodes(nav_mesh);
 

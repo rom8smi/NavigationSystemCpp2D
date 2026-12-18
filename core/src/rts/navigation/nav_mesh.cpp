@@ -16,6 +16,10 @@ namespace rts
         built_obstacles_count = -1;
         static_obstacles_count = 0;
         static_obstacles_version = 0;
+        use_halfedge_hull_storage = false;
+        legacy_derived_arrays_dirty = false;
+        last_update_was_incremental = false;
+        incremental_epoch = 0;
         random.seed = 8;
     }
 
@@ -70,7 +74,7 @@ namespace rts
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
             totalNumberOfWorldBoundCorners = 0;
-            int build_result = tiled_fixed_point_builder.Build(
+            int build_result = tiled_fixed_point_builder.BuildSlotted(
                 obstacles,
                 bounds,
                 static_obstacles_count,
@@ -78,10 +82,11 @@ namespace rts
                 reason,
                 delaunator,
                 allPoints,
-                last_constraint_edges,
                 trianglesWalkability,
                 edgesWalkability,
                 triangle_walkable_region_ids,
+                triangle_coords,
+                allTriangleCentroids,
                 unwalkable_components_count);
 
             if (build_result == 0)
@@ -90,28 +95,41 @@ namespace rts
                 return;
             }
 
-            if (build_result == 2)
+            use_halfedge_hull_storage = true;
+            legacy_derived_arrays_dirty = true;
+            if ((int)obstacleIntersections.size() < unwalkable_components_count)
             {
-                delaunator.GetTriangles(allTriangles);
-                delaunator.GetEdges(allEdges);
+                obstacleIntersections.resize(unwalkable_components_count);
+            }
 
-                CalculateTriangleBounds();
-                CalculateTriangleCentroidsArrayOnly();
-                CalculateEdgesAroundPointsMap();
-                CreateVisitedTriangles();
+            if (!tiled_fixed_point_builder.last_build_was_incremental)
+            {
+                incremental_epoch = tiled_fixed_point_builder.incremental_epoch;
+                last_update_was_incremental = false;
+                for (int c = 0; c < unwalkable_components_count; c++)
+                {
+                    obstacleIntersections[c].clear();
+                }
+                RebuildHalfedgeHullStorageFull();
+                int tri_cap = trianglesWalkability.size();
+                visitedTriangles.assign(tri_cap, false);
                 topology_version++;
             }
-
-            obstacleIntersections.resize(unwalkable_components_count);
-            for (int c = 0; c < unwalkable_components_count; c++)
+            else
             {
-                obstacleIntersections[c].clear();
+                last_update_was_incremental = true;
+                ApplyIncrementalTiledPostProcess();
+                int tri_cap = trianglesWalkability.size();
+                if ((int)visitedTriangles.size() < tri_cap)
+                {
+                    visitedTriangles.resize(tri_cap, false);
+                }
+                if (build_result == 2)
+                {
+                    topology_version++;
+                }
             }
 
-            FindWalkableTriangles(obstacles);
-            ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
-            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-            CalculateSizeOfSmallestHullEdge();
             built_obstacles_count = obstacles.size();
             build_version++;
             return;
@@ -119,6 +137,10 @@ namespace rts
 
         if (builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID)
         {
+            use_halfedge_hull_storage = false;
+            legacy_derived_arrays_dirty = false;
+            last_update_was_incremental = false;
+            incremental_epoch++;
             totalNumberOfWorldBoundCorners = 0;
             fixed_point_builder.BuildArrangement(
                 obstacles,
@@ -168,6 +190,10 @@ namespace rts
             return;
         }
 
+        use_halfedge_hull_storage = false;
+        legacy_derived_arrays_dirty = false;
+        last_update_was_incremental = false;
+        incremental_epoch++;
         triangle_walkable_region_ids.clear();
         unwalkable_components_count = obstacles.size();
         last_constraint_edges.clear();
@@ -218,7 +244,9 @@ namespace rts
 
     void NavMesh::UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason)
     {
-        if ((int)obstacles.size() != built_obstacles_count || allTriangles.size() == 0)
+        if ((int)obstacles.size() != built_obstacles_count ||
+            (!use_halfedge_hull_storage && allTriangles.size() == 0) ||
+            (use_halfedge_hull_storage && !tiled_fixed_point_builder.slotted_mesh_valid))
         {
             Create(obstacles, worldBounds, reason);
             return;
@@ -226,17 +254,18 @@ namespace rts
 
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
-            int build_result = tiled_fixed_point_builder.UpdateWalkabilityOnly(
+            int build_result = tiled_fixed_point_builder.UpdateWalkabilityOnlySlotted(
                 obstacles,
                 static_obstacles_count,
                 static_obstacles_version,
                 reason,
                 delaunator,
                 allPoints,
-                last_constraint_edges,
                 trianglesWalkability,
                 edgesWalkability,
                 triangle_walkable_region_ids,
+                triangle_coords,
+                allTriangleCentroids,
                 unwalkable_components_count);
 
             if (build_result == 0)
@@ -244,27 +273,41 @@ namespace rts
                 return;
             }
 
-            if (build_result == 2)
+            use_halfedge_hull_storage = true;
+            legacy_derived_arrays_dirty = true;
+            if ((int)obstacleIntersections.size() < unwalkable_components_count)
             {
-                delaunator.GetTriangles(allTriangles);
-                delaunator.GetEdges(allEdges);
-                CalculateTriangleBounds();
-                CalculateTriangleCentroidsArrayOnly();
-                CalculateEdgesAroundPointsMap();
-                CreateVisitedTriangles();
+                obstacleIntersections.resize(unwalkable_components_count);
+            }
+
+            if (!tiled_fixed_point_builder.last_build_was_incremental)
+            {
+                incremental_epoch = tiled_fixed_point_builder.incremental_epoch;
+                last_update_was_incremental = false;
+                for (int c = 0; c < unwalkable_components_count; c++)
+                {
+                    obstacleIntersections[c].clear();
+                }
+                RebuildHalfedgeHullStorageFull();
+                int tri_cap = trianglesWalkability.size();
+                visitedTriangles.assign(tri_cap, false);
                 topology_version++;
             }
-
-            obstacleIntersections.resize(unwalkable_components_count);
-            for (int c = 0; c < unwalkable_components_count; c++)
+            else
             {
-                obstacleIntersections[c].clear();
+                last_update_was_incremental = true;
+                ApplyIncrementalTiledPostProcess();
+                int tri_cap = trianglesWalkability.size();
+                if ((int)visitedTriangles.size() < tri_cap)
+                {
+                    visitedTriangles.resize(tri_cap, false);
+                }
+                if (build_result == 2)
+                {
+                    topology_version++;
+                }
             }
 
-            FindWalkableTriangles(obstacles);
-            ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
-            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-            CalculateSizeOfSmallestHullEdge();
             build_version++;
             return;
         }
@@ -583,6 +626,313 @@ namespace rts
         }
     }
 
+    void NavMesh::EnsureHullStorageCapacity(int he_count, int points_count, int components_count)
+    {
+        if ((int)hullEdgeTriangulationEdgeToObstacleIndices.size() < he_count)
+        {
+            hullEdgeTriangulationEdgeToObstacleIndices.resize(he_count, -1);
+        }
+        if ((int)hull_halfedge_pos_in_component.size() < he_count)
+        {
+            hull_halfedge_pos_in_component.resize(he_count, -1);
+        }
+        if ((int)hull_he_p.size() < he_count)
+        {
+            hull_he_p.resize(he_count, -1);
+        }
+        if ((int)hull_he_q.size() < he_count)
+        {
+            hull_he_q.resize(he_count, -1);
+        }
+        if ((int)vertex_hull_halfedges.size() < points_count)
+        {
+            vertex_hull_halfedges.resize(points_count);
+        }
+        if ((int)obstacleHullEdgesByObstacles.size() < components_count)
+        {
+            obstacleHullEdgesByObstacles.resize(components_count);
+        }
+    }
+
+    void NavMesh::AddHullHalfedge(int e, int comp_id)
+    {
+        if (e < 0 || e >= delaunator.trianglesLen || comp_id < 0 || comp_id >= unwalkable_components_count)
+        {
+            return;
+        }
+        int existing = hullEdgeTriangulationEdgeToObstacleIndices[e];
+        if (existing == comp_id)
+        {
+            return;
+        }
+        if (existing != -1)
+        {
+            RemoveHullHalfedge(e);
+        }
+        int p = delaunator.triangles[e];
+        int q = delaunator.triangles[Delaunator::NextHalfedge(e)];
+        if (p < 0 || q < 0)
+        {
+            return;
+        }
+        int pos = obstacleHullEdgesByObstacles[comp_id].size();
+        obstacleHullEdgesByObstacles[comp_id].push_back(e);
+        hull_halfedge_pos_in_component[e] = pos;
+        hullEdgeTriangulationEdgeToObstacleIndices[e] = comp_id;
+        hull_he_p[e] = p;
+        hull_he_q[e] = q;
+        vertex_hull_halfedges[p].push_back(e);
+        vertex_hull_halfedges[q].push_back(e);
+    }
+
+    void NavMesh::RemoveHullHalfedge(int e)
+    {
+        if (e < 0 || e >= (int)hullEdgeTriangulationEdgeToObstacleIndices.size())
+        {
+            return;
+        }
+        int comp_id = hullEdgeTriangulationEdgeToObstacleIndices[e];
+        if (comp_id == -1)
+        {
+            return;
+        }
+        if (comp_id >= 0 && comp_id < (int)obstacleHullEdgesByObstacles.size())
+        {
+            int pos = hull_halfedge_pos_in_component[e];
+            int last_idx = (int)obstacleHullEdgesByObstacles[comp_id].size() - 1;
+            if (pos >= 0 && pos <= last_idx)
+            {
+                if (pos != last_idx)
+                {
+                    int moved_e = obstacleHullEdgesByObstacles[comp_id][last_idx];
+                    obstacleHullEdgesByObstacles[comp_id][pos] = moved_e;
+                    hull_halfedge_pos_in_component[moved_e] = pos;
+                }
+                obstacleHullEdgesByObstacles[comp_id].pop_back();
+            }
+        }
+        int p = hull_he_p[e];
+        int q = hull_he_q[e];
+        if (p >= 0 && p < (int)vertex_hull_halfedges.size())
+        {
+            int p_count = vertex_hull_halfedges[p].size();
+            for (int i = 0; i < p_count; i++)
+            {
+                if (vertex_hull_halfedges[p][i] == e)
+                {
+                    if (i != p_count - 1)
+                    {
+                        vertex_hull_halfedges[p][i] = vertex_hull_halfedges[p][p_count - 1];
+                    }
+                    vertex_hull_halfedges[p].pop_back();
+                    break;
+                }
+            }
+        }
+        if (q >= 0 && q < (int)vertex_hull_halfedges.size())
+        {
+            int q_count = vertex_hull_halfedges[q].size();
+            for (int i = 0; i < q_count; i++)
+            {
+                if (vertex_hull_halfedges[q][i] == e)
+                {
+                    if (i != q_count - 1)
+                    {
+                        vertex_hull_halfedges[q][i] = vertex_hull_halfedges[q][q_count - 1];
+                    }
+                    vertex_hull_halfedges[q].pop_back();
+                    break;
+                }
+            }
+        }
+        hullEdgeTriangulationEdgeToObstacleIndices[e] = -1;
+        hull_halfedge_pos_in_component[e] = -1;
+        hull_he_p[e] = -1;
+        hull_he_q[e] = -1;
+    }
+
+    void NavMesh::RebuildHalfedgeHullStorageFull()
+    {
+        int he_count = delaunator.trianglesLen;
+        int points_count = allPoints.size();
+        int comp_count = unwalkable_components_count;
+
+        hullEdgeTriangulationEdgeToObstacleIndices.assign(he_count, -1);
+        hull_halfedge_pos_in_component.assign(he_count, -1);
+        hull_he_p.assign(he_count, -1);
+        hull_he_q.assign(he_count, -1);
+        vertex_hull_halfedges.resize(points_count);
+        for (int v = 0; v < points_count; v++)
+        {
+            vertex_hull_halfedges[v].clear();
+        }
+        obstacleHullEdgesByObstacles.resize(comp_count);
+        for (int c = 0; c < comp_count; c++)
+        {
+            obstacleHullEdgesByObstacles[c].clear();
+        }
+        obstacleHullEdges.clear();
+        obstacleHullEdgeObstacleIndices.clear();
+        triangle_walkable_neighbors.clear();
+
+        smallestHullEdgeSize = worldBounds.maxX - worldBounds.minX;
+        int tri_count = he_count / 3;
+        for (int t = 0; t < tri_count; t++)
+        {
+            int wa = trianglesWalkability[t];
+            if (wa >= 0)
+            {
+                int e0 = t * 3;
+                for (int k = 0; k < 3; k++)
+                {
+                    int e = e0 + k;
+                    int opp = delaunator.halfedges[e];
+                    if (opp >= 0)
+                    {
+                        int wb = trianglesWalkability[opp / 3];
+                        if (wb == -1)
+                        {
+                            AddHullHalfedge(e, wa);
+                            int p = delaunator.triangles[e];
+                            int q = delaunator.triangles[Delaunator::NextHalfedge(e)];
+                            float edge_size = (allPoints[p] - allPoints[q]).length();
+                            smallestHullEdgeSize = MathUtils::min(smallestHullEdgeSize, edge_size);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    void NavMesh::ApplyIncrementalTiledPostProcess()
+    {
+        EnsureHullStorageCapacity(delaunator.trianglesLen, allPoints.size(), unwalkable_components_count);
+        triangle_walkable_neighbors.clear();
+
+        int rem_count = tiled_fixed_point_builder.last_removed_triangles.size();
+        for (int i = 0; i < rem_count; i++)
+        {
+            int tri = tiled_fixed_point_builder.last_removed_triangles[i];
+            int e0 = tri * 3;
+            RemoveHullHalfedge(e0);
+            RemoveHullHalfedge(e0 + 1);
+            RemoveHullHalfedge(e0 + 2);
+        }
+
+        int tri_cap = trianglesWalkability.size();
+        int add_count = tiled_fixed_point_builder.last_added_triangles.size();
+        for (int i = 0; i < add_count; i++)
+        {
+            int tri = tiled_fixed_point_builder.last_added_triangles[i];
+            if (tri >= 0 && tri < tri_cap)
+            {
+                int wa = trianglesWalkability[tri];
+                if (wa != -2)
+                {
+                    int e0 = tri * 3;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int e = e0 + k;
+                        int opp = delaunator.halfedges[e];
+                        if (opp >= 0)
+                        {
+                            int wb = trianglesWalkability[opp / 3];
+                            if (wa >= 0 && wb == -1)
+                            {
+                                RemoveHullHalfedge(opp);
+                                AddHullHalfedge(e, wa);
+                            }
+                            else if (wa == -1 && wb >= 0)
+                            {
+                                RemoveHullHalfedge(e);
+                                AddHullHalfedge(opp, wb);
+                            }
+                            else
+                            {
+                                RemoveHullHalfedge(e);
+                                RemoveHullHalfedge(opp);
+                            }
+                        }
+                        else
+                        {
+                            RemoveHullHalfedge(e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    void NavMesh::EnsureLegacyDerivedArrays()
+    {
+        if (!use_halfedge_hull_storage || !legacy_derived_arrays_dirty)
+        {
+            return;
+        }
+        delaunator.GetTriangles(allTriangles);
+        delaunator.GetEdges(allEdges);
+        if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
+        {
+            tiled_fixed_point_builder.CollectConstraintEdges(delaunator, last_constraint_edges);
+        }
+        walkableTriangles.clear();
+        unwalkableTriangles.clear();
+        unwalkableTrianglesObstacleIndices.clear();
+        int tri_cap = trianglesWalkability.size();
+        allToUnwalkableTriangleIndices.assign(tri_cap, -1);
+        for (int t = 0; t < tri_cap; t++)
+        {
+            int w = trianglesWalkability[t];
+            if (w == -1)
+            {
+                walkableTriangles.push_back(t);
+            }
+            else if (w >= 0)
+            {
+                allToUnwalkableTriangleIndices[t] = unwalkableTriangles.size();
+                unwalkableTriangles.push_back(t);
+                unwalkableTrianglesObstacleIndices.push_back(w);
+            }
+        }
+        legacy_derived_arrays_dirty = false;
+    }
+
+    int NavMesh::GetActivePointsCount() const
+    {
+        if (use_halfedge_hull_storage && builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
+        {
+            return tiled_fixed_point_builder.active_points_count;
+        }
+        return allPoints.size();
+    }
+
+    int NavMesh::GetActiveTrianglesCount() const
+    {
+        if (use_halfedge_hull_storage && builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
+        {
+            return tiled_fixed_point_builder.active_triangles_count;
+        }
+        return allTriangles.size();
+    }
+
+    int NavMesh::GetActiveWalkableTrianglesCount() const
+    {
+        if (use_halfedge_hull_storage && builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
+        {
+            return tiled_fixed_point_builder.active_walkable_triangles_count;
+        }
+        return walkableTriangles.size();
+    }
+
+    int NavMesh::GetActiveEdgesCount() const
+    {
+        if (use_halfedge_hull_storage && builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
+        {
+            return tiled_fixed_point_builder.active_edges_count;
+        }
+        return allEdges.size();
+    }
+
     int NavMesh::FindTriangleForPoint(Float2 point)
     {
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
@@ -640,6 +990,10 @@ namespace rts
 
     bool NavMesh::IsPointStrictlyInsideTriangle(Float2 p, int triangle)
     {
+        if (triangle < 0 || triangle * 3 >= delaunator.trianglesLen || delaunator.triangles[3 * triangle] < 0)
+        {
+            return false;
+        }
         float p0x = 0.0f;
         float p0y = 0.0f;
         float p1x = 0.0f;
@@ -760,50 +1114,59 @@ namespace rts
 
         if (triangle != -1)
         {
-            int unwalkableTriangleIndex = allToUnwalkableTriangleIndices[triangle];
-            if (unwalkableTriangleIndex != -1)
+            int obstacleIndex = -1;
+            if (use_halfedge_hull_storage)
             {
-                int obstacleIndex = unwalkableTrianglesObstacleIndices[unwalkableTriangleIndex];
+                obstacleIndex = trianglesWalkability[triangle];
+            }
+            else
+            {
+                int unwalkableTriangleIndex = allToUnwalkableTriangleIndices[triangle];
+                if (unwalkableTriangleIndex != -1)
+                {
+                    obstacleIndex = unwalkableTrianglesObstacleIndices[unwalkableTriangleIndex];
+                }
+            }
 
+            if (obstacleIndex >= 0)
+            {
                 int nearestHullEdge = -1;
                 float nearestHullEdgeDistanceSqr = MathUtils::FLOAT_MAX_VALUE;
                 Float2 nearestHullEdgePoint = position;
 
-                if (obstacleIndex >= 0)
+                int obstacle_intersections_count = obstacleIntersections[obstacleIndex].size();
+                int obstacleIndicesToConsiderCount = obstacle_intersections_count + 1;
+                reusable_obstacle_indices_to_consider.resize(obstacleIndicesToConsiderCount);
+                reusable_obstacle_indices_to_consider[0] = obstacleIndex;
+
+                for (int i = 0; i < obstacle_intersections_count; i++)
                 {
-                    int obstacle_intersections_count = obstacleIntersections[obstacleIndex].size();
-                    int obstacleIndicesToConsiderCount = obstacle_intersections_count + 1;
-                    reusable_obstacle_indices_to_consider.resize(obstacleIndicesToConsiderCount);
-                    reusable_obstacle_indices_to_consider[0] = obstacleIndex;
+                    reusable_obstacle_indices_to_consider[i + 1] = obstacleIntersections[obstacleIndex][i];
+                }
 
-                    for (int i = 0; i < obstacle_intersections_count; i++)
+                for (int i = 0; i < obstacleIndicesToConsiderCount; i++)
+                {
+                    int nextObstacleIndex = reusable_obstacle_indices_to_consider[i];
+                    int obstacle_hull_edges_count = obstacleHullEdgesByObstacles[nextObstacleIndex].size();
+
+                    for (int j = 0; j < obstacle_hull_edges_count; j++)
                     {
-                        reusable_obstacle_indices_to_consider[i + 1] = obstacleIntersections[obstacleIndex][i];
-                    }
+                        int entryIndex = obstacleHullEdgesByObstacles[nextObstacleIndex][j];
+                        int halfEdgeIndex = use_halfedge_hull_storage ? entryIndex : allEdges[entryIndex].index;
 
-                    for (int i = 0; i < obstacleIndicesToConsiderCount; i++)
-                    {
-                        int nextObstacleIndex = reusable_obstacle_indices_to_consider[i];
-                        int obstacle_hull_edges_count = obstacleHullEdgesByObstacles[nextObstacleIndex].size();
-
-                        for (int j = 0; j < obstacle_hull_edges_count; j++)
+                        if (edgesWalkability[halfEdgeIndex])
                         {
-                            int edgeIndex = obstacleHullEdgesByObstacles[nextObstacleIndex][j];
+                            int p = use_halfedge_hull_storage ? delaunator.triangles[halfEdgeIndex] : allEdges[entryIndex].p;
+                            int q = use_halfedge_hull_storage ? delaunator.triangles[Delaunator::NextHalfedge(halfEdgeIndex)] : allEdges[entryIndex].q;
 
-                            if (edgesWalkability[allEdges[edgeIndex].index])
+                            Float2 nearestEdgePoint = VectorUtils::FindNearestPointOnLineSegment(allPoints[p], allPoints[q], position);
+                            float sqrDistance = (nearestEdgePoint - position).length_squared();
+
+                            if (sqrDistance < nearestHullEdgeDistanceSqr)
                             {
-                                int p = allEdges[edgeIndex].p;
-                                int q = allEdges[edgeIndex].q;
-
-                                Float2 nearestEdgePoint = VectorUtils::FindNearestPointOnLineSegment(allPoints[p], allPoints[q], position);
-                                float sqrDistance = (nearestEdgePoint - position).length_squared();
-
-                                if (sqrDistance < nearestHullEdgeDistanceSqr)
-                                {
-                                    nearestHullEdge = edgeIndex;
-                                    nearestHullEdgeDistanceSqr = sqrDistance;
-                                    nearestHullEdgePoint = nearestEdgePoint;
-                                }
+                                nearestHullEdge = halfEdgeIndex;
+                                nearestHullEdgeDistanceSqr = sqrDistance;
+                                nearestHullEdgePoint = nearestEdgePoint;
                             }
                         }
                     }
@@ -821,8 +1184,8 @@ namespace rts
                         Float2 centroid = allTriangleCentroids[triangle];
                         Float2 centroidDirection = (nearestHullEdgePoint - centroid).normalized();
 
-                        int p = allEdges[nearestHullEdge].p;
-                        int q = allEdges[nearestHullEdge].q;
+                        int p = delaunator.triangles[nearestHullEdge];
+                        int q = delaunator.triangles[Delaunator::NextHalfedge(nearestHullEdge)];
 
                         Float2 diff_p_q = allPoints[p] - allPoints[q];
 
@@ -851,6 +1214,31 @@ namespace rts
     {
         float smallestFinalDistanceSqr = (target - lowestHCostNodePosition).length_squared();
         Float2 finalPosition = lowestHCostNodePosition;
+
+        if (use_halfedge_hull_storage)
+        {
+            if (lowestHCostNode >= 0 && lowestHCostNode < (int)vertex_hull_halfedges.size())
+            {
+                int count = vertex_hull_halfedges[lowestHCostNode].size();
+                for (int i = 0; i < count; i++)
+                {
+                    int halfEdgeIndex = vertex_hull_halfedges[lowestHCostNode][i];
+                    if (hullEdgeTriangulationEdgeToObstacleIndices[halfEdgeIndex] != -1 && edgesWalkability[halfEdgeIndex])
+                    {
+                        int p = delaunator.triangles[halfEdgeIndex];
+                        int q = delaunator.triangles[Delaunator::NextHalfedge(halfEdgeIndex)];
+                        Float2 nearestEdgePoint = VectorUtils::FindNearestPointOnLineSegment(allPoints[p], allPoints[q], target);
+                        float smallestDistanceSqr = (target - nearestEdgePoint).length_squared();
+                        if (smallestDistanceSqr < smallestFinalDistanceSqr)
+                        {
+                            smallestFinalDistanceSqr = smallestDistanceSqr;
+                            finalPosition = nearestEdgePoint;
+                        }
+                    }
+                }
+            }
+            return finalPosition;
+        }
 
         int start = edges_around_points_starts[lowestHCostNode];
         int edges_around_point_count = edges_around_points_counts[lowestHCostNode];

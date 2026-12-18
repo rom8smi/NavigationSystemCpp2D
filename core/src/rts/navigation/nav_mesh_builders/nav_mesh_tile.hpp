@@ -57,6 +57,15 @@ namespace rts
         vector<unsigned char> last_sorted_walk_states;
         TriangulationGridSearch triangulation_grid_search;
 
+        bool is_inserted_in_slots;
+        vector<int> global_vertex_ids;
+        vector<int> global_triangle_ids;
+        vector<int> extra_split_triangle_ids;
+        vector<int> extra_split_local_walk;
+        vector<int> extra_split_local_reg;
+        vector<int> mapped_unwalkable_ids;
+        vector<int> mapped_walkable_ids;
+
         NavMeshTile();
     };
 }

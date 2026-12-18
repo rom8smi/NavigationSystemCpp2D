@@ -23,5 +23,6 @@ namespace rts
         walkable_regions_count = 0;
         world_tile_x = 0;
         world_tile_y = 0;
+        is_inserted_in_slots = false;
     }
 }

@@ -394,7 +394,7 @@ namespace rts
                    scene_load_ms,
                    main_system.navigation_system.agents.size(),
                    main_system.navigation_system.obstacles.size(),
-                   main_system.navigation_system.navMesh.allTriangles.size());
+                   (size_t)main_system.navigation_system.navMesh.GetActiveTrianglesCount());
             fflush(stdout);
 
             auto scene_sim_begin = std::chrono::steady_clock::now();
@@ -561,10 +561,11 @@ namespace rts
                 parity_json << "    {\n";
                 parity_json << "      \"scene\": \"" << scene_names[s] << "\",\n";
                 parity_json << "      \"steps\": " << scene_completed_steps << ",\n";
-                parity_json << "      \"all_points_count\": " << main_system.navigation_system.navMesh.allPoints.size() << ",\n";
-                parity_json << "      \"all_triangles_count\": " << main_system.navigation_system.navMesh.allTriangles.size() << ",\n";
-                parity_json << "      \"walkable_triangles_count\": " << main_system.navigation_system.navMesh.walkableTriangles.size() << ",\n";
-                parity_json << "      \"all_edges_count\": " << main_system.navigation_system.navMesh.allEdges.size() << ",\n";
+                main_system.navigation_system.navMesh.EnsureLegacyDerivedArrays();
+                parity_json << "      \"all_points_count\": " << main_system.navigation_system.navMesh.GetActivePointsCount() << ",\n";
+                parity_json << "      \"all_triangles_count\": " << main_system.navigation_system.navMesh.GetActiveTrianglesCount() << ",\n";
+                parity_json << "      \"walkable_triangles_count\": " << main_system.navigation_system.navMesh.GetActiveWalkableTrianglesCount() << ",\n";
+                parity_json << "      \"all_edges_count\": " << main_system.navigation_system.navMesh.GetActiveEdgesCount() << ",\n";
                 parity_json << "      \"obstacles_count\": " << main_system.navigation_system.obstacles.size() << ",\n";
                 parity_json << "      \"agents_count\": " << final_agents_count << ",\n";
                 parity_json << "      \"failed_edges_constrained_tests_count\": " << scene_failed_delta << ",\n";
@@ -592,7 +593,7 @@ namespace rts
                    scene_avg_tick_ms,
                    main_system.navigation_system.agents.size(),
                    main_system.navigation_system.obstacles.size(),
-                   main_system.navigation_system.navMesh.allTriangles.size(),
+                   (size_t)main_system.navigation_system.navMesh.GetActiveTrianglesCount(),
                    get_peak_rss_megabytes());
             if (main_system.navigation_system.navMesh.builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
             {
@@ -631,7 +632,7 @@ namespace rts
         printf("Final state     : agents=%zu obstacles=%zu triangles=%zu\n",
                main_system.navigation_system.agents.size(),
                main_system.navigation_system.obstacles.size(),
-               main_system.navigation_system.navMesh.allTriangles.size());
+               (size_t)main_system.navigation_system.navMesh.GetActiveTrianglesCount());
         printf("Peak RSS        : %.2f MB\n", get_peak_rss_megabytes());
         if (is_performance_mode && config.export_debug_agents_mover)
         {

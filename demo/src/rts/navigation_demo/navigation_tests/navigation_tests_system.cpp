@@ -446,11 +446,14 @@ namespace rts
 
         for (int i = 0; i < manual_obstacle_spawners_count; i++)
         {
-            add_visible_obstacle(
-                multimeshes_system,
-                navigation_tests_scene.manual_obstacle_spawners[i].center,
-                0.0f,
-                navigation_tests_scene.manual_obstacle_spawners[i].size);
+            if (!navigation_tests_scene.manual_obstacle_spawners[i].is_walkable)
+            {
+                add_visible_obstacle(
+                    multimeshes_system,
+                    navigation_tests_scene.manual_obstacle_spawners[i].center,
+                    0.0f,
+                    navigation_tests_scene.manual_obstacle_spawners[i].size);
+            }
         }
 
         int chained_obstacle_spawners_count = navigation_tests_scene.chained_obstacle_spawners.size();

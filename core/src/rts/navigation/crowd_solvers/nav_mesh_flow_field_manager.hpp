@@ -25,6 +25,7 @@ namespace rts
         float goal_cluster_cell_size;
 
         int last_nav_mesh_build_version;
+        int last_synced_incremental_epoch;
         int current_step;
         int macro_discovery_interval;
         int last_macro_discovery_step;

@@ -40,12 +40,25 @@ namespace rts
         bool useIterations;
         float costIncrement;
         bool triangleEdgesMode;
+        int last_synced_nav_mesh_epoch;
+        int last_synced_nav_mesh_build_version;
+        vector<int> free_edge_node_slots;
+        vector<int> node_he_a;
+        vector<int> node_he_b;
+        vector<int> temp_dirty_tri_marks;
+        vector<int> temp_dirty_tris;
+        int current_dirty_tri_mark;
 
         Pathfinding();
         void CreateNodes(NavMesh &navMesh);
         void CreateNodesCorners(NavMesh &navMesh);
         void CreateNodesEdges(NavMesh &navMesh);
         void AddEdgeNodeNeighbour(int node_a, int node_b);
+        void RemoveEdgeNodeNeighbour(int node_a, int node_b);
+        int AllocateEdgeNodeSlot();
+        void RemoveEdgeNodeForHalfedge(int node);
+        void MarkDirtyTriangleForEdgeUpdate(int tri);
+        void UpdateNodesEdgesIncremental(NavMesh &navMesh);
         Path FindPath(Float2 startPos, Float2 targetPos, NavMesh &navMesh);
         Path FindPathWithOrWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh);
         Path FindPathWithIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh);

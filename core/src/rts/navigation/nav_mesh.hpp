@@ -69,6 +69,14 @@ namespace rts
         Random random;
         TriangulationGridSearch allTriangulationGridSearch;
         vector<bool> visitedTriangles;
+        bool use_halfedge_hull_storage;
+        bool legacy_derived_arrays_dirty;
+        bool last_update_was_incremental;
+        int incremental_epoch;
+        vector<int> hull_halfedge_pos_in_component;
+        vector<int> hull_he_p;
+        vector<int> hull_he_q;
+        vector<vector<int>> vertex_hull_halfedges;
 
         NavMesh();
         void SetStaticObstaclesCount(int count);
@@ -92,6 +100,16 @@ namespace rts
         void CreateVisitedTriangles();
         void ResolveObstacleHullEdges(vector<Obstacle> &obstacles);
         void ResolveObstacleHullEdgesForComponentCount(int components_count);
+        void EnsureHullStorageCapacity(int he_count, int points_count, int components_count);
+        void AddHullHalfedge(int e, int comp_id);
+        void RemoveHullHalfedge(int e);
+        void RebuildHalfedgeHullStorageFull();
+        void ApplyIncrementalTiledPostProcess();
+        void EnsureLegacyDerivedArrays();
+        int GetActivePointsCount() const;
+        int GetActiveTrianglesCount() const;
+        int GetActiveWalkableTrianglesCount() const;
+        int GetActiveEdgesCount() const;
         int FindTriangleForPoint(Float2 point);
         int FindWalkableTriangleForPoint(Float2 point);
         int FindUnwalkableTriangleForPoint(Float2 point);

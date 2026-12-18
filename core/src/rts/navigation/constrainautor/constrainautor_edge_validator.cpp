@@ -16,8 +16,11 @@ namespace rts
             int p = delaunator.triangles[e];
             int q = delaunator.triangles[next];
 
-            points_connections_map[p].push_back(q);
-            points_connections_map[q].push_back(p);
+            if (p >= 0 && q >= 0 && p < points_count && q < points_count)
+            {
+                points_connections_map[p].push_back(q);
+                points_connections_map[q].push_back(p);
+            }
         }
 
         int count1 = 0;
@@ -28,13 +31,16 @@ namespace rts
             int q = constraint_edges[i].q;
 
             bool found = false;
-            int point_connections_count = points_connections_map[p].size();
-            for (int j = 0; j < point_connections_count; j++)
+            if (p >= 0 && p < points_count && q >= 0 && q < points_count)
             {
-                if (points_connections_map[p][j] == q)
+                int point_connections_count = points_connections_map[p].size();
+                for (int j = 0; j < point_connections_count; j++)
                 {
-                    found = true;
-                    break;
+                    if (points_connections_map[p][j] == q)
+                    {
+                        found = true;
+                        break;
+                    }
                 }
             }
 

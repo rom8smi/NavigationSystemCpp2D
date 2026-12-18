@@ -9,6 +9,7 @@
 #include "../delaunator/delaunator.hpp"
 #include "../constrainautor/constraint_edge.hpp"
 #include "nav_mesh_tile.hpp"
+#include "nav_mesh_tile_seam.hpp"
 
 using namespace std;
 
@@ -108,6 +109,95 @@ namespace rts
         vector<int> temp_sort_indices;
         vector<uint64_t> temp_sorted_geom_hashes;
         vector<unsigned char> temp_sorted_walk_states;
+
+        bool slotted_mesh_valid;
+        int incremental_epoch;
+        bool last_build_was_incremental;
+        int active_points_count;
+        int active_triangles_count;
+        int active_walkable_triangles_count;
+        int active_unwalkable_triangles_count;
+        int active_shared_edge_pairs;
+        int active_edges_count;
+        int border_hash_live_count;
+        int border_hash_tombstone_count;
+
+        vector<int> free_vertex_slots;
+        vector<int> vertex_ref_counts;
+        vector<unsigned char> vertex_is_active;
+        vector<unsigned char> vertex_is_border;
+
+        vector<int> free_triangle_slots;
+        vector<int> triangle_owner_tile;
+        vector<int> triangle_local_walk;
+        vector<int> triangle_local_reg;
+
+        vector<NavMeshTileSeam> seams;
+        vector<int> he_to_seam_id;
+        vector<int> he_to_seam_pos;
+        vector<int> he_to_seam_side;
+
+        vector<int> global_unwalkable_slot_claimed_stamp;
+        int current_comp_claim_stamp;
+        int global_unwalkable_slot_capacity;
+        vector<int> free_unwalkable_comp_slots;
+
+        vector<int> global_walkable_slot_claimed_stamp;
+        int current_region_claim_stamp;
+        int global_walkable_slot_capacity;
+        vector<int> free_walkable_region_slots;
+
+        vector<unsigned char> tile_geom_dirty;
+        vector<unsigned char> tile_walk_dirty;
+        vector<unsigned char> tile_reinsert_mask;
+
+        vector<int> last_removed_triangles;
+        vector<int> last_added_triangles;
+        vector<int> removed_tri_marks;
+        vector<int> added_tri_marks;
+        int current_delta_mark;
+
+        vector<NavMeshTileBorderEdge> temp_border_entries_a;
+        vector<NavMeshTileBorderEdge> temp_border_entries_b;
+        vector<NavMeshTileSeam> temp_old_seams;
+        vector<int> temp_tile_side_seam_idx;
+        vector<int> temp_saved_seam_he_a;
+        vector<int> temp_saved_seam_he_b;
+        vector<unsigned char> temp_seam_touched;
+        vector<unsigned char> temp_border_entry_side;
+        vector<int> temp_border_entry_local_index;
+        vector<int> temp_old_mapped_u;
+        vector<int> temp_old_mapped_w;
+        vector<int> temp_active_seam_he_a;
+        vector<int> temp_active_seam_he_b;
+        vector<int> temp_touched_tiles;
+
+        bool streaming_shift_pending;
+        bool streaming_scale_changed;
+        int streaming_old_cols;
+        int streaming_old_rows;
+        int streaming_old_origin_x;
+        int streaming_old_origin_y;
+        double slotted_anchor_origin_x;
+        double slotted_anchor_origin_y;
+        int slotted_anchor_world_tile_x;
+        int slotted_anchor_world_tile_y;
+        vector<int> streaming_old_to_new_tile;
+        vector<unsigned char> streaming_old_tile_reused;
+        vector<int> evicted_vertex_ids;
+        vector<int> evicted_triangle_ids;
+        vector<int> saved_side_he_starts;
+        vector<int> saved_side_he_counts;
+        vector<int> saved_side_hes;
+        vector<int> tile_side_entry_starts;
+        vector<int> tile_side_entry_counts;
+        vector<int> pending_seam_tile_a;
+        vector<int> pending_seam_tile_b;
+        vector<unsigned char> pending_seam_is_vertical;
+        vector<int> pending_seam_a_start;
+        vector<int> pending_seam_a_count;
+        vector<int> pending_seam_b_start;
+        vector<int> pending_seam_b_count;
 
         TiledFixedPointNavMeshBuilder();
 
@@ -214,6 +304,168 @@ namespace rts
             vector<int> &out_triangles_walkability,
             vector<bool> &out_edges_walkability,
             vector<int> &out_triangle_walkable_region_ids,
+            int &out_unwalkable_components_count);
+
+        void CollectConstraintEdges(
+            Delaunator &delaunator,
+            vector<ConstraintEdge> &out_constraint_edges);
+
+        void ClearSlottedState();
+        void BeginDeltaTracking();
+        void MarkTriangleRemoved(int tri);
+        void MarkTriangleAdded(int tri);
+
+        void RehashBorderVertexTable(int min_capacity);
+        int AcquireBorderVertexSlot(
+            int64_t gfx,
+            int64_t gfy,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points);
+        int AllocateInteriorVertexSlot(
+            int64_t gfx,
+            int64_t gfy,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points);
+        void ReleaseVertexSlot(int v);
+
+        int AllocateTriangleSlot(
+            Delaunator &out_delaunator,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids);
+        void WriteTriangleGeometry(
+            int tri,
+            int p0,
+            int p1,
+            int p2,
+            vector<Float2> &out_points,
+            Delaunator &out_delaunator,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids);
+        void FreeTriangleSlot(
+            int tri,
+            Delaunator &out_delaunator,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids);
+
+        void UnstitchSeam(
+            int seam_index,
+            Delaunator &out_delaunator,
+            vector<int> &out_triangles_walkability,
+            bool save_edges,
+            vector<int> &out_saved_he_a,
+            vector<int> &out_saved_he_b);
+        void RetireTileSlots(
+            int tile_index,
+            Delaunator &out_delaunator,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids);
+        void InsertTileSlots(
+            int tile_index,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids);
+
+        void SplitBorderTriangleAtVertexSlotted(
+            int border_he,
+            int v_split,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids,
+            int &out_he_u_vsplit,
+            int &out_he_vsplit_w);
+
+        void CollectLiveBorderEdgesForTileSide(
+            int tile_index,
+            int side,
+            Delaunator &out_delaunator,
+            vector<NavMeshTileBorderEdge> &out_entries);
+
+        void StitchSeamIncremental(
+            int tile_a,
+            int tile_b,
+            bool is_vertical,
+            int a_start,
+            int a_count,
+            int b_start,
+            int b_count,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids,
+            int &out_seam_index);
+
+        void ResolveComponentsIncremental(
+            bool is_full_rebuild,
+            Delaunator &out_delaunator,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            int &out_unwalkable_components_count);
+
+        void AssembleAndStitchSlottedFull(
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids,
+            int &out_unwalkable_components_count);
+
+        void ApplyIncrementalSlottedUpdate(
+            bool handle_streaming_shift,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids,
+            int &out_unwalkable_components_count);
+
+        int BuildSlotted(
+            vector<Obstacle> &obstacles,
+            Aabb &bounds,
+            int static_obstacles_count,
+            int static_obstacles_version,
+            const string &reason,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids,
+            int &out_unwalkable_components_count);
+
+        int UpdateWalkabilityOnlySlotted(
+            vector<Obstacle> &obstacles,
+            int static_obstacles_count,
+            int static_obstacles_version,
+            const string &reason,
+            Delaunator &out_delaunator,
+            vector<Float2> &out_points,
+            vector<int> &out_triangles_walkability,
+            vector<bool> &out_edges_walkability,
+            vector<int> &out_triangle_walkable_region_ids,
+            vector<float> &out_triangle_coords,
+            vector<Float2> &out_triangle_centroids,
             int &out_unwalkable_components_count);
 
         int UpdateWalkabilityOnly(

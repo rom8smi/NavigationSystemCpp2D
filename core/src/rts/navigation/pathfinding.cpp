@@ -13,6 +13,9 @@ namespace rts
         useIterations = true;
         costIncrement = 1.0f;
         triangleEdgesMode = true;
+        last_synced_nav_mesh_epoch = -1;
+        last_synced_nav_mesh_build_version = -1;
+        current_dirty_tri_mark = 0;
     }
 
     void Pathfinding::CreateNodes(NavMesh &navMesh)
@@ -21,6 +24,17 @@ namespace rts
 
         if (triangleEdgesMode)
         {
+            if (navMesh.use_halfedge_hull_storage &&
+                navMesh.last_update_was_incremental &&
+                last_synced_nav_mesh_epoch == navMesh.incremental_epoch &&
+                last_synced_nav_mesh_build_version + 1 == navMesh.build_version &&
+                nodesCount >= 0 &&
+                (int)node_he_a.size() == nodesCount + 2)
+            {
+                useIterations = false;
+                UpdateNodesEdgesIncremental(navMesh);
+                return;
+            }
             CreateNodesEdges(navMesh);
         }
         else
@@ -31,7 +45,13 @@ namespace rts
 
     void Pathfinding::CreateNodesCorners(NavMesh &navMesh)
     {
+        navMesh.EnsureLegacyDerivedArrays();
         costIncrement = 1.0f;
+        free_edge_node_slots.clear();
+        node_he_a.clear();
+        node_he_b.clear();
+        last_synced_nav_mesh_epoch = navMesh.incremental_epoch;
+        last_synced_nav_mesh_build_version = navMesh.build_version;
         openSet.Clear(nodes);
         nodes.clear();
         nodePositions.clear();
@@ -106,6 +126,9 @@ namespace rts
         edge_node_point_a.clear();
         edge_node_point_b.clear();
         node_entry_points.clear();
+        free_edge_node_slots.clear();
+        node_he_a.clear();
+        node_he_b.clear();
 
         nodeEdgeRefs.resize(navMesh.delaunator.trianglesLen);
 
@@ -118,90 +141,95 @@ namespace rts
 
         for (int t = 0; t < trianglesCount; t++)
         {
-            reusable_walkable_indices.clear();
-            reusable_repetitive.clear();
-
-            for (int i = 0; i < 3; i++)
+            if (navMesh.trianglesWalkability[t] != -2)
             {
-                int e = t * 3 + i;
-                int opposite = navMesh.delaunator.halfedges[e];
+                reusable_walkable_indices.clear();
+                reusable_repetitive.clear();
 
-                if (opposite != -1)
+                for (int i = 0; i < 3; i++)
                 {
-                    if (navMesh.trianglesWalkability[Delaunator::TriangleOfEdge(e)] == -1 &&
-                        navMesh.trianglesWalkability[Delaunator::TriangleOfEdge(opposite)] == -1)
+                    int e = t * 3 + i;
+                    int opposite = navMesh.delaunator.halfedges[e];
+
+                    if (opposite != -1)
                     {
-                        reusable_walkable_indices.push_back(i);
-                        if (e > opposite)
+                        if (navMesh.trianglesWalkability[Delaunator::TriangleOfEdge(e)] == -1 &&
+                            navMesh.trianglesWalkability[Delaunator::TriangleOfEdge(opposite)] == -1)
                         {
-                            reusable_repetitive.push_back(true);
-                        }
-                        else
-                        {
-                            reusable_repetitive.push_back(false);
+                            reusable_walkable_indices.push_back(i);
+                            if (e > opposite)
+                            {
+                                reusable_repetitive.push_back(true);
+                            }
+                            else
+                            {
+                                reusable_repetitive.push_back(false);
+                            }
                         }
                     }
                 }
-            }
 
-            int walkableIndicesCount = reusable_walkable_indices.size();
-            reusable_node_indices_in_triangle.resize(walkableIndicesCount);
+                int walkableIndicesCount = reusable_walkable_indices.size();
+                reusable_node_indices_in_triangle.resize(walkableIndicesCount);
 
-            for (int i = 0; i < walkableIndicesCount; i++)
-            {
-                if (reusable_repetitive[i])
+                for (int i = 0; i < walkableIndicesCount; i++)
                 {
-                    int e = t * 3 + reusable_walkable_indices[i];
-                    int opposite = navMesh.delaunator.halfedges[e];
-
-                    reusable_node_indices_in_triangle[i] = nodeEdgeRefs[opposite];
-                }
-                else
-                {
-                    int e = t * 3 + reusable_walkable_indices[i];
-                    int opposite = navMesh.delaunator.halfedges[e];
-
-                    int p = navMesh.delaunator.triangles[e];
-                    int q = navMesh.delaunator.triangles[Delaunator::NextHalfedge(e)];
-
-                    Float2 pointP = navMesh.allPoints[p];
-                    Float2 pointQ = navMesh.allPoints[q];
-                    Float2 center = (pointP + pointQ) * 0.5f;
-
-                    int currentNodesCount = nodes.size();
-                    reusable_node_indices_in_triangle[i] = currentNodesCount;
-
-                    nodes.push_back(PathfindingNode{
-                        .gCost = 0,
-                        .hCost = 0,
-                        .parent = -1,
-                        .heapIndex = -1,
-                        .isInClosedSet = false});
-                    nodePositions.push_back(center);
-                    edge_node_point_a.push_back(pointP);
-                    edge_node_point_b.push_back(pointQ);
-                    node_entry_points.push_back(center);
-                    edge_node_neighbour_counts.push_back(0);
-                    for (int s = 0; s < edge_node_neighbour_stride; s++)
+                    if (reusable_repetitive[i])
                     {
-                        edge_node_neighbours.push_back(-1);
-                    }
-                    additionalCosts.push_back(0.0f);
-                    additionalCostsModified.push_back(false);
-                    nodeEdgeRefsInverted.push_back(e);
-                    nodeEdgeRefs[e] = currentNodesCount;
-                    nodeEdgeRefs[opposite] = currentNodesCount;
-                }
-            }
+                        int e = t * 3 + reusable_walkable_indices[i];
+                        int opposite = navMesh.delaunator.halfedges[e];
 
-            for (int i = 0; i < walkableIndicesCount; i++)
-            {
-                for (int j = i + 1; j < walkableIndicesCount; j++)
+                        reusable_node_indices_in_triangle[i] = nodeEdgeRefs[opposite];
+                    }
+                    else
+                    {
+                        int e = t * 3 + reusable_walkable_indices[i];
+                        int opposite = navMesh.delaunator.halfedges[e];
+
+                        int p = navMesh.delaunator.triangles[e];
+                        int q = navMesh.delaunator.triangles[Delaunator::NextHalfedge(e)];
+
+                        Float2 pointP = navMesh.allPoints[p];
+                        Float2 pointQ = navMesh.allPoints[q];
+                        Float2 center = (pointP + pointQ) * 0.5f;
+
+                        int currentNodesCount = nodes.size();
+                        reusable_node_indices_in_triangle[i] = currentNodesCount;
+
+                        nodes.push_back(PathfindingNode{
+                            .gCost = 0,
+                            .hCost = 0,
+                            .parent = -1,
+                            .heapIndex = -1,
+                            .isInClosedSet = false});
+                        nodePositions.push_back(center);
+                        edge_node_point_a.push_back(pointP);
+                        edge_node_point_b.push_back(pointQ);
+                        node_entry_points.push_back(center);
+                        edge_node_neighbour_counts.push_back(0);
+                        for (int s = 0; s < edge_node_neighbour_stride; s++)
+                        {
+                            edge_node_neighbours.push_back(-1);
+                        }
+                        additionalCosts.push_back(0.0f);
+                        additionalCostsModified.push_back(false);
+                        nodeEdgeRefsInverted.push_back(e);
+                        node_he_a.push_back(e);
+                        node_he_b.push_back(opposite);
+                        nodeEdgeRefs[e] = currentNodesCount;
+                        nodeEdgeRefs[opposite] = currentNodesCount;
+                    }
+                }
+
+                for (int i = 0; i < walkableIndicesCount; i++)
                 {
-                    int nodeA = reusable_node_indices_in_triangle[i];
-                    int nodeB = reusable_node_indices_in_triangle[j];
-                    AddEdgeNodeNeighbour(nodeA, nodeB);
-                    AddEdgeNodeNeighbour(nodeB, nodeA);
+                    for (int j = i + 1; j < walkableIndicesCount; j++)
+                    {
+                        int nodeA = reusable_node_indices_in_triangle[i];
+                        int nodeB = reusable_node_indices_in_triangle[j];
+                        AddEdgeNodeNeighbour(nodeA, nodeB);
+                        AddEdgeNodeNeighbour(nodeB, nodeA);
+                    }
                 }
             }
         }
@@ -223,17 +251,307 @@ namespace rts
             additionalCosts.push_back(0.0f);
             additionalCostsModified.push_back(false);
             nodeEdgeRefsInverted.push_back(-1);
+            node_he_a.push_back(-1);
+            node_he_b.push_back(-1);
         }
+
+        last_synced_nav_mesh_epoch = navMesh.incremental_epoch;
+        last_synced_nav_mesh_build_version = navMesh.build_version;
     }
 
     void Pathfinding::AddEdgeNodeNeighbour(int node_a, int node_b)
     {
+        int base = node_a * edge_node_neighbour_stride;
         int count = edge_node_neighbour_counts[node_a];
+        for (int i = 0; i < count; i++)
+        {
+            if (edge_node_neighbours[base + i] == node_b)
+            {
+                return;
+            }
+        }
         if (count < edge_node_neighbour_stride)
         {
-            edge_node_neighbours[node_a * edge_node_neighbour_stride + count] = node_b;
+            edge_node_neighbours[base + count] = node_b;
             edge_node_neighbour_counts[node_a] = count + 1;
         }
+    }
+
+    void Pathfinding::RemoveEdgeNodeNeighbour(int node_a, int node_b)
+    {
+        if (node_a < 0 || node_a >= nodesCount)
+        {
+            return;
+        }
+        int base = node_a * edge_node_neighbour_stride;
+        int count = edge_node_neighbour_counts[node_a];
+        for (int i = 0; i < count; i++)
+        {
+            if (edge_node_neighbours[base + i] == node_b)
+            {
+                int last_idx = count - 1;
+                if (i != last_idx)
+                {
+                    edge_node_neighbours[base + i] = edge_node_neighbours[base + last_idx];
+                }
+                edge_node_neighbours[base + last_idx] = -1;
+                edge_node_neighbour_counts[node_a] = last_idx;
+                return;
+            }
+        }
+    }
+
+    int Pathfinding::AllocateEdgeNodeSlot()
+    {
+        if (free_edge_node_slots.size() > 0)
+        {
+            int slot = free_edge_node_slots.back();
+            free_edge_node_slots.pop_back();
+            nodes[slot] = PathfindingNode{
+                .gCost = 0,
+                .hCost = 0,
+                .parent = -1,
+                .heapIndex = -1,
+                .isInClosedSet = false};
+            edge_node_neighbour_counts[slot] = 0;
+            int base = slot * edge_node_neighbour_stride;
+            for (int s = 0; s < edge_node_neighbour_stride; s++)
+            {
+                edge_node_neighbours[base + s] = -1;
+            }
+            additionalCosts[slot] = 0.0f;
+            additionalCostsModified[slot] = false;
+            return slot;
+        }
+
+        // Preserve 2 sentinel slots at [nodesCount, nodesCount + 1].
+        int new_slot = nodesCount;
+        int old_s0 = nodesCount;
+        int old_s1 = nodesCount + 1;
+        nodes.push_back(nodes[old_s1]);
+        nodePositions.push_back(nodePositions[old_s1]);
+        edge_node_point_a.push_back(edge_node_point_a[old_s1]);
+        edge_node_point_b.push_back(edge_node_point_b[old_s1]);
+        node_entry_points.push_back(node_entry_points[old_s1]);
+        edge_node_neighbour_counts.push_back(0);
+        for (int s = 0; s < edge_node_neighbour_stride; s++)
+        {
+            edge_node_neighbours.push_back(-1);
+        }
+        additionalCosts.push_back(additionalCosts[old_s1]);
+        additionalCostsModified.push_back(additionalCostsModified[old_s1]);
+        nodeEdgeRefsInverted.push_back(-1);
+        node_he_a.push_back(-1);
+        node_he_b.push_back(-1);
+
+        nodes[old_s1] = nodes[old_s0];
+        nodePositions[old_s1] = nodePositions[old_s0];
+        edge_node_point_a[old_s1] = edge_node_point_a[old_s0];
+        edge_node_point_b[old_s1] = edge_node_point_b[old_s0];
+        node_entry_points[old_s1] = node_entry_points[old_s0];
+        edge_node_neighbour_counts[old_s1] = 0;
+        additionalCosts[old_s1] = additionalCosts[old_s0];
+        additionalCostsModified[old_s1] = additionalCostsModified[old_s0];
+        nodeEdgeRefsInverted[old_s1] = -1;
+        node_he_a[old_s1] = -1;
+        node_he_b[old_s1] = -1;
+
+        nodes[new_slot] = PathfindingNode{
+            .gCost = 0,
+            .hCost = 0,
+            .parent = -1,
+            .heapIndex = -1,
+            .isInClosedSet = false};
+        edge_node_neighbour_counts[new_slot] = 0;
+        int base = new_slot * edge_node_neighbour_stride;
+        for (int s = 0; s < edge_node_neighbour_stride; s++)
+        {
+            edge_node_neighbours[base + s] = -1;
+        }
+        additionalCosts[new_slot] = 0.0f;
+        additionalCostsModified[new_slot] = false;
+        nodeEdgeRefsInverted[new_slot] = -1;
+        node_he_a[new_slot] = -1;
+        node_he_b[new_slot] = -1;
+
+        nodesCount++;
+        return new_slot;
+    }
+
+    void Pathfinding::MarkDirtyTriangleForEdgeUpdate(int tri)
+    {
+        if (tri >= 0)
+        {
+            if (tri >= (int)temp_dirty_tri_marks.size())
+            {
+                temp_dirty_tri_marks.resize(tri + 1, 0);
+            }
+            if (temp_dirty_tri_marks[tri] != current_dirty_tri_mark)
+            {
+                temp_dirty_tri_marks[tri] = current_dirty_tri_mark;
+                temp_dirty_tris.push_back(tri);
+            }
+        }
+    }
+
+    void Pathfinding::RemoveEdgeNodeForHalfedge(int node)
+    {
+        if (node < 0 || node >= nodesCount)
+        {
+            return;
+        }
+        int ha = node_he_a[node];
+        int hb = node_he_b[node];
+        if (ha == -1 && hb == -1)
+        {
+            return;
+        }
+        int base = node * edge_node_neighbour_stride;
+        int count = edge_node_neighbour_counts[node];
+        for (int i = 0; i < count; i++)
+        {
+            int nb = edge_node_neighbours[base + i];
+            if (nb >= 0)
+            {
+                RemoveEdgeNodeNeighbour(nb, node);
+            }
+            edge_node_neighbours[base + i] = -1;
+        }
+        edge_node_neighbour_counts[node] = 0;
+        if (ha >= 0)
+        {
+            if (ha < (int)nodeEdgeRefs.size() && nodeEdgeRefs[ha] == node)
+            {
+                nodeEdgeRefs[ha] = -1;
+            }
+            MarkDirtyTriangleForEdgeUpdate(ha / 3);
+        }
+        if (hb >= 0)
+        {
+            if (hb < (int)nodeEdgeRefs.size() && nodeEdgeRefs[hb] == node)
+            {
+                nodeEdgeRefs[hb] = -1;
+            }
+            MarkDirtyTriangleForEdgeUpdate(hb / 3);
+        }
+        nodeEdgeRefsInverted[node] = -1;
+        node_he_a[node] = -1;
+        node_he_b[node] = -1;
+        free_edge_node_slots.push_back(node);
+    }
+
+    void Pathfinding::UpdateNodesEdgesIncremental(NavMesh &navMesh)
+    {
+        openSet.Clear(nodes);
+        ClearAdditionalCosts();
+
+        int he_count = navMesh.delaunator.trianglesLen;
+        if ((int)nodeEdgeRefs.size() < he_count)
+        {
+            nodeEdgeRefs.resize(he_count, -1);
+        }
+
+        temp_dirty_tris.clear();
+        current_dirty_tri_mark++;
+        if (current_dirty_tri_mark <= 0 || current_dirty_tri_mark > 2000000000)
+        {
+            current_dirty_tri_mark = 1;
+            int m_count = temp_dirty_tri_marks.size();
+            for (int i = 0; i < m_count; i++)
+            {
+                temp_dirty_tri_marks[i] = 0;
+            }
+        }
+
+        int rem_count = navMesh.tiled_fixed_point_builder.last_removed_triangles.size();
+        for (int i = 0; i < rem_count; i++)
+        {
+            MarkDirtyTriangleForEdgeUpdate(navMesh.tiled_fixed_point_builder.last_removed_triangles[i]);
+        }
+        int add_count = navMesh.tiled_fixed_point_builder.last_added_triangles.size();
+        for (int i = 0; i < add_count; i++)
+        {
+            MarkDirtyTriangleForEdgeUpdate(navMesh.tiled_fixed_point_builder.last_added_triangles[i]);
+        }
+
+        int i_dirty = 0;
+        int max_dirty_steps = navMesh.trianglesWalkability.size() + 64;
+        while (i_dirty < (int)temp_dirty_tris.size() && i_dirty < max_dirty_steps)
+        {
+            int tri = temp_dirty_tris[i_dirty];
+            int e0 = tri * 3;
+            for (int k = 0; k < 3; k++)
+            {
+                int e = e0 + k;
+                if (e >= 0 && e < (int)nodeEdgeRefs.size())
+                {
+                    int existing = nodeEdgeRefs[e];
+                    if (existing != -1)
+                    {
+                        RemoveEdgeNodeForHalfedge(existing);
+                    }
+                }
+            }
+            i_dirty++;
+        }
+        if (i_dirty >= max_dirty_steps)
+        {
+            Debug::log("Pathfinding UpdateNodesEdgesIncremental dirty loop limit reached");
+        }
+
+        int tri_cap = navMesh.trianglesWalkability.size();
+        int dirty_count = temp_dirty_tris.size();
+        for (int i = 0; i < dirty_count; i++)
+        {
+            int tri = temp_dirty_tris[i];
+            if (tri >= 0 && tri < tri_cap && navMesh.trianglesWalkability[tri] == -1)
+            {
+                reusable_node_indices_in_triangle.clear();
+                int e0 = tri * 3;
+                for (int k = 0; k < 3; k++)
+                {
+                    int e = e0 + k;
+                    int opp = navMesh.delaunator.halfedges[e];
+                    if (opp >= 0 && navMesh.trianglesWalkability[opp / 3] == -1)
+                    {
+                        int node = nodeEdgeRefs[e];
+                        if (node == -1)
+                        {
+                            int p = navMesh.delaunator.triangles[e];
+                            int q = navMesh.delaunator.triangles[Delaunator::NextHalfedge(e)];
+                            Float2 pointP = navMesh.allPoints[p];
+                            Float2 pointQ = navMesh.allPoints[q];
+                            Float2 center = (pointP + pointQ) * 0.5f;
+                            node = AllocateEdgeNodeSlot();
+                            nodePositions[node] = center;
+                            edge_node_point_a[node] = pointP;
+                            edge_node_point_b[node] = pointQ;
+                            node_entry_points[node] = center;
+                            nodeEdgeRefsInverted[node] = e;
+                            node_he_a[node] = e;
+                            node_he_b[node] = opp;
+                            nodeEdgeRefs[e] = node;
+                            nodeEdgeRefs[opp] = node;
+                        }
+                        reusable_node_indices_in_triangle.push_back(node);
+                    }
+                }
+
+                int nodes_in_tri = reusable_node_indices_in_triangle.size();
+                for (int a = 0; a < nodes_in_tri; a++)
+                {
+                    for (int b = a + 1; b < nodes_in_tri; b++)
+                    {
+                        int nodeA = reusable_node_indices_in_triangle[a];
+                        int nodeB = reusable_node_indices_in_triangle[b];
+                        AddEdgeNodeNeighbour(nodeA, nodeB);
+                        AddEdgeNodeNeighbour(nodeB, nodeA);
+                    }
+                }
+            }
+        }
+
+        last_synced_nav_mesh_build_version = navMesh.build_version;
     }
 
     Path Pathfinding::FindPath(Float2 startPos, Float2 targetPos, NavMesh &navMesh)

@@ -37,6 +37,7 @@ namespace rts
         if (nav_mesh.builder_mode == NavMeshBuilderMode::FIXED_POINT_GRID ||
             nav_mesh.builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
+            nav_mesh.EnsureLegacyDerivedArrays();
             return ConstrainautorEdgeValidator::edges_constrained_test(
                 "edges_constrained_test",
                 nav_mesh.delaunator,
@@ -204,10 +205,11 @@ namespace rts
             report.triangle_component_ids.clear();
         }
 
+        nav_mesh.EnsureLegacyDerivedArrays();
         report.nav_mesh_builds_analyzed++;
-        report.all_points_count = nav_mesh.allPoints.size();
-        report.all_triangles_count = nav_mesh.allTriangles.size();
-        report.walkable_triangles_count = nav_mesh.walkableTriangles.size();
+        report.all_points_count = nav_mesh.GetActivePointsCount();
+        report.all_triangles_count = nav_mesh.GetActiveTrianglesCount();
+        report.walkable_triangles_count = nav_mesh.GetActiveWalkableTrianglesCount();
         report.unwalkable_triangles_count = nav_mesh.unwalkableTriangles.size();
         report.obstacles_count = obstacles.size();
 
@@ -241,8 +243,11 @@ namespace rts
                 int next_e = Delaunator::NextHalfedge(e);
                 int p = nav_mesh.delaunator.triangles[e];
                 int q = nav_mesh.delaunator.triangles[next_e];
-                connections[p].push_back(q);
-                connections[q].push_back(p);
+                if (p >= 0 && q >= 0 && p < points_count && q < points_count)
+                {
+                    connections[p].push_back(q);
+                    connections[q].push_back(p);
+                }
             }
 
             int constraint_edges_count = constraint_edges.size();
@@ -285,26 +290,34 @@ namespace rts
 
         // Duplicate vertices check via sorted x-coordinate sweep
         int points_count = nav_mesh.allPoints.size();
+        bool filter_active_vertices =
+            nav_mesh.use_halfedge_hull_storage &&
+            nav_mesh.builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT &&
+            nav_mesh.tiled_fixed_point_builder.slotted_mesh_valid;
         int duplicate_vertices = 0;
         if (points_count > 1)
         {
             vector<int> sorted_point_indices;
-            sorted_point_indices.resize(points_count);
+            sorted_point_indices.reserve(points_count);
             for (int i = 0; i < points_count; i++)
             {
-                sorted_point_indices[i] = i;
+                if (!filter_active_vertices || nav_mesh.tiled_fixed_point_builder.vertex_is_active[i] != 0)
+                {
+                    sorted_point_indices.push_back(i);
+                }
             }
+            int active_indices_count = sorted_point_indices.size();
             sort(sorted_point_indices.begin(), sorted_point_indices.end(), [&nav_mesh](int a, int b) {
                 return nav_mesh.allPoints[a].x < nav_mesh.allPoints[b].x;
             });
 
             float eps = config.duplicate_vertex_epsilon;
             float eps_sqr = eps * eps;
-            for (int i = 0; i < points_count; i++)
+            for (int i = 0; i < active_indices_count; i++)
             {
                 int idx_a = sorted_point_indices[i];
                 Float2 pa = nav_mesh.allPoints[idx_a];
-                for (int j = i + 1; j < points_count; j++)
+                for (int j = i + 1; j < active_indices_count; j++)
                 {
                     int idx_b = sorted_point_indices[j];
                     Float2 pb = nav_mesh.allPoints[idx_b];
@@ -322,7 +335,7 @@ namespace rts
         report.duplicate_vertices_count = duplicate_vertices;
 
         // Triangle quality: degenerate & sliver check
-        int triangles_count = nav_mesh.allTriangles.size();
+        int triangles_count = nav_mesh.trianglesWalkability.size();
         int degenerate_triangles = 0;
         int sliver_triangles = 0;
         float min_angle_deg = 180.0f;
@@ -330,48 +343,51 @@ namespace rts
 
         for (int t = 0; t < triangles_count; t++)
         {
-            int e0 = 3 * t;
-            Float2 p0 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[e0]];
-            Float2 p1 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[e0 + 1]];
-            Float2 p2 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[e0 + 2]];
-
-            Float2 d01 = p1 - p0;
-            Float2 d02 = p2 - p0;
-            Float2 d12 = p2 - p1;
-            float twice_area = MathUtils::abs(d01.cross(d02));
-            float area = 0.5f * twice_area;
-
-            if (area <= config.degenerate_area_epsilon)
+            if (nav_mesh.trianglesWalkability[t] != -2)
             {
-                degenerate_triangles++;
-                if (nav_mesh.trianglesWalkability[t] == -1)
+                int e0 = 3 * t;
+                Float2 p0 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[e0]];
+                Float2 p1 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[e0 + 1]];
+                Float2 p2 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[e0 + 2]];
+
+                Float2 d01 = p1 - p0;
+                Float2 d02 = p2 - p0;
+                Float2 d12 = p2 - p1;
+                float twice_area = MathUtils::abs(d01.cross(d02));
+                float area = 0.5f * twice_area;
+
+                if (area <= config.degenerate_area_epsilon)
                 {
-                    sliver_triangles++;
-                    min_angle_deg = 0.0f;
+                    degenerate_triangles++;
+                    if (nav_mesh.trianglesWalkability[t] == -1)
+                    {
+                        sliver_triangles++;
+                        min_angle_deg = 0.0f;
+                    }
                 }
-            }
-            else if (nav_mesh.trianglesWalkability[t] == -1)
-            {
-                Float2 e_a = p1 - p0;
-                Float2 e_b = p2 - p0;
-                float a0 = MathUtils::atan2(MathUtils::abs(e_a.cross(e_b)), e_a.dot(e_b)) * rad_to_deg;
-
-                Float2 e_c = p0 - p1;
-                Float2 e_d = d12;
-                float a1 = MathUtils::atan2(MathUtils::abs(e_c.cross(e_d)), e_c.dot(e_d)) * rad_to_deg;
-
-                Float2 e_e = p0 - p2;
-                Float2 e_f = p1 - p2;
-                float a2 = MathUtils::atan2(MathUtils::abs(e_e.cross(e_f)), e_e.dot(e_f)) * rad_to_deg;
-
-                float tri_min = MathUtils::min(a0, MathUtils::min(a1, a2));
-                if (tri_min < min_angle_deg)
+                else if (nav_mesh.trianglesWalkability[t] == -1)
                 {
-                    min_angle_deg = tri_min;
-                }
-                if (tri_min < config.sliver_min_angle_degrees)
-                {
-                    sliver_triangles++;
+                    Float2 e_a = p1 - p0;
+                    Float2 e_b = p2 - p0;
+                    float a0 = MathUtils::atan2(MathUtils::abs(e_a.cross(e_b)), e_a.dot(e_b)) * rad_to_deg;
+
+                    Float2 e_c = p0 - p1;
+                    Float2 e_d = d12;
+                    float a1 = MathUtils::atan2(MathUtils::abs(e_c.cross(e_d)), e_c.dot(e_d)) * rad_to_deg;
+
+                    Float2 e_e = p0 - p2;
+                    Float2 e_f = p1 - p2;
+                    float a2 = MathUtils::atan2(MathUtils::abs(e_e.cross(e_f)), e_e.dot(e_f)) * rad_to_deg;
+
+                    float tri_min = MathUtils::min(a0, MathUtils::min(a1, a2));
+                    if (tri_min < min_angle_deg)
+                    {
+                        min_angle_deg = tri_min;
+                    }
+                    if (tri_min < config.sliver_min_angle_degrees)
+                    {
+                        sliver_triangles++;
+                    }
                 }
             }
         }
@@ -525,26 +541,29 @@ namespace rts
         int centroid_mismatches = 0;
         for (int t = 0; t < triangles_count; t++)
         {
-            Float2 centroid = nav_mesh.allTriangleCentroids[t];
-            bool near_boundary = false;
-            bool gt_walkable = nav_mesh.worldBounds.IsInside(centroid) &&
-                               is_point_ground_truth_walkable(centroid, obstacles, obstacle_aabbs, 1e-4f, near_boundary);
-            bool nav_walkable = (nav_mesh.trianglesWalkability[t] == -1);
-            if (!near_boundary && gt_walkable != nav_walkable)
+            if (nav_mesh.trianglesWalkability[t] != -2)
             {
-                centroid_mismatches++;
-                if (centroid_mismatches <= config.max_anomalies_per_category)
+                Float2 centroid = nav_mesh.allTriangleCentroids[t];
+                bool near_boundary = false;
+                bool gt_walkable = nav_mesh.worldBounds.IsInside(centroid) &&
+                                   is_point_ground_truth_walkable(centroid, obstacles, obstacle_aabbs, 1e-4f, near_boundary);
+                bool nav_walkable = (nav_mesh.trianglesWalkability[t] == -1);
+                if (!near_boundary && gt_walkable != nav_walkable)
                 {
-                    CorrectnessAnomaly anomaly;
-                    anomaly.category = "walkability_mismatch";
-                    anomaly.scene_name = scene_name;
-                    anomaly.step = step;
-                    anomaly.severity = 1.0f;
-                    anomaly.detail = "triangle=" + to_string(t) +
-                                     " centroid=(" + to_string(centroid.x) + "," + to_string(centroid.y) +
-                                     ") nav_walkable=" + to_string(nav_walkable ? 1 : 0) +
-                                     " ground_truth_walkable=" + to_string(gt_walkable ? 1 : 0);
-                    anomalies.push_back(anomaly);
+                    centroid_mismatches++;
+                    if (centroid_mismatches <= config.max_anomalies_per_category)
+                    {
+                        CorrectnessAnomaly anomaly;
+                        anomaly.category = "walkability_mismatch";
+                        anomaly.scene_name = scene_name;
+                        anomaly.step = step;
+                        anomaly.severity = 1.0f;
+                        anomaly.detail = "triangle=" + to_string(t) +
+                                         " centroid=(" + to_string(centroid.x) + "," + to_string(centroid.y) +
+                                         ") nav_walkable=" + to_string(nav_walkable ? 1 : 0) +
+                                         " ground_truth_walkable=" + to_string(gt_walkable ? 1 : 0);
+                        anomalies.push_back(anomaly);
+                    }
                 }
             }
         }
@@ -572,6 +591,10 @@ namespace rts
                     expected_hull = (w0 && o1) || (w1 && o0);
                 }
                 bool recorded_hull = (nav_mesh.hullEdgeTriangulationEdgeToObstacleIndices[e] != -1);
+                if (nav_mesh.use_halfedge_hull_storage && !recorded_hull && opposite >= 0 && opposite < hull_refs_count)
+                {
+                    recorded_hull = (nav_mesh.hullEdgeTriangulationEdgeToObstacleIndices[opposite] != -1);
+                }
                 if (expected_hull != recorded_hull)
                 {
                     hull_mismatches++;

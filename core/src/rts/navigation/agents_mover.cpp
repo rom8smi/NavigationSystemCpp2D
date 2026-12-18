@@ -12,19 +12,26 @@ namespace rts
         last_crowd_solver_mode = crowd_solver_mode;
         force_walkable_check_next_step = true;
         last_nav_mesh_topology_version = -1;
+        last_nav_mesh_incremental_epoch = -1;
     }
 
     void AgentsMover::SyncAgentTriangleCacheWithNavMesh(
         vector<Agent> &agents,
         NavMesh &navMesh)
     {
-        if (last_nav_mesh_topology_version != navMesh.topology_version)
+        if (last_nav_mesh_incremental_epoch != navMesh.incremental_epoch ||
+            (!navMesh.last_update_was_incremental && last_nav_mesh_topology_version != navMesh.topology_version))
         {
             int agents_count = agents.size();
             for (int i = 0; i < agents_count; i++)
             {
                 agents[i].current_triangle = -1;
             }
+            last_nav_mesh_incremental_epoch = navMesh.incremental_epoch;
+            last_nav_mesh_topology_version = navMesh.topology_version;
+        }
+        else if (last_nav_mesh_topology_version != navMesh.topology_version)
+        {
             last_nav_mesh_topology_version = navMesh.topology_version;
         }
     }
