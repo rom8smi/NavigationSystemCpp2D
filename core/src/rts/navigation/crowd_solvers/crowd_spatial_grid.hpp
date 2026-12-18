@@ -2,6 +2,7 @@
 #define RTS_CROWD_SPATIAL_GRID_HPP
 
 #include "rts/math/float2.hpp"
+#include <cstdint>
 #include <vector>
 #include "../agent.hpp"
 #include "../agent_type.hpp"
@@ -14,15 +15,24 @@ namespace rts
     {
         float grid_cell_size;
         float grid_inverse_cell_size;
+        float grid_max_radius;
         int grid_bucket_mask;
         int grid_active_buckets;
         vector<int> grid_bucket_starts;
         vector<int> grid_bucket_cursors;
+        vector<int> grid_non_empty_buckets;
+        vector<unsigned char> grid_bucket_single_cell;
+        vector<uint16_t> grid_bucket_dir_mask;
         vector<int> grid_agent_buckets;
         vector<int> grid_sorted_agents;
         vector<int> grid_sorted_cell_x;
         vector<int> grid_sorted_cell_y;
+        vector<float> grid_sorted_pos_x;
+        vector<float> grid_sorted_pos_y;
+        vector<float> grid_sorted_vel_x;
+        vector<float> grid_sorted_vel_y;
         vector<float> grid_sorted_radius;
+        vector<unsigned char> grid_sorted_is_soft;
         vector<unsigned char> grid_bucket_has_active;
         vector<int> grid_agent_cell_x;
         vector<int> grid_agent_cell_y;
@@ -35,13 +45,61 @@ namespace rts
 
         CrowdSpatialGrid();
         static int HashGridCell(int cell_x, int cell_y, int bucket_mask);
+        static int ComputeVelocitySector16(float vx, float vy);
+        static uint16_t ComputeOpposingSectorMask16(int sector);
         void BuildSpatialGrid(
+            vector<Agent> &agents,
             vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
             float largestAgentRadius);
         void PopulateAgentGridCache(
             vector<Agent> &agents,
+            vector<Float2> &agentPositions,
             vector<AgentType> &agentTypes,
             float inverse_delta_time);
+        int GatherNineNeighborBuckets(
+            int cell_x,
+            int cell_y,
+            int *out_start,
+            int *out_end,
+            int *out_cx,
+            int *out_cy,
+            unsigned char *out_single,
+            uint16_t *out_dir_mask,
+            uint16_t &out_combined_dir_mask,
+            unsigned char &out_any_active) const;
+        int GatherFourForwardNeighborBuckets(
+            int cell_x,
+            int cell_y,
+            int *out_start,
+            int *out_end,
+            int *out_cx,
+            int *out_cy,
+            unsigned char *out_single,
+            unsigned char *out_has_active) const;
+        bool EvaluateHoistedCpaAvoidance(
+            int agent_index,
+            const Float2 &agent_position,
+            float radius,
+            const Float2 &path_dir,
+            const Float2 &right_dir,
+            float agent_speed,
+            float agent_speed_sqr,
+            float my_vx,
+            float my_vy,
+            float min_other_approach_sqr,
+            float min_closing_sqr,
+            uint16_t opposing_mask,
+            const int *nb_start,
+            const int *nb_end,
+            const int *nb_cx,
+            const int *nb_cy,
+            const unsigned char *nb_single,
+            const uint16_t *nb_dir_mask,
+            int nb_count,
+            uint16_t combined_dir_mask,
+            bool check_remaining_overlap,
+            float &out_predictive_lateral_steer) const;
         static void AccumulatePredictiveAvoidanceFromCpa(
             const Float2 &relative,
             float distance_square,

@@ -282,22 +282,46 @@ namespace rts
         unwalkableTrianglesObstacleIndices.clear();
 
         int all_triangles_count = allTriangles.size();
+        int halfedges_count = delaunator.halfedges.size();
         allToUnwalkableTriangleIndices.resize(all_triangles_count);
+        triangle_walkable_neighbors.resize(all_triangles_count * 3);
 
         for (int i = 0; i < all_triangles_count; i++)
         {
             int obstacle_index = trianglesWalkability[i];
+            int neighbor_base = 3 * i;
 
             if (obstacle_index != -1)
             {
                 allToUnwalkableTriangleIndices[i] = unwalkableTriangles.size();
                 unwalkableTriangles.push_back(i);
                 unwalkableTrianglesObstacleIndices.push_back(obstacle_index);
+                triangle_walkable_neighbors[neighbor_base] = -1;
+                triangle_walkable_neighbors[neighbor_base + 1] = -1;
+                triangle_walkable_neighbors[neighbor_base + 2] = -1;
             }
             else
             {
                 allToUnwalkableTriangleIndices[i] = -1;
                 walkableTriangles.push_back(i);
+                for (int k = 0; k < 3; k++)
+                {
+                    int adj = -1;
+                    int edge_idx = neighbor_base + k;
+                    if (edge_idx < halfedges_count)
+                    {
+                        int opposite = delaunator.halfedges[edge_idx];
+                        if (opposite >= 0)
+                        {
+                            int candidate = Delaunator::TriangleOfEdge(opposite);
+                            if (candidate >= 0 && candidate < all_triangles_count && trianglesWalkability[candidate] == -1)
+                            {
+                                adj = candidate;
+                            }
+                        }
+                    }
+                    triangle_walkable_neighbors[neighbor_base + k] = adj;
+                }
             }
         }
     }
@@ -323,6 +347,7 @@ namespace rts
     {
         int all_triangles_count = allTriangles.size();
         allTriangleBounds.resize(all_triangles_count);
+        triangle_coords.resize(all_triangles_count * 6);
 
         for (int i = 0; i < all_triangles_count; i++)
         {
@@ -330,6 +355,14 @@ namespace rts
             Float2 p0 = allPoints[delaunator.triangles[e0]];
             Float2 p1 = allPoints[delaunator.triangles[e0 + 1]];
             Float2 p2 = allPoints[delaunator.triangles[e0 + 2]];
+
+            int coord_base = 6 * i;
+            triangle_coords[coord_base] = p0.x;
+            triangle_coords[coord_base + 1] = p0.y;
+            triangle_coords[coord_base + 2] = p1.x;
+            triangle_coords[coord_base + 3] = p1.y;
+            triangle_coords[coord_base + 4] = p2.x;
+            triangle_coords[coord_base + 5] = p2.y;
 
             float min_x = MathUtils::min(p0.x, p1.x);
             min_x = MathUtils::min(min_x, p2.x);
@@ -551,14 +584,40 @@ namespace rts
 
     bool NavMesh::IsPointStrictlyInsideTriangle(Float2 p, int triangle)
     {
-        int e0 = 3 * triangle;
-        Float2 p0 = allPoints[delaunator.triangles[e0]];
-        Float2 p1 = allPoints[delaunator.triangles[e0 + 1]];
-        Float2 p2 = allPoints[delaunator.triangles[e0 + 2]];
+        float p0x = 0.0f;
+        float p0y = 0.0f;
+        float p1x = 0.0f;
+        float p1y = 0.0f;
+        float p2x = 0.0f;
+        float p2y = 0.0f;
 
-        float d0 = (p1.x - p0.x) * (p.y - p0.y) - (p1.y - p0.y) * (p.x - p0.x);
-        float d1 = (p2.x - p1.x) * (p.y - p1.y) - (p2.y - p1.y) * (p.x - p1.x);
-        float d2 = (p0.x - p2.x) * (p.y - p2.y) - (p0.y - p2.y) * (p.x - p2.x);
+        int coord_base = 6 * triangle;
+        if (coord_base >= 0 && coord_base + 5 < (int)triangle_coords.size())
+        {
+            p0x = triangle_coords[coord_base];
+            p0y = triangle_coords[coord_base + 1];
+            p1x = triangle_coords[coord_base + 2];
+            p1y = triangle_coords[coord_base + 3];
+            p2x = triangle_coords[coord_base + 4];
+            p2y = triangle_coords[coord_base + 5];
+        }
+        else
+        {
+            int e0 = 3 * triangle;
+            Float2 p0 = allPoints[delaunator.triangles[e0]];
+            Float2 p1 = allPoints[delaunator.triangles[e0 + 1]];
+            Float2 p2 = allPoints[delaunator.triangles[e0 + 2]];
+            p0x = p0.x;
+            p0y = p0.y;
+            p1x = p1.x;
+            p1y = p1.y;
+            p2x = p2.x;
+            p2y = p2.y;
+        }
+
+        float d0 = (p1x - p0x) * (p.y - p0y) - (p1y - p0y) * (p.x - p0x);
+        float d1 = (p2x - p1x) * (p.y - p1y) - (p2y - p1y) * (p.x - p1x);
+        float d2 = (p0x - p2x) * (p.y - p2y) - (p0y - p2y) * (p.x - p2x);
 
         return (d0 > 0.0f && d1 > 0.0f && d2 > 0.0f) || (d0 < 0.0f && d1 < 0.0f && d2 < 0.0f);
     }
@@ -577,6 +636,7 @@ namespace rts
             int triangles_count = trianglesWalkability.size();
             int halfedges_count = delaunator.halfedges.size();
             int delaunator_triangles_count = delaunator.triangles.size();
+            int walkable_neighbors_count = triangle_walkable_neighbors.size();
 
             if (cached_triangle >= 0 &&
                 cached_triangle < triangles_count &&
@@ -591,7 +651,24 @@ namespace rts
                 }
 
                 int edge_base = 3 * cached_triangle;
-                if (edge_base + 2 < halfedges_count)
+                if (edge_base + 2 < walkable_neighbors_count)
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int adjacent_triangle = triangle_walkable_neighbors[edge_base + k];
+                        if (adjacent_triangle >= 0 &&
+                            adjacent_triangle < triangles_count &&
+                            (3 * adjacent_triangle + 2) < delaunator_triangles_count &&
+                            IsPointStrictlyInsideTriangle(p_position, adjacent_triangle))
+                        {
+                            cached_triangle = adjacent_triangle;
+                            return GetNearestWalkablePositionResult{
+                                .wasMoved = false,
+                                .position = p_position};
+                        }
+                    }
+                }
+                else if (edge_base + 2 < halfedges_count)
                 {
                     for (int k = 0; k < 3; k++)
                     {

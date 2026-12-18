@@ -102,7 +102,7 @@ namespace rts
         }
         else
         {
-            system.BuildSpatialGrid(agentPositions, largestAgentRadius);
+            system.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
             t3 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
             t_find_neighbours = t3 - t2;
 

@@ -189,7 +189,7 @@ namespace rts
         int agents_count = agents.size();
         float inverse_delta_time = deltaTime > 1e-6f ? (1.0f / deltaTime) : 0.0f;
         float prev_inverse_delta_time = damped_last_delta_time > 1e-6f ? (1.0f / damped_last_delta_time) : inverse_delta_time;
-        spatial_grid.PopulateAgentGridCache(agents, agentTypes, prev_inverse_delta_time);
+        spatial_grid.PopulateAgentGridCache(agents, agentPositions, agentTypes, prev_inverse_delta_time);
         float prev_dt_ratio = damped_last_delta_time > 1e-6f ? MathUtils::clamp(deltaTime / damped_last_delta_time, 0.25f, 4.0f) : 1.0f;
         float dt_scale = MathUtils::clamp(deltaTime * 60.0f, 0.20f, 2.0f);
         bool is_unit_dt = MathUtils::abs(dt_scale - 1.0f) < 1e-4f;
@@ -494,7 +494,7 @@ namespace rts
         int agents_count = agents.size();
         float inverse_delta_time = deltaTime > 1e-6f ? (1.0f / deltaTime) : 0.0f;
         float prev_inverse_delta_time = damped_last_delta_time > 1e-6f ? (1.0f / damped_last_delta_time) : inverse_delta_time;
-        spatial_grid.PopulateAgentGridCache(agents, agentTypes, prev_inverse_delta_time);
+        spatial_grid.PopulateAgentGridCache(agents, agentPositions, agentTypes, prev_inverse_delta_time);
         float prev_dt_ratio = damped_last_delta_time > 1e-6f ? MathUtils::clamp(deltaTime / damped_last_delta_time, 0.25f, 4.0f) : 1.0f;
         float dt_scale = MathUtils::clamp(deltaTime * 60.0f, 0.20f, 2.0f);
         bool is_unit_dt = MathUtils::abs(dt_scale - 1.0f) < 1e-4f;
@@ -507,359 +507,287 @@ namespace rts
             damped_crowd_arrive_time[a] = 0.0f;
         }
 
-        for (int i = 0; i < agents_count; i++)
+        int non_empty_count = spatial_grid.grid_non_empty_buckets.size();
+        for (int nb_idx = 0; nb_idx < non_empty_count; nb_idx++)
         {
-            int agent_type_index = agents[i].agentTypeIndex;
-            if (!agentTypes[agent_type_index].isStatic)
+            int b = spatial_grid.grid_non_empty_buckets[nb_idx];
+            int b_start = spatial_grid.grid_bucket_starts[b];
+            int b_end = spatial_grid.grid_bucket_starts[b + 1];
+
+            int nb_start[9];
+            int nb_end[9];
+            int nb_cx[9];
+            int nb_cy[9];
+            unsigned char nb_single[9];
+            uint16_t nb_dir_mask[9];
+            uint16_t combined_dir_mask = 0;
+            unsigned char any_active = 0;
+            int nb_count = 0;
+            bool is_single_cell = spatial_grid.grid_bucket_single_cell[b] != 0;
+
+            if (is_single_cell)
             {
-                int cell_x = spatial_grid.grid_agent_cell_x[i];
-                int cell_y = spatial_grid.grid_agent_cell_y[i];
+                nb_count = spatial_grid.GatherNineNeighborBuckets(
+                    spatial_grid.grid_sorted_cell_x[b_start],
+                    spatial_grid.grid_sorted_cell_y[b_start],
+                    nb_start,
+                    nb_end,
+                    nb_cx,
+                    nb_cy,
+                    nb_single,
+                    nb_dir_mask,
+                    combined_dir_mask,
+                    any_active);
+            }
 
-                bool skip_idle = false;
-                if (!force_walkable_check && spatial_grid.grid_agent_is_active[i] == 0)
+            for (int slot_i = b_start; slot_i < b_end; slot_i++)
+            {
+                int i = spatial_grid.grid_sorted_agents[slot_i];
+                if (spatial_grid.grid_agent_is_static[i] == 0)
                 {
-                    bool any_active_bucket = false;
-                    for (int dx = -1; dx <= 1; dx++)
+                    if (!is_single_cell)
                     {
-                        int target_cell_x = cell_x + dx;
-                        for (int dy = -1; dy <= 1; dy++)
+                        nb_count = spatial_grid.GatherNineNeighborBuckets(
+                            spatial_grid.grid_sorted_cell_x[slot_i],
+                            spatial_grid.grid_sorted_cell_y[slot_i],
+                            nb_start,
+                            nb_end,
+                            nb_cx,
+                            nb_cy,
+                            nb_single,
+                            nb_dir_mask,
+                            combined_dir_mask,
+                            any_active);
+                    }
+
+                    bool skip_idle =
+                        !force_walkable_check &&
+                        spatial_grid.grid_agent_is_active[i] == 0 &&
+                        any_active == 0;
+
+                    if (skip_idle)
+                    {
+                        agents[i].localAvoidanceVelocity = Float2(0.0f, 0.0f);
+                        agents[i].powerFactorSum = 0.0f;
+                        agents[i].finalVelocity = Float2(0.0f, 0.0f);
+                        if (agents[i].density > 0.0f)
                         {
-                            int target_cell_y = cell_y + dy;
-                            int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
-                            if (spatial_grid.grid_bucket_has_active[bucket] != 0)
+                            agents[i].density = density_decay_dt * agents[i].density;
+                            if (agents[i].density < 1e-6f)
                             {
-                                any_active_bucket = true;
-                                break;
+                                agents[i].density = 0.0f;
                             }
                         }
-                        if (any_active_bucket)
-                        {
-                            break;
-                        }
+                        damped_crowd_arrive_time[i] = 0.0f;
                     }
-                    if (!any_active_bucket)
+                    else
                     {
-                        skip_idle = true;
-                    }
-                }
+                        Float2 agent_position = Float2(spatial_grid.grid_sorted_pos_x[slot_i], spatial_grid.grid_sorted_pos_y[slot_i]);
+                        float radius = spatial_grid.grid_sorted_radius[slot_i];
+                        float max_overlap_rad = radius + spatial_grid.grid_max_radius;
+                        float max_overlap_sqr = max_overlap_rad * max_overlap_rad;
 
-                if (skip_idle)
-                {
-                    agents[i].localAvoidanceVelocity = Float2(0.0f, 0.0f);
-                    agents[i].powerFactorSum = 0.0f;
-                    agents[i].finalVelocity = Float2(0.0f, 0.0f);
-                    if (agents[i].density > 0.0f)
-                    {
-                        agents[i].density = density_decay_dt * agents[i].density;
-                        if (agents[i].density < 1e-6f)
+                        Float2 path_dir = agents[i].pathVelocity;
+                        Float2 right_dir = Float2(path_dir.y, -path_dir.x);
+                        float agent_speed = agents[i].speed;
+                        bool has_path_dir = agents[i].followingPath && path_dir.length_squared() > 0.25f;
+                        float my_vel_sqr = spatial_grid.grid_sorted_vel_x[slot_i] * spatial_grid.grid_sorted_vel_x[slot_i] +
+                                           spatial_grid.grid_sorted_vel_y[slot_i] * spatial_grid.grid_sorted_vel_y[slot_i];
+                        bool is_stalled_i = my_vel_sqr < 0.09f * agent_speed * agent_speed;
+                        int waypoints_count_i = agents[i].waypoints.size();
+                        bool on_final_waypoint_i =
+                            agents[i].followingPath &&
+                            !agents[i].destinationUpdateNeeded &&
+                            waypoints_count_i > 0 &&
+                            agents[i].currentWaypointIndex + 1 >= waypoints_count_i;
+                        bool blocked_by_arrived = false;
+                        Float2 to_destination = agents[i].destination - agent_position;
+                        float dist_to_dest_sqr = to_destination.length_squared();
+                        float destination_min_sqr = 4.0f * radius * radius;
+                        bool can_predict_avoidance =
+                            agents[i].followingPath &&
+                            agents[i].powerFactorSum == 0.0f &&
+                            agents[i].density < 0.15f &&
+                            agents[i].wall_contact_steps == 0 &&
+                            agent_speed > 0.001f &&
+                            path_dir.length_squared() > 0.5f &&
+                            dist_to_dest_sqr > destination_min_sqr;
+
+                        Float2 avoidance_velocity = Float2(0.0f, 0.0f);
+                        Float2 soft_avoidance_velocity = Float2(0.0f, 0.0f);
+                        bool has_soft_avoidance = false;
+                        float power_factor_sum = 0.0f;
+
+                        for (int n = 0; n < nb_count; n++)
                         {
-                            agents[i].density = 0.0f;
-                        }
-                    }
-                    damped_crowd_arrive_time[i] = 0.0f;
-                }
-                else
-                {
-                    Float2 agent_position = agentPositions[i];
-                    float radius = spatial_grid.grid_agent_radius[i];
-
-                Float2 path_dir = agents[i].pathVelocity;
-                Float2 right_dir = Float2(path_dir.y, -path_dir.x);
-                float agent_speed = agents[i].speed;
-                bool has_path_dir = agents[i].followingPath && path_dir.length_squared() > 0.25f;
-                float my_vel_sqr = spatial_grid.grid_agent_vel_x[i] * spatial_grid.grid_agent_vel_x[i] +
-                                   spatial_grid.grid_agent_vel_y[i] * spatial_grid.grid_agent_vel_y[i];
-                bool is_stalled_i = my_vel_sqr < 0.09f * agent_speed * agent_speed;
-                int waypoints_count_i = agents[i].waypoints.size();
-                bool on_final_waypoint_i =
-                    agents[i].followingPath &&
-                    !agents[i].destinationUpdateNeeded &&
-                    waypoints_count_i > 0 &&
-                    agents[i].currentWaypointIndex + 1 >= waypoints_count_i;
-                bool blocked_by_arrived = false;
-                Float2 to_destination = agents[i].destination - agent_position;
-                float dist_to_dest_sqr = to_destination.length_squared();
-                float destination_min_sqr = 4.0f * radius * radius;
-                bool can_predict_avoidance =
-                    agents[i].followingPath &&
-                    agents[i].powerFactorSum == 0.0f &&
-                    agents[i].density < 0.15f &&
-                    agents[i].wall_contact_steps == 0 &&
-                    agent_speed > 0.001f &&
-                    path_dir.length_squared() > 0.5f &&
-                    dist_to_dest_sqr > destination_min_sqr;
-
-                Float2 avoidance_velocity = Float2(0.0f, 0.0f);
-                Float2 soft_avoidance_velocity = Float2(0.0f, 0.0f);
-                bool has_soft_avoidance = false;
-                float power_factor_sum = 0.0f;
-
-                if (!can_predict_avoidance)
-                {
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        int target_cell_x = cell_x + dx;
-                        for (int dy = -1; dy <= 1; dy++)
-                        {
-                            int target_cell_y = cell_y + dy;
-                            int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
-                            int slot_start = spatial_grid.grid_bucket_starts[bucket];
-                            int slot_end = spatial_grid.grid_bucket_starts[bucket + 1];
+                            int slot_start = nb_start[n];
+                            int slot_end = nb_end[n];
+                            int target_cell_x = nb_cx[n];
+                            int target_cell_y = nb_cy[n];
+                            bool nb_is_single = nb_single[n] != 0;
 
                             for (int slot = slot_start; slot < slot_end; slot++)
                             {
-                                int neighbour = spatial_grid.grid_sorted_agents[slot];
-                                if (neighbour != i &&
-                                    spatial_grid.grid_sorted_cell_x[slot] == target_cell_x &&
-                                    spatial_grid.grid_sorted_cell_y[slot] == target_cell_y)
+                                if (nb_is_single ||
+                                    (spatial_grid.grid_sorted_cell_x[slot] == target_cell_x &&
+                                     spatial_grid.grid_sorted_cell_y[slot] == target_cell_y))
                                 {
-                                    Float2 relative = agent_position - agentPositions[neighbour];
-                                    float distance_square = relative.length_squared();
-                                    float radii_sum = radius + spatial_grid.grid_sorted_radius[slot];
-                                    float radii_sum_square = radii_sum * radii_sum;
-                                    if (distance_square < radii_sum_square)
+                                    float rel_x = agent_position.x - spatial_grid.grid_sorted_pos_x[slot];
+                                    float rel_y = agent_position.y - spatial_grid.grid_sorted_pos_y[slot];
+                                    float distance_square = rel_x * rel_x + rel_y * rel_y;
+                                    if (distance_square < max_overlap_sqr)
                                     {
-                                        float slip_strength = 0.0f;
-                                        if (has_path_dir &&
-                                            spatial_grid.grid_agent_is_soft[neighbour] == 0 &&
-                                            spatial_grid.grid_agent_is_static[neighbour] == 0)
+                                        int neighbour = spatial_grid.grid_sorted_agents[slot];
+                                        if (neighbour != i)
                                         {
-                                            if (agents[neighbour].followingPath)
+                                            float radii_sum = radius + spatial_grid.grid_sorted_radius[slot];
+                                            float radii_sum_square = radii_sum * radii_sum;
+                                            if (distance_square < radii_sum_square)
                                             {
-                                                float path_dot = path_dir.x * agents[neighbour].pathVelocity.x + path_dir.y * agents[neighbour].pathVelocity.y;
-                                                if (path_dot < -0.2f)
+                                                Float2 relative = Float2(rel_x, rel_y);
+                                                unsigned char is_soft_other = spatial_grid.grid_sorted_is_soft[slot];
+                                                float slip_strength = 0.0f;
+                                                if (has_path_dir &&
+                                                    is_soft_other == 0 &&
+                                                    spatial_grid.grid_agent_is_static[neighbour] == 0)
                                                 {
-                                                    slip_strength = 0.30f;
-                                                }
-                                                else if (path_dot >= 0.2f)
-                                                {
-                                                    float other_vel_sqr = spatial_grid.grid_agent_vel_x[neighbour] * spatial_grid.grid_agent_vel_x[neighbour] +
-                                                                          spatial_grid.grid_agent_vel_y[neighbour] * spatial_grid.grid_agent_vel_y[neighbour];
-                                                    bool is_stalled_other = other_vel_sqr < 0.09f * agents[neighbour].speed * agents[neighbour].speed;
-                                                    if (is_stalled_i || is_stalled_other)
+                                                    if (agents[neighbour].followingPath)
                                                     {
-                                                        slip_strength = 0.24f;
-                                                    }
-                                                }
-                                            }
-                                            else
-                                            {
-                                                slip_strength = 0.26f;
-                                                if (on_final_waypoint_i &&
-                                                    !blocked_by_arrived &&
-                                                    agents[neighbour].waypoints.size() > 0 &&
-                                                    !agents[neighbour].destinationUpdateNeeded &&
-                                                    !agents[neighbour].searchPathLater &&
-                                                    (agents[i].destination - agents[neighbour].destination).length_squared() <= 0.0625f)
-                                                {
-                                                    float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                                    if (forward_dot > 0.0f && forward_dot * forward_dot > 0.1225f * distance_square)
-                                                    {
-                                                        blocked_by_arrived = true;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        AccumulateDampedOverlapAvoidance(
-                                            relative,
-                                            distance_square,
-                                            radii_sum,
-                                            spatial_grid.grid_agent_is_soft[neighbour] != 0,
-                                            slip_strength,
-                                            right_dir,
-                                            epsilon,
-                                            i,
-                                            neighbour,
-                                            avoidance_velocity,
-                                            soft_avoidance_velocity,
-                                            has_soft_avoidance,
-                                            power_factor_sum);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    float my_vx = path_dir.x * agent_speed;
-                    float my_vy = path_dir.y * agent_speed;
-                    float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
-                    float destination_factor = 1.0f;
-                    float destination_full_sqr = 25.0f * radius * radius;
-                    if (dist_to_dest_sqr < destination_full_sqr)
-                    {
-                        float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
-                        destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
-                    }
-                    float agent_predict_scale = density_factor * destination_factor;
-                    float agent_speed_sqr = agent_speed * agent_speed;
-                    float min_closing_sqr = 0.04f * agent_speed_sqr;
-                    float min_other_approach_sqr = 0.01f * agent_speed_sqr;
-                    float predictive_lateral_steer = 0.0f;
-
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        int target_cell_x = cell_x + dx;
-                        for (int dy = -1; dy <= 1; dy++)
-                        {
-                            int target_cell_y = cell_y + dy;
-                            int bucket = CrowdSpatialGrid::HashGridCell(target_cell_x, target_cell_y, spatial_grid.grid_bucket_mask);
-                            int slot_start = spatial_grid.grid_bucket_starts[bucket];
-                            int slot_end = spatial_grid.grid_bucket_starts[bucket + 1];
-
-                            for (int slot = slot_start; slot < slot_end; slot++)
-                            {
-                                int neighbour = spatial_grid.grid_sorted_agents[slot];
-                                if (neighbour != i &&
-                                    spatial_grid.grid_sorted_cell_x[slot] == target_cell_x &&
-                                    spatial_grid.grid_sorted_cell_y[slot] == target_cell_y)
-                                {
-                                    Float2 relative = agent_position - agentPositions[neighbour];
-                                    float distance_square = relative.length_squared();
-                                    float radii_sum = radius + spatial_grid.grid_sorted_radius[slot];
-                                    float radii_sum_square = radii_sum * radii_sum;
-
-                                    if (distance_square < radii_sum_square)
-                                    {
-                                        float slip_strength = 0.0f;
-                                        if (has_path_dir &&
-                                            spatial_grid.grid_agent_is_soft[neighbour] == 0 &&
-                                            spatial_grid.grid_agent_is_static[neighbour] == 0)
-                                        {
-                                            if (agents[neighbour].followingPath)
-                                            {
-                                                float path_dot = path_dir.x * agents[neighbour].pathVelocity.x + path_dir.y * agents[neighbour].pathVelocity.y;
-                                                if (path_dot < -0.2f)
-                                                {
-                                                    slip_strength = 0.30f;
-                                                }
-                                                else if (path_dot >= 0.2f)
-                                                {
-                                                    float other_vel_sqr = spatial_grid.grid_agent_vel_x[neighbour] * spatial_grid.grid_agent_vel_x[neighbour] +
-                                                                          spatial_grid.grid_agent_vel_y[neighbour] * spatial_grid.grid_agent_vel_y[neighbour];
-                                                    bool is_stalled_other = other_vel_sqr < 0.09f * agents[neighbour].speed * agents[neighbour].speed;
-                                                    if (is_stalled_i || is_stalled_other)
-                                                    {
-                                                        slip_strength = 0.24f;
-                                                    }
-                                                }
-                                            }
-                                            else
-                                            {
-                                                slip_strength = 0.26f;
-                                                if (on_final_waypoint_i &&
-                                                    !blocked_by_arrived &&
-                                                    agents[neighbour].waypoints.size() > 0 &&
-                                                    !agents[neighbour].destinationUpdateNeeded &&
-                                                    !agents[neighbour].searchPathLater &&
-                                                    (agents[i].destination - agents[neighbour].destination).length_squared() <= 0.0625f)
-                                                {
-                                                    float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                                    if (forward_dot > 0.0f && forward_dot * forward_dot > 0.1225f * distance_square)
-                                                    {
-                                                        blocked_by_arrived = true;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        AccumulateDampedOverlapAvoidance(
-                                            relative,
-                                            distance_square,
-                                            radii_sum,
-                                            spatial_grid.grid_agent_is_soft[neighbour] != 0,
-                                            slip_strength,
-                                            right_dir,
-                                            epsilon,
-                                            i,
-                                            neighbour,
-                                            avoidance_velocity,
-                                            soft_avoidance_velocity,
-                                            has_soft_avoidance,
-                                            power_factor_sum);
-                                    }
-                                    else if (power_factor_sum == 0.0f &&
-                                             !has_soft_avoidance &&
-                                             distance_square < 12.25f * radii_sum_square &&
-                                             spatial_grid.grid_agent_is_soft[neighbour] == 0)
-                                    {
-                                        float other_vx = spatial_grid.grid_agent_vel_x[neighbour];
-                                        float other_vy = spatial_grid.grid_agent_vel_y[neighbour];
-                                        float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
-                                        if (other_speed_sqr > 1e-8f)
-                                        {
-                                            float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
-                                            if (velocity_alignment <= 0.0f ||
-                                                (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
-                                            {
-                                                float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
-                                                if (other_approach_dot > 0.0f &&
-                                                    other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
-                                                {
-                                                    float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                                    if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
-                                                    {
-                                                        float rel_vx = my_vx - other_vx;
-                                                        float rel_vy = my_vy - other_vy;
-                                                        float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
-                                                        if (rel_dot_to_neighbour > 0.0f &&
-                                                            rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                                                        float path_dot = path_dir.x * agents[neighbour].pathVelocity.x + path_dir.y * agents[neighbour].pathVelocity.y;
+                                                        if (path_dot < -0.2f)
                                                         {
-                                                            CrowdSpatialGrid::AccumulatePredictiveAvoidanceFromCpa(
-                                                                relative,
-                                                                distance_square,
-                                                                radii_sum,
-                                                                right_dir,
-                                                                agent_speed,
-                                                                velocity_alignment,
-                                                                other_speed_sqr,
-                                                                other_approach_dot,
-                                                                forward_dot,
-                                                                rel_vx,
-                                                                rel_vy,
-                                                                rel_dot_to_neighbour,
-                                                                predictive_lateral_steer);
+                                                            slip_strength = 0.30f;
+                                                        }
+                                                        else if (path_dot >= 0.2f)
+                                                        {
+                                                            float other_vel_x = spatial_grid.grid_sorted_vel_x[slot];
+                                                            float other_vel_y = spatial_grid.grid_sorted_vel_y[slot];
+                                                            float other_vel_sqr = other_vel_x * other_vel_x + other_vel_y * other_vel_y;
+                                                            bool is_stalled_other = other_vel_sqr < 0.09f * agents[neighbour].speed * agents[neighbour].speed;
+                                                            if (is_stalled_i || is_stalled_other)
+                                                            {
+                                                                slip_strength = 0.24f;
+                                                            }
+                                                        }
+                                                    }
+                                                    else
+                                                    {
+                                                        slip_strength = 0.26f;
+                                                        if (on_final_waypoint_i &&
+                                                            !blocked_by_arrived &&
+                                                            agents[neighbour].waypoints.size() > 0 &&
+                                                            !agents[neighbour].destinationUpdateNeeded &&
+                                                            !agents[neighbour].searchPathLater &&
+                                                            (agents[i].destination - agents[neighbour].destination).length_squared() <= 0.0625f)
+                                                        {
+                                                            float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
+                                                            if (forward_dot > 0.0f && forward_dot * forward_dot > 0.1225f * distance_square)
+                                                            {
+                                                                blocked_by_arrived = true;
+                                                            }
                                                         }
                                                     }
                                                 }
+                                                AccumulateDampedOverlapAvoidance(
+                                                    relative,
+                                                    distance_square,
+                                                    radii_sum,
+                                                    is_soft_other != 0,
+                                                    slip_strength,
+                                                    right_dir,
+                                                    epsilon,
+                                                    i,
+                                                    neighbour,
+                                                    avoidance_velocity,
+                                                    soft_avoidance_velocity,
+                                                    has_soft_avoidance,
+                                                    power_factor_sum);
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+
+                        if (can_predict_avoidance &&
+                            power_factor_sum == 0.0f &&
+                            !has_soft_avoidance)
+                        {
+                            float my_vx = path_dir.x * agent_speed;
+                            float my_vy = path_dir.y * agent_speed;
+                            int sector = CrowdSpatialGrid::ComputeVelocitySector16(my_vx, my_vy);
+                            uint16_t opposing_mask = CrowdSpatialGrid::ComputeOpposingSectorMask16(sector);
+
+                            if ((combined_dir_mask & opposing_mask) != 0)
+                            {
+                                float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
+                                float destination_factor = 1.0f;
+                                float destination_full_sqr = 25.0f * radius * radius;
+                                if (dist_to_dest_sqr < destination_full_sqr)
+                                {
+                                    float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
+                                    destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
+                                }
+                                float agent_predict_scale = density_factor * destination_factor;
+                                float agent_speed_sqr = agent_speed * agent_speed;
+                                float min_closing_sqr = 0.04f * agent_speed_sqr;
+                                float min_other_approach_sqr = 0.01f * agent_speed_sqr;
+                                float predictive_lateral_steer = 0.0f;
+
+                                spatial_grid.EvaluateHoistedCpaAvoidance(
+                                    i,
+                                    agent_position,
+                                    radius,
+                                    path_dir,
+                                    right_dir,
+                                    agent_speed,
+                                    agent_speed_sqr,
+                                    my_vx,
+                                    my_vy,
+                                    min_other_approach_sqr,
+                                    min_closing_sqr,
+                                    opposing_mask,
+                                    nb_start,
+                                    nb_end,
+                                    nb_cx,
+                                    nb_cy,
+                                    nb_single,
+                                    nb_dir_mask,
+                                    nb_count,
+                                    combined_dir_mask,
+                                    false,
+                                    predictive_lateral_steer);
+
+                                if (predictive_lateral_steer != 0.0f)
+                                {
+                                    float clamped_steer = MathUtils::clamp(predictive_lateral_steer * agent_predict_scale, -1.0f, 1.0f);
+                                    avoidance_velocity = right_dir * clamped_steer;
+                                }
+                            }
+                        }
+
+                        if (has_soft_avoidance)
+                        {
+                            soft_avoidance_velocity.normalize();
+                            soft_avoidance_velocity = soft_avoidance_velocity * (agents[i].pathVelocity.length() * 0.8f);
+                            avoidance_velocity += soft_avoidance_velocity;
+                        }
+
+                        agents[i].localAvoidanceVelocity = avoidance_velocity;
+                        agents[i].powerFactorSum = power_factor_sum;
+                        CalculateDampedFinalVelocities(
+                            agents,
+                            agentPositions,
+                            navMesh,
+                            deltaTime,
+                            i,
+                            force_walkable_check,
+                            prev_dt_ratio,
+                            dt_scale,
+                            is_unit_dt,
+                            density_decay_dt,
+                            blocked_by_arrived);
                     }
-
-                    if (power_factor_sum == 0.0f &&
-                        !has_soft_avoidance &&
-                        predictive_lateral_steer != 0.0f)
-                    {
-                        float clamped_steer = MathUtils::clamp(predictive_lateral_steer * agent_predict_scale, -1.0f, 1.0f);
-                        avoidance_velocity = right_dir * clamped_steer;
-                    }
-                }
-
-                if (has_soft_avoidance)
-                {
-                    soft_avoidance_velocity.normalize();
-                    soft_avoidance_velocity = soft_avoidance_velocity * (agents[i].pathVelocity.length() * 0.8f);
-                    avoidance_velocity += soft_avoidance_velocity;
-                }
-
-                agents[i].localAvoidanceVelocity = avoidance_velocity;
-                agents[i].powerFactorSum = power_factor_sum;
-                    CalculateDampedFinalVelocities(
-                        agents,
-                        agentPositions,
-                        navMesh,
-                        deltaTime,
-                        i,
-                        force_walkable_check,
-                        prev_dt_ratio,
-                        dt_scale,
-                        is_unit_dt,
-                        density_decay_dt,
-                        blocked_by_arrived);
                 }
             }
         }

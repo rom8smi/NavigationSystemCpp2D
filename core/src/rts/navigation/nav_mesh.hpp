@@ -29,6 +29,8 @@ namespace rts
         vector<Aabb> allTriangleBounds;
         vector<Float2> allTriangleCentroids;
         vector<DelaunatorEdge> allEdges;
+        vector<float> triangle_coords;
+        vector<int> triangle_walkable_neighbors;
 
         vector<int> edges_around_points_starts;
         vector<int> edges_around_points_counts;

@@ -7,6 +7,7 @@
 #include "../agent_type.hpp"
 #include "../nav_mesh.hpp"
 #include "crowd_spatial_grid.hpp"
+#include "pbd_contact_pair.hpp"
 
 using namespace std;
 
@@ -22,12 +23,14 @@ namespace rts
 
         vector<float> pbd_pred_x;
         vector<float> pbd_pred_y;
+        vector<float> pbd_sorted_pred_x;
+        vector<float> pbd_sorted_pred_y;
         vector<float> pbd_corr_x;
         vector<float> pbd_corr_y;
         vector<int> pbd_overlap_count;
         vector<int> pbd_last_overlap_count;
-        vector<int> pbd_pair_a;
-        vector<int> pbd_pair_b;
+        vector<PbdContactPair> pbd_pairs;
+        vector<int> pbd_touched_agents;
         vector<float> pbd_block_nx;
         vector<float> pbd_block_ny;
         vector<float> pbd_block_strength;
@@ -35,17 +38,36 @@ namespace rts
         vector<float> pbd_block_accum_y;
         vector<float> pbd_crowd_arrive_time;
         vector<unsigned char> pbd_blocked_by_arrived;
-        vector<float> pbd_pair_radii_sum;
-        vector<unsigned char> pbd_pair_flags;
         vector<float> pbd_max_corr;
+        vector<float> pbd_path_vel_x;
+        vector<float> pbd_path_vel_y;
+        vector<unsigned char> pbd_agent_flags;
         vector<unsigned char> pbd_agent_is_moving;
         vector<unsigned char> pbd_wall_contact;
 
         PbdCrowdSolver();
+        static void ComputePredictedPosition(
+            const Float2 &agent_position,
+            const Float2 &path_dir,
+            const Float2 &avoidance_velocity,
+            const Float2 &prev_final_velocity,
+            float power_factor_sum,
+            float block_strength,
+            float block_nx,
+            float block_ny,
+            float speed_delta_time,
+            float prev_dt_ratio,
+            float intent_smooth_dt,
+            float idle_coast_dt,
+            float &out_pred_x,
+            float &out_pred_y);
         void ResolvePbdPair(
-            CrowdSpatialGrid &spatial_grid,
             int i,
             int j,
+            float diff_x,
+            float diff_y,
+            float dist_sqr,
+            float radii_sum,
             float dt_scale,
             float soft_stiffness_dt,
             float hard_min_stiffness_dt,

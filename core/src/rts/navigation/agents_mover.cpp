@@ -47,7 +47,7 @@ namespace rts
         }
         else
         {
-            BuildSpatialGrid(agentPositions, largestAgentRadius);
+            BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
             CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
         }
     }
@@ -67,10 +67,12 @@ namespace rts
     }
 
     void AgentsMover::BuildSpatialGrid(
+        vector<Agent> &agents,
         vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
         float largestAgentRadius)
     {
-        spatial_grid.BuildSpatialGrid(agentPositions, largestAgentRadius);
+        spatial_grid.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
     }
 
     void AgentsMover::CalculateVelocitiesDirect(
@@ -193,6 +195,7 @@ namespace rts
     {
         int repathsCount = 0;
         int agents_count = agents.size();
+        int effective_max_repaths = MathUtils::max(maxRepathsCount, agents_count / 60);
 
         if (last_crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW &&
             crowd_solver_mode != CrowdSolverMode::HIERARCHICAL_FLOW)
@@ -256,7 +259,7 @@ namespace rts
                 agents[findPathsIndex].waypoint_lookahead_cooldown = 0;
                 repathsCount++;
 
-                if (repathsCount >= maxRepathsCount)
+                if (repathsCount >= effective_max_repaths)
                 {
                     return;
                 }
@@ -338,7 +341,7 @@ namespace rts
                         agents[findPathsIndex].remainingPathDistance = remainingPathDistance;
                         repathsCount++;
 
-                        if (repathsCount >= maxRepathsCount)
+                        if (repathsCount >= effective_max_repaths)
                         {
                             return;
                         }
@@ -369,7 +372,7 @@ namespace rts
                         agents[findPathsIndex].pathMovementFailuresCount = 0;
                         repathsCount++;
 
-                        if (repathsCount >= maxRepathsCount)
+                        if (repathsCount >= effective_max_repaths)
                         {
                             return;
                         }

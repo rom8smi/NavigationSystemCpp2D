@@ -47,7 +47,9 @@ namespace rts
             vector<Float2> &agentPositions,
             NavMesh &navMesh);
         void BuildSpatialGrid(
+            vector<Agent> &agents,
             vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
             float largestAgentRadius);
         void CalculateVelocitiesDirect(
             vector<Agent> &agents,
