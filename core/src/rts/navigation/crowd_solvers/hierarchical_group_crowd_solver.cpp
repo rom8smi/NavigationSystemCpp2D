@@ -404,33 +404,75 @@ namespace rts
         NavMesh &nav_mesh,
         Float2 &out_candidate)
     {
-        float fractions[4] = {1.0f, 0.78f, 0.56f, 0.36f};
-        for (int f = 0; f < 4; f++)
+        if (full_offset < 2.0f)
         {
-            float dist = full_offset * fractions[f];
-            if (dist >= 2.0f)
+            return false;
+        }
+
+        Float2 full_cand = encounter_center + side_dir * full_offset;
+        if (ValidateDetourWaypoint(origin, full_cand, next_static_wp, has_after_wp, after_static_wp, nav_mesh))
+        {
+            out_candidate = full_cand;
+            return true;
+        }
+
+        float seed_fractions[3] = {0.68f, 0.40f, 0.18f};
+        float hi = full_offset;
+        float lo = 0.0f;
+        bool found_valid = false;
+
+        for (int f = 0; f < 3; f++)
+        {
+            float dist = MathUtils::max(2.0f, full_offset * seed_fractions[f]);
+            Float2 cand = encounter_center + side_dir * dist;
+            if (ValidateDetourWaypoint(origin, cand, next_static_wp, has_after_wp, after_static_wp, nav_mesh))
             {
-                Float2 cand = encounter_center + side_dir * dist;
-                if (ValidateDetourWaypoint(origin, cand, next_static_wp, has_after_wp, after_static_wp, nav_mesh))
-                {
-                    out_candidate = cand;
-                    return true;
-                }
+                lo = dist;
+                found_valid = true;
+                break;
+            }
+            hi = dist;
+        }
+
+        if (!found_valid)
+        {
+            Float2 min_cand = encounter_center + side_dir * 2.0f;
+            if (ValidateDetourWaypoint(origin, min_cand, next_static_wp, has_after_wp, after_static_wp, nav_mesh))
+            {
+                lo = 2.0f;
+                found_valid = true;
             }
         }
 
-        float clear = ProbeCorridorClearance(encounter_center, side_dir, full_offset, nav_mesh);
-        if (clear >= 3.0f)
+        if (!found_valid)
         {
-            float fallback_dist = MathUtils::max(2.0f, clear - 1.5f);
-            Float2 cand = encounter_center + side_dir * fallback_dist;
-            if (ValidateDetourWaypoint(origin, cand, next_static_wp, has_after_wp, after_static_wp, nav_mesh))
+            return false;
+        }
+
+        for (int iter = 0; iter < 6; iter++)
+        {
+            float mid = (lo + hi) * 0.5f;
+            Float2 mid_cand = encounter_center + side_dir * mid;
+            if (ValidateDetourWaypoint(origin, mid_cand, next_static_wp, has_after_wp, after_static_wp, nav_mesh))
             {
-                out_candidate = cand;
-                return true;
+                lo = mid;
+            }
+            else
+            {
+                hi = mid;
             }
         }
-        return false;
+
+        float safe_dist = MathUtils::max(2.0f, lo - 1.0f);
+        Float2 safe_cand = encounter_center + side_dir * safe_dist;
+        if (ValidateDetourWaypoint(origin, safe_cand, next_static_wp, has_after_wp, after_static_wp, nav_mesh))
+        {
+            out_candidate = safe_cand;
+            return true;
+        }
+
+        out_candidate = encounter_center + side_dir * lo;
+        return true;
     }
 
     void HierarchicalGroupCrowdSolver::SnapshotPreviousActiveGroups()
@@ -567,7 +609,7 @@ namespace rts
         vector<SpatialParticleCluster> base_clusters;
         float base_radius = MathUtils::max(12.0f, avg_agent_radius * 22.0f);
         float max_dest_dist = MathUtils::max(14.0f, avg_agent_radius * 26.0f);
-        int level1_max_size = MathUtils::clamp(moving_count / 64, branching_factor, 24);
+        int level1_max_size = MathUtils::clamp(moving_count / 64, branching_factor, 36);
         SpatialParticleUtils::build_spatial_clusters(
             temp_positions,
             temp_headings,
@@ -1174,7 +1216,7 @@ namespace rts
                 if (!previous_groups[p].matched)
                 {
                     float max_shift = MathUtils::min(
-                        12.0f,
+                        22.0f,
                         MathUtils::max(previous_groups[p].effective_radius, nodes[node_idx].effective_radius) * 1.15f + 4.0f);
                     float dist_sqr = (previous_groups[p].centroid - nodes[node_idx].centroid).length_squared();
                     if (dist_sqr <= max_shift * max_shift && dist_sqr < best_dist_sqr)
@@ -1235,7 +1277,7 @@ namespace rts
                         if (!previous_groups[p].matched)
                         {
                             float max_shift = MathUtils::min(
-                                12.0f,
+                                22.0f,
                                 MathUtils::max(previous_groups[p].effective_radius, nodes[node_idx].effective_radius) * 1.15f + 4.0f);
                             float dist_sqr = (previous_groups[p].centroid - nodes[node_idx].centroid).length_squared();
                             if (dist_sqr <= max_shift * max_shift && dist_sqr < best_dist_sqr)
@@ -1341,8 +1383,8 @@ namespace rts
                             prev_cur_wp < prev_wp_count)
                         {
                             float max_inherit_shift = MathUtils::min(
-                                10.0f,
-                                MathUtils::max(previous_groups[p].effective_radius, nodes[node_idx].effective_radius) + 3.0f);
+                                24.0f,
+                                MathUtils::max(previous_groups[p].effective_radius, nodes[node_idx].effective_radius) * 1.35f + 4.0f);
                             float dist_sqr = (previous_groups[p].centroid - nodes[node_idx].centroid).length_squared();
                             if (dist_sqr <= max_inherit_shift * max_inherit_shift && dist_sqr < best_inherit_dist_sqr)
                             {
@@ -1721,22 +1763,35 @@ namespace rts
                         speed_a = 5.0f;
                     }
 
-                    // Validate any previously locked detour so groups commit smoothly instead of jumping
+                    // Validate any previously locked detour and smoothly extend active flanks instead of expiring into oscillation
+                    Float2 to_lock = Float2(0.0f, 0.0f);
+                    bool extending_active_detour = false;
                     if (nodes[node_a].has_locked_detour)
                     {
-                        Float2 to_lock = nodes[node_a].locked_detour_point - nodes[node_a].centroid;
-                        float lock_advance_dist = MathUtils::max(3.0f, nodes[node_a].effective_radius * 0.85f + 1.0f);
-                        if (nodes[node_a].detour_lock_steps <= 0 ||
-                            to_lock.dot(fwd) <= 1.0f ||
-                            to_lock.length_squared() <= lock_advance_dist * lock_advance_dist ||
-                            !CanReachTargetCleanly(nodes[node_a].centroid, nodes[node_a].locked_detour_point, nav_mesh))
+                        to_lock = nodes[node_a].locked_detour_point - nodes[node_a].centroid;
+                        bool lock_lost_los = !CanReachTargetCleanly(nodes[node_a].centroid, nodes[node_a].locked_detour_point, nav_mesh);
+                        float extend_trigger_dist = MathUtils::max(8.0f, nodes[node_a].effective_radius * 1.8f + 4.0f);
+                        bool lock_needs_refresh =
+                            nodes[node_a].detour_lock_steps <= 0 ||
+                            to_lock.dot(fwd) <= extend_trigger_dist ||
+                            to_lock.length_squared() <= extend_trigger_dist * extend_trigger_dist;
+                        if (lock_lost_los)
                         {
                             nodes[node_a].has_locked_detour = false;
-                            nodes[node_a].detour_replan_cooldown = 18;
+                            nodes[node_a].detour_replan_cooldown = 12;
+                        }
+                        else if (lock_needs_refresh)
+                        {
+                            extending_active_detour = true;
                         }
                     }
 
-                    if (eval_encounter && !nodes[node_a].has_locked_detour)
+                    bool should_eval_encounter =
+                        (eval_encounter && !nodes[node_a].has_locked_detour) ||
+                        (eval_encounter && extending_active_detour) ||
+                        (nodes[node_a].has_locked_detour && (nodes[node_a].detour_lock_steps <= 0 || to_lock.dot(fwd) <= 1.0f));
+
+                    if (should_eval_encounter)
                     {
                         int best_other_slot = -1;
                         float best_t_cpa = 1e20f;
@@ -1848,15 +1903,20 @@ namespace rts
                         {
                             nodes[node_a].is_yielding = false;
                             nodes[node_a].yield_steps = 0;
+                            if (nodes[node_a].has_locked_detour)
+                            {
+                                nodes[node_a].has_locked_detour = false;
+                            }
                         }
                         else
                         {
                             int node_b = active_group_indices[best_other_slot];
                             float min_interleaved_dist = (nodes[node_a].effective_radius + nodes[node_b].effective_radius) * 0.45f;
                             bool skip_new_detour =
-                                (nodes[node_a].detour_replan_cooldown > 12) ||
-                                (nodes[node_a].detour_replan_cooldown > 0 && best_t_cpa > 1.5f) ||
-                                (best_cur_dist < min_interleaved_dist);
+                                (!extending_active_detour) &&
+                                ((nodes[node_a].detour_replan_cooldown > 12) ||
+                                 (nodes[node_a].detour_replan_cooldown > 0 && best_t_cpa > 1.5f) ||
+                                 (best_cur_dist < min_interleaved_dist));
 
                             if (!skip_new_detour)
                             {
@@ -1869,14 +1929,15 @@ namespace rts
                                 float direct_dist = MathUtils::max(1.0f, direct_vec.length());
                                 float max_fwd_dist = MathUtils::max(4.0f, direct_dist - 1.5f);
 
-                                // Compute order-independent connected-interval opposing-crowd lateral span along right_vec
+                                // Compute order-independent connected-interval opposing-crowd lateral span and forward column extent
                                 Float2 rel_pred_b = best_pred_b - nodes[node_a].centroid;
+                                float base_fwd_b = rel_pred_b.dot(fwd);
                                 float base_lat_b = rel_pred_b.dot(right_vec);
                                 float max_sym_reach = MathUtils::max(36.0f, nodes[node_a].effective_radius * 4.0f + 20.0f);
                                 float gap_tol = nodes[node_a].effective_radius * 1.6f + 2.5f;
                                 float min_lat = MathUtils::max(-max_sym_reach, base_lat_b - nodes[node_b].effective_radius);
                                 float max_lat = MathUtils::min(max_sym_reach, base_lat_b + nodes[node_b].effective_radius);
-                                float pred_fwd_dist = MathUtils::clamp(rel_pred_b.dot(fwd), 4.0f, max_fwd_dist);
+                                float opp_fwd_max = base_fwd_b + nodes[node_b].effective_radius;
 
                                 Float2 vel_b_ref = nodes[node_b].average_velocity;
                                 if (vel_b_ref.length_squared() < 1.0f)
@@ -1908,14 +1969,20 @@ namespace rts
                                                 if (dir_dot_with_b > 0.5f)
                                                 {
                                                     Float2 pred_k = nodes[node_k].centroid + vel_k * best_t_cpa;
-                                                    float fwd_sep = MathUtils::abs((pred_k - best_pred_b).dot(fwd));
+                                                    float fwd_k = (pred_k - nodes[node_a].centroid).dot(fwd);
+                                                    float lat_k = (pred_k - nodes[node_a].centroid).dot(right_vec);
                                                     float max_fwd_sep = (nodes[node_b].effective_radius + nodes[node_k].effective_radius) * 2.5f + 16.0f;
-                                                    if (fwd_sep <= max_fwd_sep)
+                                                    if (MathUtils::abs(fwd_k - base_fwd_b) <= max_fwd_sep)
                                                     {
-                                                        float lat_k = (pred_k - nodes[node_a].centroid).dot(right_vec);
                                                         opp_min.push_back(lat_k - nodes[node_k].effective_radius);
                                                         opp_max.push_back(lat_k + nodes[node_k].effective_radius);
                                                         opp_used.push_back(false);
+                                                    }
+                                                    if (fwd_k > -nodes[node_k].effective_radius &&
+                                                        fwd_k <= direct_dist &&
+                                                        MathUtils::abs(lat_k - base_lat_b) <= nodes[node_b].effective_radius + nodes[node_k].effective_radius + 10.0f)
+                                                    {
+                                                        opp_fwd_max = MathUtils::max(opp_fwd_max, fwd_k + nodes[node_k].effective_radius);
                                                     }
                                                 }
                                             }
@@ -1956,12 +2023,21 @@ namespace rts
                                     Debug::log("HierarchicalGroupCrowdSolver::UpdateGroupPathsAndEncounters exceeded max opposing span merge iterations.");
                                 }
 
-                                Float2 encounter_center = nodes[node_a].centroid + fwd * pred_fwd_dist;
                                 float min_offset = nodes[node_a].effective_radius + 3.0f;
                                 float right_offset = MathUtils::max(min_offset, max_lat + nodes[node_a].effective_radius + 2.5f);
                                 float left_offset = MathUtils::max(min_offset, (-min_lat) + nodes[node_a].effective_radius + 2.5f);
 
+                                // Shallow approach angle past the opposing column instead of sharp front-bumper spikes
+                                float approx_lat_offset = MathUtils::min(right_offset, left_offset);
+                                float min_shallow_fwd = MathUtils::min(max_fwd_dist, MathUtils::max(10.0f, approx_lat_offset * 1.45f));
+                                float desired_fwd = MathUtils::max(
+                                    base_fwd_b + nodes[node_b].effective_radius * 0.5f,
+                                    MathUtils::min(opp_fwd_max, base_fwd_b + 32.0f));
+                                float pred_fwd_dist = MathUtils::clamp(MathUtils::max(desired_fwd, min_shallow_fwd), 4.0f, max_fwd_dist);
+
+                                Float2 encounter_center = nodes[node_a].centroid + fwd * pred_fwd_dist;
                                 float max_bypass_len = 2.15f * (direct_dist + best_avoid_dist * 0.6f);
+                                float same_side_bias = nodes[node_a].has_locked_detour ? 0.62f : 0.78f;
 
                                 // Symmetric CPA separation preference relative to full opposing front & deterministic pair tie-breaker
                                 float cpa_lat = -0.5f * (min_lat + max_lat);
@@ -1992,7 +2068,7 @@ namespace rts
                                         right_score = len;
                                         if (nodes[node_a].detour_lock_steps > 0 && nodes[node_a].detour_side == 1)
                                         {
-                                            right_score *= 0.78f;
+                                            right_score *= same_side_bias;
                                         }
                                         if (cpa_lat > 0.25f)
                                         {
@@ -2022,7 +2098,7 @@ namespace rts
                                         left_score = len;
                                         if (nodes[node_a].detour_lock_steps > 0 && nodes[node_a].detour_side == -1)
                                         {
-                                            left_score *= 0.78f;
+                                            left_score *= same_side_bias;
                                         }
                                         if (cpa_lat < -0.25f)
                                         {
@@ -2058,7 +2134,22 @@ namespace rts
                                         chosen_cand = left_cand;
                                     }
 
-                                    if (nodes[node_a].detour_side != chosen_side || nodes[node_a].detour_lock_steps <= 0)
+                                    if (nodes[node_a].has_locked_detour && chosen_side == nodes[node_a].detour_side)
+                                    {
+                                        Float2 smoothed_lock = nodes[node_a].locked_detour_point * 0.65f + chosen_cand * 0.35f;
+                                        if (ValidateDetourWaypoint(
+                                                nodes[node_a].centroid,
+                                                smoothed_lock,
+                                                next_static_wp,
+                                                has_after_wp,
+                                                after_static_wp,
+                                                nav_mesh))
+                                        {
+                                            chosen_cand = smoothed_lock;
+                                        }
+                                        nodes[node_a].detour_lock_steps = detour_lock_duration_steps;
+                                    }
+                                    else if (nodes[node_a].detour_side != chosen_side || nodes[node_a].detour_lock_steps <= 0)
                                     {
                                         nodes[node_a].detour_side = chosen_side;
                                         nodes[node_a].detour_lock_steps = detour_lock_duration_steps;
@@ -2077,6 +2168,10 @@ namespace rts
                                 }
                                 else
                                 {
+                                    if (extending_active_detour)
+                                    {
+                                        nodes[node_a].has_locked_detour = false;
+                                    }
                                     // Tight corridor (no valid bypass): symmetric yielding toward clearer wall
                                     bool other_is_yielding = nodes[node_b].is_yielding;
                                     bool should_yield = false;
@@ -2184,12 +2279,12 @@ namespace rts
                         {
                             nodes[node_a].active_detour_point = base_proj;
                         }
-                        nodes[node_a].detour_blend = MathUtils::min(1.0f, nodes[node_a].detour_blend + 0.07f);
-                        Float2 step_vec = (nodes[node_a].locked_detour_point - nodes[node_a].active_detour_point) * 0.14f;
+                        nodes[node_a].detour_blend = MathUtils::min(1.0f, nodes[node_a].detour_blend + 0.05f);
+                        Float2 step_vec = (nodes[node_a].locked_detour_point - nodes[node_a].active_detour_point) * 0.08f;
                         float step_len_sqr = step_vec.length_squared();
-                        if (step_len_sqr > 2.25f)
+                        if (step_len_sqr > 0.5625f)
                         {
-                            step_vec = step_vec * (1.5f / MathUtils::sqrt(step_len_sqr));
+                            step_vec = step_vec * (0.75f / MathUtils::sqrt(step_len_sqr));
                         }
                         Float2 blended = nodes[node_a].active_detour_point + step_vec;
                         Float2 half_blended = nodes[node_a].active_detour_point + step_vec * 0.5f;
@@ -2210,16 +2305,16 @@ namespace rts
                     }
                     else if (nodes[node_a].detour_blend > 0.01f)
                     {
-                        nodes[node_a].detour_blend = MathUtils::max(0.0f, nodes[node_a].detour_blend - 0.07f);
-                        Float2 fade_vec = (base_proj - nodes[node_a].active_detour_point) * 0.18f;
+                        nodes[node_a].detour_blend = MathUtils::max(0.0f, nodes[node_a].detour_blend - 0.035f);
+                        Float2 fade_vec = (base_proj - nodes[node_a].active_detour_point) * 0.09f;
                         float fade_len_sqr = fade_vec.length_squared();
-                        if (fade_len_sqr > 2.25f)
+                        if (fade_len_sqr > 0.4225f)
                         {
-                            fade_vec = fade_vec * (1.5f / MathUtils::sqrt(fade_len_sqr));
+                            fade_vec = fade_vec * (0.65f / MathUtils::sqrt(fade_len_sqr));
                         }
                         Float2 blended = nodes[node_a].active_detour_point + fade_vec;
                         if (nodes[node_a].detour_blend <= 0.05f ||
-                            (blended - base_proj).length_squared() <= 2.25f ||
+                            (blended - base_proj).length_squared() <= 0.4225f ||
                             !CanReachTargetCleanly(nodes[node_a].centroid, blended, nav_mesh))
                         {
                             nodes[node_a].detour_blend = 0.0f;
