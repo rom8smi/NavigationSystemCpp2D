@@ -75,6 +75,11 @@ namespace rts
             Pathfinding &pathfinding,
             NavMesh &navMesh);
         static bool CanReachWaypointInStraightLine(const Float2 &position, const Float2 &targetWaypoint, NavMesh &navMesh);
+        static bool HasReachedGoal(
+            const Float2 &position,
+            const Agent &agent,
+            float stop_distance_sqr,
+            NavMesh &nav_mesh);
         Float2 FollowPath(Float2 &position, Agent &agent, NavMesh &navMesh);
     };
 }

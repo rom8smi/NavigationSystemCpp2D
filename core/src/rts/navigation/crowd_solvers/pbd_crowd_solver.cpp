@@ -130,7 +130,8 @@ namespace rts
                 idle_waypoints_count > 0 &&
                 !agents[arrive_idle].destinationUpdateNeeded &&
                 !agents[arrive_idle].searchPathLater &&
-                (agents[arrive_m].destination - agents[arrive_idle].destination).length_squared() <= 0.0625f;
+                (agents[arrive_m].destination - agents[arrive_idle].destination).length_squared() <= 0.0625f &&
+                (agents[arrive_m].waypoints[m_waypoints_count - 1] - agents[arrive_idle].waypoints[idle_waypoints_count - 1]).length_squared() <= 1.0f;
         }
 
         unsigned char pair_flags = 0;
@@ -1557,10 +1558,38 @@ namespace rts
                         pbd_crowd_arrive_time[i] += deltaTime;
                         if (pbd_crowd_arrive_time[i] >= 0.22f)
                         {
-                            agents[i].followingPath = false;
-                            agents[i].currentWaypointIndex = agents[i].waypoints.size();
-                            agents[i].pathVelocity = Float2(0.0f, 0.0f);
-                            agents[i].pathMovementFailuresCount = 0;
+                            int wp_count = agents[i].waypoints.size();
+                            Float2 last_wp = (wp_count > 0) ? agents[i].waypoints[wp_count - 1] : agents[i].destination;
+                            bool last_wp_is_goal =
+                                (wp_count > 0) &&
+                                (((last_wp - agents[i].destination).length_squared() <= 1.0f) ||
+                                 navMesh.IsDestinationUnreachableOrUnwalkable(agentPositions[i], agents[i].destination));
+                            bool can_reach_last_wp = false;
+                            if (last_wp_is_goal)
+                            {
+                                Float2 to_target = last_wp - agentPositions[i];
+                                float to_target_len_sqr = to_target.length_squared();
+                                Float2 pulled_target = last_wp;
+                                if (to_target_len_sqr > 0.01f)
+                                {
+                                    float to_target_len = MathUtils::sqrt(to_target_len_sqr);
+                                    float pull_distance = MathUtils::min(0.05f, to_target_len * 0.25f);
+                                    pulled_target = last_wp - to_target * (pull_distance / to_target_len);
+                                }
+                                can_reach_last_wp = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulled_target);
+                            }
+
+                            if (last_wp_is_goal && can_reach_last_wp)
+                            {
+                                agents[i].followingPath = false;
+                                agents[i].currentWaypointIndex = wp_count;
+                                agents[i].pathVelocity = Float2(0.0f, 0.0f);
+                                agents[i].pathMovementFailuresCount = 0;
+                            }
+                            else if (!last_wp_is_goal)
+                            {
+                                agents[i].destinationUpdateNeeded = true;
+                            }
                             pbd_crowd_arrive_time[i] = 0.0f;
                         }
                     }

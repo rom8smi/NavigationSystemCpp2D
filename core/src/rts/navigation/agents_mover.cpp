@@ -24,6 +24,12 @@ namespace rts
             for (int i = 0; i < agents_count; i++)
             {
                 agents[i].current_triangle = -1;
+                if (agents[i].searchPathLater)
+                {
+                    agents[i].searchPathLater = false;
+                    agents[i].destinationUpdateNeeded = true;
+                    agents[i].pathMovementFailuresCount = 0;
+                }
             }
             has_synced_nav_mesh = true;
             navMesh.agents_mover_triangle_cache_dirty = false;
@@ -269,7 +275,7 @@ namespace rts
                 Float2 targetPosition = agents[findPathsIndex].destination;
                 Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
 
-                if (path.success)
+                if (path.success && path.waypoints.size() > 0)
                 {
                     agents[findPathsIndex].waypoints = path.waypoints;
                     agents[findPathsIndex].currentWaypointIndex = 0;
@@ -279,6 +285,10 @@ namespace rts
                 else
                 {
                     agents[findPathsIndex].searchPathLater = true;
+                    if (agents[findPathsIndex].waypoints.size() == 0)
+                    {
+                        agents[findPathsIndex].followingPath = false;
+                    }
                 }
 
                 agents[findPathsIndex].destinationUpdateNeeded = false;
@@ -351,7 +361,7 @@ namespace rts
                         Float2 targetPosition = agents[findPathsIndex].destination;
                         Path path = pathfinding.FindPath(currentPos, targetPosition, navMesh);
 
-                        if (path.success)
+                        if (path.success && path.waypoints.size() > 0)
                         {
                             agents[findPathsIndex].waypoints = path.waypoints;
                             agents[findPathsIndex].currentWaypointIndex = 0;
@@ -384,12 +394,12 @@ namespace rts
                 {
                     agents[findPathsIndex].pathMovementFailuresCount++;
 
-                    if (agents[findPathsIndex].pathMovementFailuresCount > 100)
+                    if (agents[findPathsIndex].pathMovementFailuresCount > 30)
                     {
                         Float2 targetPosition = agents[findPathsIndex].destination;
                         Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
 
-                        if (path.success)
+                        if (path.success && path.waypoints.size() > 0)
                         {
                             agents[findPathsIndex].waypoints = path.waypoints;
                             agents[findPathsIndex].currentWaypointIndex = 0;
@@ -426,6 +436,43 @@ namespace rts
         return navMesh.CanPointsBeReachedInStraightLine(position, pulledTarget);
     }
 
+    bool AgentsMover::HasReachedGoal(
+        const Float2 &position,
+        const Agent &agent,
+        float stop_distance_sqr,
+        NavMesh &nav_mesh)
+    {
+        float dest_dist_sqr = (agent.destination - position).length_squared();
+        if (dest_dist_sqr <= stop_distance_sqr)
+        {
+            if (dest_dist_sqr <= 0.01f ||
+                nav_mesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination) ||
+                CanReachWaypointInStraightLine(position, agent.destination, nav_mesh))
+            {
+                return true;
+            }
+        }
+        else
+        {
+            int wp_count = agent.waypoints.size();
+            if (wp_count > 0)
+            {
+                Float2 last_wp = agent.waypoints[wp_count - 1];
+                float last_wp_dist_sqr = (last_wp - position).length_squared();
+                if (last_wp_dist_sqr <= stop_distance_sqr &&
+                    nav_mesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination))
+                {
+                    if (last_wp_dist_sqr <= 0.01f ||
+                        CanReachWaypointInStraightLine(position, last_wp, nav_mesh))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     Float2 AgentsMover::FollowPath(Float2 &position, Agent &agent, NavMesh &navMesh)
     {
         if (!agent.followingPath)
@@ -438,18 +485,19 @@ namespace rts
             agent.waypoint_lookahead_cooldown--;
         }
 
+        float stopDistanceSquare = MathUtils::interpolate_clamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);
         int waypointsCount = agent.waypoints.size();
         if (waypointsCount == 0)
         {
             if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
             {
-                if ((agent.destination - position).length_squared() > 2.25f)
+                if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
                 {
-                    agent.destinationUpdateNeeded = true;
+                    agent.followingPath = false;
                 }
                 else
                 {
-                    agent.followingPath = false;
+                    agent.destinationUpdateNeeded = true;
                 }
             }
             return Float2(0.0f, 0.0f);
@@ -458,13 +506,21 @@ namespace rts
         {
             if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
             {
-                agent.followingPath = false;
+                if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                {
+                    agent.followingPath = false;
+                }
+                else
+                {
+                    agent.waypoints.clear();
+                    agent.currentWaypointIndex = 0;
+                    agent.destinationUpdateNeeded = true;
+                }
             }
             return Float2(0.0f, 0.0f);
         }
         Float2 currentWaypoint = agent.waypoints[agent.currentWaypointIndex];
         Float2 relative = currentWaypoint - position;
-        float stopDistanceSquare = MathUtils::interpolate_clamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);
         float currentDistanceSqr = relative.length_squared();
         int nextWaypoint = agent.currentWaypointIndex + 1;
         bool advancedWaypoint = false;
@@ -490,7 +546,16 @@ namespace rts
                 advancedWaypoint = true;
                 if (agent.currentWaypointIndex >= waypointsCount)
                 {
-                    agent.followingPath = false;
+                    if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                    {
+                        agent.followingPath = false;
+                    }
+                    else
+                    {
+                        agent.waypoints.clear();
+                        agent.currentWaypointIndex = 0;
+                        agent.destinationUpdateNeeded = true;
+                    }
                     return Float2(0.0f, 0.0f);
                 }
             }

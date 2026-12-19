@@ -1026,6 +1026,25 @@ namespace rts
         return FindUnwalkableTriangleForPoint(point) == -1 && FindWalkableTriangleForPoint(point) != -1;
     }
 
+    bool NavMesh::IsDestinationUnreachableOrUnwalkable(const Float2 &position, const Float2 &destination)
+    {
+        int dest_tri = FindWalkableTriangleForPoint(destination);
+        if (dest_tri == -1)
+        {
+            return true;
+        }
+        int pos_tri = FindWalkableTriangleForPoint(position);
+        int regions_count = triangle_walkable_region_ids.size();
+        if (pos_tri >= 0 &&
+            pos_tri < regions_count &&
+            dest_tri < regions_count &&
+            triangle_walkable_region_ids[pos_tri] != triangle_walkable_region_ids[dest_tri])
+        {
+            return true;
+        }
+        return false;
+    }
+
     Float2 NavMesh::GetTriangleCentroid(int triangle)
     {
         int centroids_count = allTriangleCentroids.size();

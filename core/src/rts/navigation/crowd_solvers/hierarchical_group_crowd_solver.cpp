@@ -1274,14 +1274,19 @@ namespace rts
                     if (best_p != -1)
                     {
                         int cur_wp = previous_groups[best_p].current_static_waypoint;
-                        if (CanReachTargetCleanly(
+                        int wp_count = previous_groups[best_p].static_waypoints.size();
+                        Float2 group_end_wp = previous_groups[best_p].static_waypoints[wp_count - 1];
+                        bool end_matches_agent_dest =
+                            ((group_end_wp - a_dest).length_squared() <= 0.04f) ||
+                            nav_mesh.IsDestinationUnreachableOrUnwalkable(a_pos, a_dest);
+                        if (end_matches_agent_dest &&
+                            CanReachTargetCleanly(
                                 a_pos,
                                 previous_groups[best_p].static_waypoints[cur_wp],
                                 agents[a].current_triangle,
                                 -1,
                                 nav_mesh))
                         {
-                            int wp_count = previous_groups[best_p].static_waypoints.size();
                             agents[a].waypoints.clear();
                             agents[a].waypoints.reserve(wp_count - cur_wp);
                             for (int w = cur_wp; w < wp_count; w++)
@@ -1947,10 +1952,6 @@ namespace rts
                         nodes[node_idx].is_active_steering_group = false;
                         ungrouped_sync_full_needed = true;
 
-                        int start_region = GetWalkableRegionForPoint(nodes[node_idx].centroid, nav_mesh);
-                        int end_region = GetWalkableRegionForPoint(nodes[node_idx].destination, nav_mesh);
-                        bool disconnected_regions = (start_region != -1 && end_region != -1 && start_region != end_region);
-
                         int a_start = nodes[node_idx].agent_start;
                         int a_count = nodes[node_idx].agent_count;
                         int agents_count = agents.size();
@@ -1961,20 +1962,12 @@ namespace rts
                             if (a >= 0 && a < agents_count && a < map_count && agent_to_active_group[a] == node_idx)
                             {
                                 agent_to_active_group[a] = -1;
-                                if (disconnected_regions)
+                                agents[a].destinationUpdateNeeded = true;
+                                agents[a].followingPath = true;
+                                agents[a].searchPathLater = false;
+                                if (a < (int)agent_individual_until_step.size())
                                 {
-                                    agents[a].searchPathLater = true;
-                                    agents[a].destinationUpdateNeeded = false;
-                                    agents[a].followingPath = false;
-                                    agents[a].pathVelocity = Float2(0.0f, 0.0f);
-                                }
-                                else
-                                {
-                                    agents[a].destinationUpdateNeeded = true;
-                                    if (a < (int)agent_individual_until_step.size())
-                                    {
-                                        agent_individual_until_step[a] = current_step + 90;
-                                    }
+                                    agent_individual_until_step[a] = current_step + 90;
                                 }
                             }
                         }
@@ -3115,17 +3108,48 @@ namespace rts
         float dist_to_dest_sqr = to_own_dest.length_squared();
         if (dist_to_dest_sqr <= stop_distance_sqr)
         {
-            if (agent.waypoints.size() == 0)
+            float own_dest_dist_sqr = (agent.destination - position).length_squared();
+            bool dest_unreachable = nav_mesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination);
+            bool reached_own_dest =
+                (own_dest_dist_sqr <= stop_distance_sqr) &&
+                (own_dest_dist_sqr <= 0.01f ||
+                 dest_unreachable ||
+                 CanReachTargetCleanly(position, agent.destination, agent.current_triangle, -1, nav_mesh));
+            bool reached_snapped_unwalkable =
+                (!reached_own_dest) &&
+                nodes[node_idx].destination_snapped &&
+                dest_unreachable &&
+                (dist_to_dest_sqr <= 0.01f ||
+                 CanReachTargetCleanly(position, effective_goal, agent.current_triangle, -1, nav_mesh));
+
+            if (reached_own_dest || reached_snapped_unwalkable)
             {
-                agent.waypoints.push_back(effective_goal);
+                if (agent.waypoints.size() == 0)
+                {
+                    agent.waypoints.push_back(effective_goal);
+                }
+                agent.followingPath = false;
+                agent.destinationUpdateNeeded = false;
+                agent.searchPathLater = false;
+                agent.pathMovementFailuresCount = 0;
+                agent.currentWaypointIndex = agent.waypoints.size();
+                agent.pathVelocity = Float2(0.0f, 0.0f);
+                agent_to_active_group[agent_index] = -1;
+                return true;
             }
-            agent.followingPath = false;
-            agent.destinationUpdateNeeded = false;
-            agent.searchPathLater = false;
-            agent.pathMovementFailuresCount = 0;
-            agent.currentWaypointIndex = agent.waypoints.size();
-            agent.pathVelocity = Float2(0.0f, 0.0f);
+
             agent_to_active_group[agent_index] = -1;
+            ungrouped_moving_indices.push_back(agent_index);
+            if (agent_index < (int)agent_individual_until_step.size())
+            {
+                agent_individual_until_step[agent_index] = current_step + 90;
+            }
+            agent.destinationUpdateNeeded = true;
+            agent.followingPath = true;
+            agent.searchPathLater = false;
+            agent.waypoints.clear();
+            agent.currentWaypointIndex = 0;
+            agent.pathVelocity = SafeNormalize(agent.destination - position);
             return true;
         }
 

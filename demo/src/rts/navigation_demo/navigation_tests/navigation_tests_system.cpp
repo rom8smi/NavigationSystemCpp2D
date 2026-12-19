@@ -854,6 +854,23 @@ namespace rts
                 {
                     dynamic_agent_states[i].has_arrived = false;
                     dynamic_agent_states[i].wait_time_remaining = 0.0f;
+                    int type_idx = navigation_system.agents[i].agentTypeIndex;
+                    int agent_types_count = navigation_system.agentTypes.size();
+                    bool is_static = (type_idx < 0 || type_idx >= agent_types_count || navigation_system.agentTypes[type_idx].isStatic);
+                    if (!is_static && !navigation_system.HasPath(i))
+                    {
+                        Float2 target_dest = navigation_system.agents[i].destination;
+                        bool dest_in_bounds =
+                            target_dest.x >= spawner_definition.destination_bounds.minX &&
+                            target_dest.x <= spawner_definition.destination_bounds.maxX &&
+                            target_dest.y >= spawner_definition.destination_bounds.minY &&
+                            target_dest.y <= spawner_definition.destination_bounds.maxY;
+                        if (!dest_in_bounds)
+                        {
+                            target_dest = sample_dynamic_destination(spawner_definition);
+                        }
+                        navigation_system.SetDestination(i, target_dest);
+                    }
                     new_indices[i] = i_new;
                     i_new++;
                 }
@@ -1679,7 +1696,9 @@ namespace rts
         vector<Rgba> old_colors = agent_colors;
         vector<int> old_group_ids = agent_group_ids;
         vector<DynamicAgentState> old_dynamic_agent_states = dynamic_agent_states;
+        vector<DynamicAgentSpawnerDefinition> old_dynamic_spawners = navigation_tests_scene.dynamic_agent_spawners;
         int old_dynamic_states_count = old_dynamic_agent_states.size();
+        int old_dynamic_spawners_count = old_dynamic_spawners.size();
         int old_agents_count = old_agents.size();
 
         vector<bool> old_selected;
@@ -1867,6 +1886,10 @@ namespace rts
                     Rgba color = i < old_colors_count ? old_colors[i] : Rgba(1.0f, 1.0f, 1.0f, 1.0f);
                     Float2 new_pos = old_positions[i] * linear_ratio;
                     Float2 new_dest = old_agents[i].destination * linear_ratio;
+                    if (!is_static && navigation_system.navMesh.FindWalkableTriangleForPoint(new_pos) == -1)
+                    {
+                        new_pos = navigation_system.navMesh.TryMoveToWalkableArea(new_pos).position;
+                    }
                     bool was_moving =
                         old_agents[i].followingPath ||
                         old_agents[i].searchPathLater ||
@@ -1883,13 +1906,14 @@ namespace rts
                         navigation_system,
                         multimeshes_system);
                     navigation_system.agents[new_idx].finalVelocity = old_agents[i].finalVelocity;
-                    if (!is_static && was_moving)
-                    {
-                        navigation_system.SetDestinationInstant(new_idx, new_dest);
-                    }
+                    navigation_system.agents[new_idx].destination = new_dest;
                     if (i < old_dynamic_states_count)
                     {
                         dynamic_agent_states[new_idx] = old_dynamic_agent_states[i];
+                    }
+                    if (!is_static && was_moving)
+                    {
+                        navigation_system.SetDestinationInstant(new_idx, new_dest);
                     }
                     if (old_selected[i])
                     {
@@ -1900,6 +1924,7 @@ namespace rts
         }
 
         // 2. Scalable crowd groups (group_id >= 0)
+        int new_dynamic_spawners_count = navigation_tests_scene.dynamic_agent_spawners.size();
         int groups_count = group_base_counts.size();
         for (int g = 0; g < groups_count; g++)
         {
@@ -1951,6 +1976,74 @@ namespace rts
                                 old_agents[old_i].followingPath ||
                                 old_agents[old_i].searchPathLater ||
                                 old_agents[old_i].destinationUpdateNeeded;
+                            int old_spawner = old_i < old_dynamic_states_count ? old_dynamic_agent_states[old_i].spawner_index : -1;
+                            bool has_dynamic_spawner = (old_spawner >= 0 && old_spawner < new_dynamic_spawners_count);
+                            if (has_dynamic_spawner)
+                            {
+                                DynamicAgentSpawnerDefinition spawner = navigation_tests_scene.dynamic_agent_spawners[old_spawner];
+                                base_dest = Float2(
+                                    MathUtils::clamp(base_dest.x, spawner.destination_bounds.minX, spawner.destination_bounds.maxX),
+                                    MathUtils::clamp(base_dest.y, spawner.destination_bounds.minY, spawner.destination_bounds.maxY));
+                                bool was_in_old_spawn = false;
+                                if (old_spawner < old_dynamic_spawners_count)
+                                {
+                                    Aabb old_sb = old_dynamic_spawners[old_spawner].spawn_bounds;
+                                    was_in_old_spawn =
+                                        old_positions[old_i].x >= old_sb.minX &&
+                                        old_positions[old_i].x <= old_sb.maxX &&
+                                        old_positions[old_i].y >= old_sb.minY &&
+                                        old_positions[old_i].y <= old_sb.maxY;
+                                }
+                                if (!is_static && navigation_system.navMesh.FindWalkableTriangleForPoint(base_pos) == -1)
+                                {
+                                    Float2 snapped = navigation_system.navMesh.TryMoveToWalkableArea(base_pos).position;
+                                    bool snapped_in_spawn =
+                                        snapped.x >= spawner.spawn_bounds.minX &&
+                                        snapped.x <= spawner.spawn_bounds.maxX &&
+                                        snapped.y >= spawner.spawn_bounds.minY &&
+                                        snapped.y <= spawner.spawn_bounds.maxY;
+                                    if (spawner.use_spawn_grid_cells &&
+                                        spawner.spawn_grid_cols > 0 &&
+                                        spawner.spawn_grid_rows > 0 &&
+                                        was_in_old_spawn &&
+                                        !snapped_in_spawn)
+                                    {
+                                        float cell_w = (spawner.spawn_bounds.maxX - spawner.spawn_bounds.minX) / (float)spawner.spawn_grid_cols;
+                                        float cell_h = (spawner.spawn_bounds.maxY - spawner.spawn_bounds.minY) / (float)spawner.spawn_grid_rows;
+                                        float best_cell_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
+                                        bool found_cell = false;
+                                        Float2 best_cell_pos = snapped;
+                                        for (int r = 0; r < spawner.spawn_grid_rows; r++)
+                                        {
+                                            for (int col = 0; col < spawner.spawn_grid_cols; col++)
+                                            {
+                                                Float2 cell_center = Float2(
+                                                    spawner.spawn_bounds.minX + ((float)col + 0.5f) * cell_w,
+                                                    spawner.spawn_bounds.minY + ((float)r + 0.5f) * cell_h);
+                                                float d_sqr = (cell_center - base_pos).length_squared();
+                                                if (d_sqr < best_cell_dist_sqr &&
+                                                    navigation_system.navMesh.FindWalkableTriangleForPoint(cell_center) != -1)
+                                                {
+                                                    best_cell_dist_sqr = d_sqr;
+                                                    best_cell_pos = cell_center;
+                                                    found_cell = true;
+                                                }
+                                            }
+                                        }
+                                        base_pos = found_cell
+                                            ? best_cell_pos
+                                            : sample_dynamic_spawn_position(spawner, agent_radius, navigation_system.navMesh);
+                                    }
+                                    else
+                                    {
+                                        base_pos = snapped;
+                                    }
+                                }
+                            }
+                            else if (!is_static && navigation_system.navMesh.FindWalkableTriangleForPoint(base_pos) == -1)
+                            {
+                                base_pos = navigation_system.navMesh.TryMoveToWalkableArea(base_pos).position;
+                            }
                             bool parent_walkable =
                                 (navigation_system.navMesh.FindWalkableTriangleForPoint(base_pos) != -1);
 
@@ -1972,6 +2065,17 @@ namespace rts
                                     }
                                 }
 
+                                Float2 child_dest = base_dest;
+                                if (has_dynamic_spawner && copies > 1 && c > 0)
+                                {
+                                    DynamicAgentSpawnerDefinition spawner = navigation_tests_scene.dynamic_agent_spawners[old_spawner];
+                                    if (spawner.destination_bounds.minX < spawner.destination_bounds.maxX ||
+                                        spawner.destination_bounds.minY < spawner.destination_bounds.maxY)
+                                    {
+                                        child_dest = sample_dynamic_destination(spawner);
+                                    }
+                                }
+
                                 int new_idx = number_of_agents;
                                 create_agent(
                                     spawn_pos,
@@ -1983,13 +2087,29 @@ namespace rts
                                     navigation_system,
                                     multimeshes_system);
                                 navigation_system.agents[new_idx].finalVelocity = old_agents[old_i].finalVelocity;
-                                if (!is_static && was_moving)
-                                {
-                                    navigation_system.SetDestination(new_idx, base_dest);
-                                }
+                                navigation_system.agents[new_idx].destination = child_dest;
                                 if (old_i < old_dynamic_states_count)
                                 {
                                     dynamic_agent_states[new_idx] = old_dynamic_agent_states[old_i];
+                                }
+                                if (has_dynamic_spawner)
+                                {
+                                    DynamicAgentSpawnerDefinition spawner = navigation_tests_scene.dynamic_agent_spawners[old_spawner];
+                                    bool in_removal_zone = !spawner.use_removal_zone ||
+                                        (spawn_pos.x >= spawner.removal_zone_bounds.minX &&
+                                         spawn_pos.x <= spawner.removal_zone_bounds.maxX &&
+                                         spawn_pos.y >= spawner.removal_zone_bounds.minY &&
+                                         spawn_pos.y <= spawner.removal_zone_bounds.maxY);
+                                    if (!is_static && (was_moving || !in_removal_zone))
+                                    {
+                                        navigation_system.SetDestination(new_idx, child_dest);
+                                        dynamic_agent_states[new_idx].has_arrived = false;
+                                        dynamic_agent_states[new_idx].wait_time_remaining = 0.0f;
+                                    }
+                                }
+                                else if (!is_static && was_moving)
+                                {
+                                    navigation_system.SetDestination(new_idx, child_dest);
                                 }
                                 if (old_selected[old_i])
                                 {
@@ -2050,6 +2170,28 @@ namespace rts
                                 Float2 merged_dest = sum_dest * inv_chunk;
                                 Float2 merged_vel = sum_vel * inv_chunk;
                                 int rep_idx = group_indices[cursor + chunk_size / 2];
+                                int rep_spawner = rep_idx < old_dynamic_states_count ? old_dynamic_agent_states[rep_idx].spawner_index : -1;
+                                bool has_dynamic_spawner = (rep_spawner >= 0 && rep_spawner < new_dynamic_spawners_count);
+                                bool all_in_old_spawn = has_dynamic_spawner && rep_spawner < old_dynamic_spawners_count;
+                                if (all_in_old_spawn)
+                                {
+                                    Aabb old_sb = old_dynamic_spawners[rep_spawner].spawn_bounds;
+                                    for (int c = 0; c < chunk_size; c++)
+                                    {
+                                        int old_i = group_indices[cursor + c];
+                                        if (old_positions[old_i].x < old_sb.minX ||
+                                            old_positions[old_i].x > old_sb.maxX ||
+                                            old_positions[old_i].y < old_sb.minY ||
+                                            old_positions[old_i].y > old_sb.maxY)
+                                        {
+                                            all_in_old_spawn = false;
+                                        }
+                                    }
+                                }
+
+                                int type_idx = old_agents[rep_idx].agentTypeIndex;
+                                bool is_static = navigation_system.agentTypes[type_idx].isStatic;
+                                float rep_agent_radius = navigation_system.agentTypes[type_idx].radius;
 
                                 if (navigation_system.navMesh.FindWalkableTriangleForPoint(merged_pos) == -1)
                                 {
@@ -2068,21 +2210,93 @@ namespace rts
                                             clamp_margin);
                                         if (navigation_system.navMesh.FindWalkableTriangleForPoint(cand) != -1)
                                         {
-                                            float d_sqr = (cand - merged_pos).length_squared();
-                                            if (!found_walkable || d_sqr < best_dist_sqr)
+                                            bool cand_allowed = true;
+                                            if (has_dynamic_spawner && all_in_old_spawn)
                                             {
-                                                found_walkable = true;
-                                                best_dist_sqr = d_sqr;
-                                                best_pos = cand;
+                                                Aabb new_sb = navigation_tests_scene.dynamic_agent_spawners[rep_spawner].spawn_bounds;
+                                                cand_allowed =
+                                                    cand.x >= new_sb.minX &&
+                                                    cand.x <= new_sb.maxX &&
+                                                    cand.y >= new_sb.minY &&
+                                                    cand.y <= new_sb.maxY;
                                             }
+                                            if (cand_allowed)
+                                            {
+                                                float d_sqr = (cand - merged_pos).length_squared();
+                                                if (!found_walkable || d_sqr < best_dist_sqr)
+                                                {
+                                                    found_walkable = true;
+                                                    best_dist_sqr = d_sqr;
+                                                    best_pos = cand;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (!found_walkable && !is_static)
+                                    {
+                                        Float2 snapped = navigation_system.navMesh.TryMoveToWalkableArea(best_pos).position;
+                                        if (has_dynamic_spawner)
+                                        {
+                                            DynamicAgentSpawnerDefinition spawner = navigation_tests_scene.dynamic_agent_spawners[rep_spawner];
+                                            bool snapped_in_spawn =
+                                                snapped.x >= spawner.spawn_bounds.minX &&
+                                                snapped.x <= spawner.spawn_bounds.maxX &&
+                                                snapped.y >= spawner.spawn_bounds.minY &&
+                                                snapped.y <= spawner.spawn_bounds.maxY;
+                                            if (spawner.use_spawn_grid_cells &&
+                                                spawner.spawn_grid_cols > 0 &&
+                                                spawner.spawn_grid_rows > 0 &&
+                                                all_in_old_spawn &&
+                                                !snapped_in_spawn)
+                                            {
+                                                float cell_w = (spawner.spawn_bounds.maxX - spawner.spawn_bounds.minX) / (float)spawner.spawn_grid_cols;
+                                                float cell_h = (spawner.spawn_bounds.maxY - spawner.spawn_bounds.minY) / (float)spawner.spawn_grid_rows;
+                                                float best_cell_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
+                                                bool found_cell = false;
+                                                Float2 best_cell_pos = snapped;
+                                                for (int r = 0; r < spawner.spawn_grid_rows; r++)
+                                                {
+                                                    for (int col = 0; col < spawner.spawn_grid_cols; col++)
+                                                    {
+                                                        Float2 cell_center = Float2(
+                                                            spawner.spawn_bounds.minX + ((float)col + 0.5f) * cell_w,
+                                                            spawner.spawn_bounds.minY + ((float)r + 0.5f) * cell_h);
+                                                        float d_sqr = (cell_center - merged_pos).length_squared();
+                                                        if (d_sqr < best_cell_dist_sqr &&
+                                                            navigation_system.navMesh.FindWalkableTriangleForPoint(cell_center) != -1)
+                                                        {
+                                                            best_cell_dist_sqr = d_sqr;
+                                                            best_cell_pos = cell_center;
+                                                            found_cell = true;
+                                                        }
+                                                    }
+                                                }
+                                                best_pos = found_cell
+                                                    ? best_cell_pos
+                                                    : sample_dynamic_spawn_position(spawner, rep_agent_radius, navigation_system.navMesh);
+                                            }
+                                            else
+                                            {
+                                                best_pos = snapped;
+                                            }
+                                        }
+                                        else
+                                        {
+                                            best_pos = snapped;
                                         }
                                     }
                                     merged_pos = best_pos;
                                 }
 
-                                int type_idx = old_agents[rep_idx].agentTypeIndex;
-                                bool is_static = navigation_system.agentTypes[type_idx].isStatic;
-                                float diameter = 2.0f * navigation_system.agentTypes[type_idx].radius;
+                                if (has_dynamic_spawner)
+                                {
+                                    DynamicAgentSpawnerDefinition spawner = navigation_tests_scene.dynamic_agent_spawners[rep_spawner];
+                                    merged_dest = Float2(
+                                        MathUtils::clamp(merged_dest.x, spawner.destination_bounds.minX, spawner.destination_bounds.maxX),
+                                        MathUtils::clamp(merged_dest.y, spawner.destination_bounds.minY, spawner.destination_bounds.maxY));
+                                }
+
+                                float diameter = 2.0f * rep_agent_radius;
                                 Float3 scale = is_static
                                     ? Float3(diameter, diameter, diameter)
                                     : Float3(diameter, 1.0f, diameter);
@@ -2099,13 +2313,29 @@ namespace rts
                                     navigation_system,
                                     multimeshes_system);
                                 navigation_system.agents[new_idx].finalVelocity = merged_vel;
-                                if (!is_static && moving_count * 2 >= chunk_size)
-                                {
-                                    navigation_system.SetDestination(new_idx, merged_dest);
-                                }
+                                navigation_system.agents[new_idx].destination = merged_dest;
                                 if (rep_idx < old_dynamic_states_count)
                                 {
                                     dynamic_agent_states[new_idx] = old_dynamic_agent_states[rep_idx];
+                                }
+                                if (has_dynamic_spawner)
+                                {
+                                    DynamicAgentSpawnerDefinition spawner = navigation_tests_scene.dynamic_agent_spawners[rep_spawner];
+                                    bool in_removal_zone = !spawner.use_removal_zone ||
+                                        (merged_pos.x >= spawner.removal_zone_bounds.minX &&
+                                         merged_pos.x <= spawner.removal_zone_bounds.maxX &&
+                                         merged_pos.y >= spawner.removal_zone_bounds.minY &&
+                                         merged_pos.y <= spawner.removal_zone_bounds.maxY);
+                                    if (!is_static && (moving_count > 0 || !in_removal_zone))
+                                    {
+                                        navigation_system.SetDestination(new_idx, merged_dest);
+                                        dynamic_agent_states[new_idx].has_arrived = false;
+                                        dynamic_agent_states[new_idx].wait_time_remaining = 0.0f;
+                                    }
+                                }
+                                else if (!is_static && moving_count > 0)
+                                {
+                                    navigation_system.SetDestination(new_idx, merged_dest);
                                 }
                                 if (any_selected)
                                 {

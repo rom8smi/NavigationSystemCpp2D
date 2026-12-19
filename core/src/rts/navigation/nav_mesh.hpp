@@ -121,6 +121,7 @@ namespace rts
         int FindUnwalkableTriangleForPoint(Float2 point);
         bool IsPointInsidePaddedWorldBounds(Float2 point, float margin);
         bool IsPointVerifiedWalkable(Float2 point, int hint_walkable_triangle, float bounds_margin);
+        bool IsDestinationUnreachableOrUnwalkable(const Float2 &position, const Float2 &destination);
         Float2 GetTriangleCentroid(int triangle);
         GetNearestWalkablePositionResult TryMoveToWalkableArea(Float2 position);
         bool IsPointStrictlyInsideTriangle(Float2 p, int triangle);

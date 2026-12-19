@@ -185,6 +185,7 @@ namespace rts
     void NavigationSystem::SetDestination(int agentIndex, Float2 destination)
     {
         agents[agentIndex].destinationUpdateNeeded = true;
+        agents[agentIndex].searchPathLater = false;
         agents[agentIndex].destination = destination;
         agents[agentIndex].wall_contact_steps = 0;
         agents[agentIndex].corner_repath_cooldown = 0;
@@ -200,16 +201,21 @@ namespace rts
 
         Path path = pathfinding.FindPath(agentPositions[agentIndex], destination, navMesh);
 
-        if (path.success)
+        if (path.success && path.waypoints.size() > 0)
         {
             agents[agentIndex].waypoints = path.waypoints;
             agents[agentIndex].currentWaypointIndex = 0;
             agents[agentIndex].followingPath = true;
             agents[agentIndex].searchPathLater = false;
+            agents[agentIndex].destinationUpdateNeeded = false;
         }
         else
         {
+            agents[agentIndex].waypoints.clear();
+            agents[agentIndex].currentWaypointIndex = 0;
+            agents[agentIndex].followingPath = false;
             agents[agentIndex].searchPathLater = true;
+            agents[agentIndex].destinationUpdateNeeded = false;
         }
 
         agents[agentIndex].pathMovementFailuresCount = 0;

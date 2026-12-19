@@ -102,17 +102,39 @@ namespace rts
 
         if (reached_goal)
         {
-            if (agent.waypoints.size() == 0)
+            float stop_distance_sqr = MathUtils::interpolate_clamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);
+            float own_dest_dist_sqr = (agent.destination - position).length_squared();
+            bool dest_unwalkable = nav_mesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination);
+            bool reached_own_dest = (own_dest_dist_sqr < stop_distance_sqr);
+            if (reached_own_dest && own_dest_dist_sqr > 0.01f && !dest_unwalkable)
             {
-                agent.waypoints.push_back(steer_target);
+                Float2 to_dest = agent.destination - position;
+                float to_dest_len = MathUtils::sqrt(own_dest_dist_sqr);
+                float pull_distance = MathUtils::min(0.05f, to_dest_len * 0.25f);
+                Float2 pulled_dest = agent.destination - to_dest * (pull_distance / to_dest_len);
+                reached_own_dest = nav_mesh.CanPointsBeReachedInStraightLine(position, pulled_dest);
             }
-            agent.followingPath = false;
-            agent.destinationUpdateNeeded = false;
+
+            if (reached_own_dest || dest_unwalkable)
+            {
+                if (agent.waypoints.size() == 0)
+                {
+                    agent.waypoints.push_back(steer_target);
+                }
+                agent.followingPath = false;
+                agent.destinationUpdateNeeded = false;
+                agent.searchPathLater = false;
+                agent.pathMovementFailuresCount = 0;
+                agent.currentWaypointIndex = agent.waypoints.size();
+                agent.pathVelocity = Float2(0.0f, 0.0f);
+                return true;
+            }
+
+            flow_field_manager.goal_slot_by_agent[agent_index] = -1;
+            agent.destinationUpdateNeeded = true;
+            agent.followingPath = true;
             agent.searchPathLater = false;
-            agent.pathMovementFailuresCount = 0;
-            agent.currentWaypointIndex = agent.waypoints.size();
-            agent.pathVelocity = Float2(0.0f, 0.0f);
-            return true;
+            return false;
         }
 
         if ((int)agent.waypoints.size() != 1)
@@ -1759,15 +1781,68 @@ namespace rts
                         pbd_crowd_arrive_time[i] += deltaTime;
                         if (pbd_crowd_arrive_time[i] >= 0.22f)
                         {
-                            agents[i].followingPath = false;
-                            agents[i].destinationUpdateNeeded = false;
-                            agents[i].searchPathLater = false;
-                            agents[i].currentWaypointIndex = agents[i].waypoints.size();
-                            agents[i].pathVelocity = Float2(0.0f, 0.0f);
-                            agents[i].pathMovementFailuresCount = 0;
-                            if (i < (int)flow_field_manager.goal_slot_by_agent.size())
+                            int wp_count = agents[i].waypoints.size();
+                            Float2 last_wp = (wp_count > 0) ? agents[i].waypoints[wp_count - 1] : agents[i].destination;
+                            bool dest_unwalkable = navMesh.IsDestinationUnreachableOrUnwalkable(agentPositions[i], agents[i].destination);
+                            bool last_wp_is_goal =
+                                (wp_count > 0) &&
+                                (((last_wp - agents[i].destination).length_squared() <= 1.0f) || dest_unwalkable);
+                            bool flow_goal_direct = false;
+                            if (!last_wp_is_goal && IsFlowFieldAgent(i))
                             {
-                                flow_field_manager.goal_slot_by_agent[i] = -1;
+                                int slot = flow_field_manager.goal_slot_by_agent[i];
+                                Float2 resolved_goal = flow_field_manager.agent_resolved_goal[i];
+                                int cur_tri = agents[i].current_triangle;
+                                int cost_count = flow_field_manager.flow_fields[slot].triangle_cost.size();
+                                if (cur_tri >= 0 &&
+                                    cur_tri < cost_count &&
+                                    flow_field_manager.flow_fields[slot].IsTriangleCovered(cur_tri) &&
+                                    flow_field_manager.flow_fields[slot].triangle_cost[cur_tri] <= 40.0f)
+                                {
+                                    Float2 to_goal = resolved_goal - agentPositions[i];
+                                    float to_goal_len_sqr = to_goal.length_squared();
+                                    Float2 pulled_goal = resolved_goal;
+                                    if (to_goal_len_sqr > 0.01f)
+                                    {
+                                        float to_goal_len = MathUtils::sqrt(to_goal_len_sqr);
+                                        float pull_distance = MathUtils::min(0.05f, to_goal_len * 0.25f);
+                                        pulled_goal = resolved_goal - to_goal * (pull_distance / to_goal_len);
+                                    }
+                                    flow_goal_direct = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulled_goal);
+                                }
+                            }
+
+                            bool can_reach_last_wp = false;
+                            if (last_wp_is_goal)
+                            {
+                                Float2 to_target = last_wp - agentPositions[i];
+                                float to_target_len_sqr = to_target.length_squared();
+                                Float2 pulled_target = last_wp;
+                                if (to_target_len_sqr > 0.01f)
+                                {
+                                    float to_target_len = MathUtils::sqrt(to_target_len_sqr);
+                                    float pull_distance = MathUtils::min(0.05f, to_target_len * 0.25f);
+                                    pulled_target = last_wp - to_target * (pull_distance / to_target_len);
+                                }
+                                can_reach_last_wp = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulled_target);
+                            }
+
+                            if ((last_wp_is_goal && can_reach_last_wp) || flow_goal_direct)
+                            {
+                                agents[i].followingPath = false;
+                                agents[i].destinationUpdateNeeded = false;
+                                agents[i].searchPathLater = false;
+                                agents[i].currentWaypointIndex = wp_count;
+                                agents[i].pathVelocity = Float2(0.0f, 0.0f);
+                                agents[i].pathMovementFailuresCount = 0;
+                                if (i < (int)flow_field_manager.goal_slot_by_agent.size())
+                                {
+                                    flow_field_manager.goal_slot_by_agent[i] = -1;
+                                }
+                            }
+                            else if (!last_wp_is_goal && !flow_goal_direct)
+                            {
+                                agents[i].destinationUpdateNeeded = true;
                             }
                             pbd_crowd_arrive_time[i] = 0.0f;
                         }
