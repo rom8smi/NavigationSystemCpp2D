@@ -9,10 +9,8 @@
 #include "manual_agent_spawner.hpp"
 #include "manual_agent_rectangular_spawner.hpp"
 #include "manual_agent_circular_spawner.hpp"
-#include "random_dynamic_agents_spawner.hpp"
+#include "dynamic_agent_spawner_definition.hpp"
 #include "random_dynamic_obstacle.hpp"
-#include "random_dynamic_agent.hpp"
-#include "maze_agent_group_definition.hpp"
 #include "rts/navigation/obstacle.hpp"
 #include "rts/navigation/aabb.hpp"
 #include <cstdint>
@@ -32,9 +30,8 @@ namespace rts
         vector<ManualAgentSpawner> manual_agent_spawners;
         vector<ManualAgentRectangularSpawner> manual_agent_rectangular_spawners;
         vector<ManualAgentCircularSpawner> manual_agent_circular_spawners;
-        vector<RandomDynamicAgentsSpawner> random_dynamic_agent_spawners;
+        vector<DynamicAgentSpawnerDefinition> dynamic_agent_spawners;
         vector<RandomDynamicObstacle> random_dynamic_obstacles;
-        vector<RandomDynamicAgent> random_dynamic_agents;
         vector<Obstacle> manual_obstacles;
         bool random_dynamic_obstacles_visible;
         bool has_manual_world_bounds;
@@ -58,20 +55,6 @@ namespace rts
         Float2 streaming_spawn_keepout_half_size;
         Float2 streaming_target_keepout_center;
         Float2 streaming_target_keepout_half_size;
-        bool maze_enabled;
-        uint64_t maze_seed;
-        int maze_cols;
-        int maze_rows;
-        float maze_cell_pitch;
-        float maze_wall_thickness;
-        Aabb maze_bounds;
-        Aabb maze_left_escape_bounds;
-        Aabb maze_right_escape_bounds;
-        float maze_wait_min_seconds;
-        float maze_wait_max_seconds;
-        float maze_respawn_delay_min_seconds;
-        float maze_respawn_delay_max_seconds;
-        vector<MazeAgentGroupDefinition> maze_agent_groups;
 
         NavigationTestsScene();
         void create_scene_properties(int current_scene_index);

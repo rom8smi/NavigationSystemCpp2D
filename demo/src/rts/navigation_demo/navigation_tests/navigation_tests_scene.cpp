@@ -32,19 +32,6 @@ namespace rts
         streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
         streaming_target_keepout_center = Float2(0.0f, 0.0f);
         streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
-        maze_enabled = false;
-        maze_seed = 424242ULL;
-        maze_cols = 11;
-        maze_rows = 11;
-        maze_cell_pitch = 14.0f;
-        maze_wall_thickness = 2.0f;
-        maze_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_left_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_right_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_wait_min_seconds = 2.5f;
-        maze_wait_max_seconds = 5.0f;
-        maze_respawn_delay_min_seconds = 0.4f;
-        maze_respawn_delay_max_seconds = 1.2f;
     }
 
     void NavigationTestsScene::create_scene_properties(int current_scene_index)
@@ -69,20 +56,7 @@ namespace rts
         streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
         streaming_target_keepout_center = Float2(0.0f, 0.0f);
         streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
-        maze_enabled = false;
-        maze_seed = 424242ULL;
-        maze_cols = 11;
-        maze_rows = 11;
-        maze_cell_pitch = 14.0f;
-        maze_wall_thickness = 2.0f;
-        maze_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_left_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_right_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_wait_min_seconds = 2.5f;
-        maze_wait_max_seconds = 5.0f;
-        maze_respawn_delay_min_seconds = 0.4f;
-        maze_respawn_delay_max_seconds = 1.2f;
-        maze_agent_groups.clear();
+        dynamic_agent_spawners.clear();
         Debug::clear();
 
         if (current_scene_index == NavigationTestsSceneIndices::BLOCKED_DESTINATION)
@@ -312,22 +286,26 @@ namespace rts
                 MathUtils::round_to_int((float)manual_agent_circular_spawners[i].number_to_spawn * area_scale));
         }
 
-        int random_dynamic_agent_spawners_count = random_dynamic_agent_spawners.size();
-        for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
+        int dynamic_agent_spawners_count = dynamic_agent_spawners.size();
+        for (int i = 0; i < dynamic_agent_spawners_count; i++)
         {
-            int inner_count = random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
-            for (int j = 0; j < inner_count; j++)
-            {
-                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].center =
-                    random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].center * linear_scale;
-                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].size =
-                    random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].size * linear_scale;
-                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].destination =
-                    random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].destination * linear_scale;
-                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn = MathUtils::max(
-                    1,
-                    MathUtils::round_to_int((float)random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn * area_scale));
-            }
+            dynamic_agent_spawners[i].spawn_bounds.minX *= linear_scale;
+            dynamic_agent_spawners[i].spawn_bounds.maxX *= linear_scale;
+            dynamic_agent_spawners[i].spawn_bounds.minY *= linear_scale;
+            dynamic_agent_spawners[i].spawn_bounds.maxY *= linear_scale;
+            dynamic_agent_spawners[i].spawn_cell_wall_half_thickness *= linear_scale;
+            dynamic_agent_spawners[i].destination_bounds.minX *= linear_scale;
+            dynamic_agent_spawners[i].destination_bounds.maxX *= linear_scale;
+            dynamic_agent_spawners[i].destination_bounds.minY *= linear_scale;
+            dynamic_agent_spawners[i].destination_bounds.maxY *= linear_scale;
+            dynamic_agent_spawners[i].removal_zone_bounds.minX *= linear_scale;
+            dynamic_agent_spawners[i].removal_zone_bounds.maxX *= linear_scale;
+            dynamic_agent_spawners[i].removal_zone_bounds.minY *= linear_scale;
+            dynamic_agent_spawners[i].removal_zone_bounds.maxY *= linear_scale;
+            dynamic_agent_spawners[i].removal_arrival_distance *= linear_scale;
+            dynamic_agent_spawners[i].number_to_spawn = MathUtils::max(
+                1,
+                MathUtils::round_to_int((float)dynamic_agent_spawners[i].number_to_spawn * area_scale));
         }
 
         if (has_manual_target)
@@ -346,32 +324,6 @@ namespace rts
             streaming_spawn_keepout_half_size = streaming_spawn_keepout_half_size * linear_scale;
             streaming_target_keepout_center = streaming_target_keepout_center * linear_scale;
             streaming_target_keepout_half_size = streaming_target_keepout_half_size * linear_scale;
-        }
-
-        if (maze_enabled)
-        {
-            maze_cell_pitch *= linear_scale;
-            maze_wall_thickness *= linear_scale;
-            maze_bounds.minX *= linear_scale;
-            maze_bounds.maxX *= linear_scale;
-            maze_bounds.minY *= linear_scale;
-            maze_bounds.maxY *= linear_scale;
-            maze_left_escape_bounds.minX *= linear_scale;
-            maze_left_escape_bounds.maxX *= linear_scale;
-            maze_left_escape_bounds.minY *= linear_scale;
-            maze_left_escape_bounds.maxY *= linear_scale;
-            maze_right_escape_bounds.minX *= linear_scale;
-            maze_right_escape_bounds.maxX *= linear_scale;
-            maze_right_escape_bounds.minY *= linear_scale;
-            maze_right_escape_bounds.maxY *= linear_scale;
-
-            int maze_groups_count = maze_agent_groups.size();
-            for (int i = 0; i < maze_groups_count; i++)
-            {
-                maze_agent_groups[i].number_to_spawn = MathUtils::max(
-                    1,
-                    MathUtils::round_to_int((float)maze_agent_groups[i].number_to_spawn * area_scale));
-            }
         }
     }
 
@@ -667,29 +619,49 @@ namespace rts
                 .remaining_time_max = 20.0f,
                 .creation_time_passed = 0.0f});
 
-        vector<ManualAgentRectangularSpawner> inner_spawners;
-        inner_spawners.push_back(
-            ManualAgentRectangularSpawner{
-                .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
-                .center = Float2(-20.0f, 0.0f),
-                .size = Float2(30.0f, 30.0f),
-                .number_to_spawn = 400,
-                .destination = Float2(35.0f, 0.0f),
-                .agent_type = 0,
-                .seed = 0});
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
+            .color = Rgba(1.0f, 0.0f, 0.0f, 1.0f),
+            .agent_type = 0,
+            .speed = 5.0f,
+            .number_to_spawn = 400,
+            .seed = 0,
+            .spawn_bounds = Aabb{.minX = -35.0f, .maxX = -5.0f, .minY = -15.0f, .maxY = 15.0f},
+            .use_spawn_grid_cells = false,
+            .spawn_grid_cols = 0,
+            .spawn_grid_rows = 0,
+            .spawn_cell_wall_half_thickness = 0.0f,
+            .require_walkable_spawn = false,
+            .destination_bounds = Aabb{.minX = 35.0f, .maxX = 35.0f, .minY = 0.0f, .maxY = 0.0f},
+            .use_removal_zone = false,
+            .removal_zone_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f},
+            .removal_arrival_distance = 0.0f,
+            .remove_probability = 0.001f,
+            .wait_min_seconds = 0.0f,
+            .wait_max_seconds = 0.0f,
+            .respawn_delay_min_seconds = 0.0f,
+            .respawn_delay_max_seconds = 0.0f});
 
-        inner_spawners.push_back(
-            ManualAgentRectangularSpawner{
-                .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-                .center = Float2(20.0f, 0.0f),
-                .size = Float2(30.0f, 30.0f),
-                .number_to_spawn = 400,
-                .destination = Float2(-34.0f, 0.0f),
-                .agent_type = 1,
-                .seed = 1});
-
-        random_dynamic_agent_spawners.push_back(RandomDynamicAgentsSpawner{
-            .manual_agent_rectangular_spawners = inner_spawners});
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
+            .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
+            .agent_type = 1,
+            .speed = 5.0f,
+            .number_to_spawn = 400,
+            .seed = 1,
+            .spawn_bounds = Aabb{.minX = 5.0f, .maxX = 35.0f, .minY = -15.0f, .maxY = 15.0f},
+            .use_spawn_grid_cells = false,
+            .spawn_grid_cols = 0,
+            .spawn_grid_rows = 0,
+            .spawn_cell_wall_half_thickness = 0.0f,
+            .require_walkable_spawn = false,
+            .destination_bounds = Aabb{.minX = -34.0f, .maxX = -34.0f, .minY = 0.0f, .maxY = 0.0f},
+            .use_removal_zone = false,
+            .removal_zone_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f},
+            .removal_arrival_distance = 0.0f,
+            .remove_probability = 0.001f,
+            .wait_min_seconds = 0.0f,
+            .wait_max_seconds = 0.0f,
+            .respawn_delay_min_seconds = 0.0f,
+            .respawn_delay_max_seconds = 0.0f});
     }
 
     void NavigationTestsScene::create_random_obstacles_scene()
@@ -1791,16 +1763,15 @@ namespace rts
 
     void NavigationTestsScene::create_maze_scene()
     {
-        maze_enabled = true;
-        maze_seed = 424242ULL;
-        maze_cols = 11;
-        maze_rows = 11;
-        maze_cell_pitch = 14.0f;
-        maze_wall_thickness = 2.0f;
+        uint64_t maze_seed = 424242ULL;
+        int maze_cols = 11;
+        int maze_rows = 11;
+        float maze_cell_pitch = 14.0f;
+        float maze_wall_thickness = 2.0f;
 
         float maze_half_w = 0.5f * (float)maze_cols * maze_cell_pitch;
         float maze_half_h = 0.5f * (float)maze_rows * maze_cell_pitch;
-        maze_bounds = Aabb{
+        Aabb maze_bounds = Aabb{
             .minX = -maze_half_w,
             .maxX = maze_half_w,
             .minY = -maze_half_h,
@@ -1813,31 +1784,40 @@ namespace rts
             .minY = -115.0f,
             .maxY = 115.0f};
 
-        maze_left_escape_bounds = Aabb{
+        Aabb left_escape_bounds = Aabb{
             .minX = -109.0f,
             .maxX = -85.0f,
             .minY = -70.0f,
             .maxY = 70.0f};
-        maze_right_escape_bounds = Aabb{
+        Aabb right_escape_bounds = Aabb{
             .minX = 85.0f,
             .maxX = 109.0f,
             .minY = -70.0f,
             .maxY = 70.0f};
 
-        maze_wait_min_seconds = 2.5f;
-        maze_wait_max_seconds = 5.0f;
-        maze_respawn_delay_min_seconds = 0.4f;
-        maze_respawn_delay_max_seconds = 1.2f;
+        Aabb left_removal_zone = Aabb{
+            .minX = -125.0f,
+            .maxX = -maze_half_w,
+            .minY = -125.0f,
+            .maxY = 125.0f};
+        Aabb right_removal_zone = Aabb{
+            .minX = maze_half_w,
+            .maxX = 125.0f,
+            .minY = -125.0f,
+            .maxY = 125.0f};
 
-        int cols = maze_cols;
-        int rows = maze_rows;
+        float wait_min_seconds = 2.5f;
+        float wait_max_seconds = 5.0f;
+        float respawn_delay_min_seconds = 0.4f;
+        float respawn_delay_max_seconds = 1.2f;
+
         MazeGrid maze_grid;
         MazeGenerator::generate_randomized_dfs(
-            cols,
-            rows,
+            maze_cols,
+            maze_rows,
             maze_seed,
-            cols / 2,
-            rows / 2,
+            maze_cols / 2,
+            maze_rows / 2,
             maze_grid);
 
         // Carve 4 perimeter exits: two on the left side and two on the right side
@@ -1866,38 +1846,136 @@ namespace rts
                 .is_walkable = false});
         }
 
+        float wall_half_thickness = 0.5f * maze_wall_thickness;
+
         // 6 mixed-radius agent groups: 3 escaping left (cool tones), 3 escaping right (warm tones)
-        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
             .color = Rgba(0.15f, 0.45f, 1.0f, 1.0f),
             .agent_type = 0,
-            .escape_side = 0,
-            .number_to_spawn = 30});
-        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .speed = 5.0f,
+            .number_to_spawn = 30,
+            .seed = maze_seed + 1001ULL,
+            .spawn_bounds = maze_bounds,
+            .use_spawn_grid_cells = true,
+            .spawn_grid_cols = maze_cols,
+            .spawn_grid_rows = maze_rows,
+            .spawn_cell_wall_half_thickness = wall_half_thickness,
+            .require_walkable_spawn = true,
+            .destination_bounds = left_escape_bounds,
+            .use_removal_zone = true,
+            .removal_zone_bounds = left_removal_zone,
+            .removal_arrival_distance = 4.0f,
+            .remove_probability = 0.0f,
+            .wait_min_seconds = wait_min_seconds,
+            .wait_max_seconds = wait_max_seconds,
+            .respawn_delay_min_seconds = respawn_delay_min_seconds,
+            .respawn_delay_max_seconds = respawn_delay_max_seconds});
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
             .color = Rgba(0.12f, 0.78f, 0.85f, 1.0f),
             .agent_type = 2,
-            .escape_side = 0,
-            .number_to_spawn = 25});
-        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .speed = 5.0f,
+            .number_to_spawn = 25,
+            .seed = maze_seed + 1002ULL,
+            .spawn_bounds = maze_bounds,
+            .use_spawn_grid_cells = true,
+            .spawn_grid_cols = maze_cols,
+            .spawn_grid_rows = maze_rows,
+            .spawn_cell_wall_half_thickness = wall_half_thickness,
+            .require_walkable_spawn = true,
+            .destination_bounds = left_escape_bounds,
+            .use_removal_zone = true,
+            .removal_zone_bounds = left_removal_zone,
+            .removal_arrival_distance = 4.0f,
+            .remove_probability = 0.0f,
+            .wait_min_seconds = wait_min_seconds,
+            .wait_max_seconds = wait_max_seconds,
+            .respawn_delay_min_seconds = respawn_delay_min_seconds,
+            .respawn_delay_max_seconds = respawn_delay_max_seconds});
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
             .color = Rgba(0.32f, 0.30f, 0.92f, 1.0f),
             .agent_type = 1,
-            .escape_side = 0,
-            .number_to_spawn = 25});
+            .speed = 5.0f,
+            .number_to_spawn = 25,
+            .seed = maze_seed + 1003ULL,
+            .spawn_bounds = maze_bounds,
+            .use_spawn_grid_cells = true,
+            .spawn_grid_cols = maze_cols,
+            .spawn_grid_rows = maze_rows,
+            .spawn_cell_wall_half_thickness = wall_half_thickness,
+            .require_walkable_spawn = true,
+            .destination_bounds = left_escape_bounds,
+            .use_removal_zone = true,
+            .removal_zone_bounds = left_removal_zone,
+            .removal_arrival_distance = 4.0f,
+            .remove_probability = 0.0f,
+            .wait_min_seconds = wait_min_seconds,
+            .wait_max_seconds = wait_max_seconds,
+            .respawn_delay_min_seconds = respawn_delay_min_seconds,
+            .respawn_delay_max_seconds = respawn_delay_max_seconds});
 
-        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
             .color = Rgba(1.0f, 0.50f, 0.12f, 1.0f),
             .agent_type = 0,
-            .escape_side = 1,
-            .number_to_spawn = 30});
-        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .speed = 5.0f,
+            .number_to_spawn = 30,
+            .seed = maze_seed + 1004ULL,
+            .spawn_bounds = maze_bounds,
+            .use_spawn_grid_cells = true,
+            .spawn_grid_cols = maze_cols,
+            .spawn_grid_rows = maze_rows,
+            .spawn_cell_wall_half_thickness = wall_half_thickness,
+            .require_walkable_spawn = true,
+            .destination_bounds = right_escape_bounds,
+            .use_removal_zone = true,
+            .removal_zone_bounds = right_removal_zone,
+            .removal_arrival_distance = 4.0f,
+            .remove_probability = 0.0f,
+            .wait_min_seconds = wait_min_seconds,
+            .wait_max_seconds = wait_max_seconds,
+            .respawn_delay_min_seconds = respawn_delay_min_seconds,
+            .respawn_delay_max_seconds = respawn_delay_max_seconds});
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
             .color = Rgba(0.95f, 0.80f, 0.15f, 1.0f),
             .agent_type = 2,
-            .escape_side = 1,
-            .number_to_spawn = 25});
-        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .speed = 5.0f,
+            .number_to_spawn = 25,
+            .seed = maze_seed + 1005ULL,
+            .spawn_bounds = maze_bounds,
+            .use_spawn_grid_cells = true,
+            .spawn_grid_cols = maze_cols,
+            .spawn_grid_rows = maze_rows,
+            .spawn_cell_wall_half_thickness = wall_half_thickness,
+            .require_walkable_spawn = true,
+            .destination_bounds = right_escape_bounds,
+            .use_removal_zone = true,
+            .removal_zone_bounds = right_removal_zone,
+            .removal_arrival_distance = 4.0f,
+            .remove_probability = 0.0f,
+            .wait_min_seconds = wait_min_seconds,
+            .wait_max_seconds = wait_max_seconds,
+            .respawn_delay_min_seconds = respawn_delay_min_seconds,
+            .respawn_delay_max_seconds = respawn_delay_max_seconds});
+        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
             .color = Rgba(0.92f, 0.22f, 0.18f, 1.0f),
             .agent_type = 1,
-            .escape_side = 1,
-            .number_to_spawn = 25});
+            .speed = 5.0f,
+            .number_to_spawn = 25,
+            .seed = maze_seed + 1006ULL,
+            .spawn_bounds = maze_bounds,
+            .use_spawn_grid_cells = true,
+            .spawn_grid_cols = maze_cols,
+            .spawn_grid_rows = maze_rows,
+            .spawn_cell_wall_half_thickness = wall_half_thickness,
+            .require_walkable_spawn = true,
+            .destination_bounds = right_escape_bounds,
+            .use_removal_zone = true,
+            .removal_zone_bounds = right_removal_zone,
+            .removal_arrival_distance = 4.0f,
+            .remove_probability = 0.0f,
+            .wait_min_seconds = wait_min_seconds,
+            .wait_max_seconds = wait_max_seconds,
+            .respawn_delay_min_seconds = respawn_delay_min_seconds,
+            .respawn_delay_max_seconds = respawn_delay_max_seconds});
     }
 
     void NavigationTestsScene::reset()
@@ -1910,9 +1988,8 @@ namespace rts
         manual_agent_spawners.clear();
         manual_agent_rectangular_spawners.clear();
         manual_agent_circular_spawners.clear();
-        random_dynamic_agent_spawners.clear();
+        dynamic_agent_spawners.clear();
         random_dynamic_obstacles.clear();
-        random_dynamic_agents.clear();
         manual_obstacles.clear();
         has_manual_world_bounds = false;
         starts_paused = false;
@@ -1934,19 +2011,5 @@ namespace rts
         streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
         streaming_target_keepout_center = Float2(0.0f, 0.0f);
         streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
-        maze_enabled = false;
-        maze_seed = 424242ULL;
-        maze_cols = 11;
-        maze_rows = 11;
-        maze_cell_pitch = 14.0f;
-        maze_wall_thickness = 2.0f;
-        maze_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_left_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_right_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
-        maze_wait_min_seconds = 2.5f;
-        maze_wait_max_seconds = 5.0f;
-        maze_respawn_delay_min_seconds = 0.4f;
-        maze_respawn_delay_max_seconds = 1.2f;
-        maze_agent_groups.clear();
     }
 }

@@ -35,8 +35,8 @@ namespace rts
         obstacle_color = Rgba(0.53f, 0.42f, 0.235f, 1.0f);
         gate_closed_color = Rgba(0.32f, 0.28f, 0.34f, 1.0f);
         gate_open_color = Rgba(0.20f, 0.62f, 0.36f, 1.0f);
-        maze_agents.clear();
-        maze_pending_respawns.clear();
+        dynamic_agent_states.clear();
+        dynamic_agent_pending_respawns.clear();
     }
 
     int NavigationTestsSystem::create_standard_multimesh(
@@ -83,8 +83,7 @@ namespace rts
 
         update_dynamic_gates(navigation_system, godot_world, multimeshes_system, delta);
         update_random_dynamic_obstacles(navigation_system, godot_world, multimeshes_system, delta);
-        update_random_dynamic_agents(navigation_system, multimeshes_system, delta);
-        update_maze_agents(navigation_system, multimeshes_system, delta);
+        update_dynamic_agents(navigation_system, multimeshes_system, delta);
 
         if (navigation_tests_scene.streaming_enabled)
         {
@@ -297,132 +296,6 @@ namespace rts
         }
 
         return false;
-    }
-
-    void NavigationTestsSystem::update_random_dynamic_agents(
-        NavigationSystem &navigation_system,
-        MultimeshesSystem &multimeshes_system,
-        float delta)
-    {
-        int random_dynamic_agent_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners.size();
-
-        if (random_dynamic_agent_spawners_count > 0)
-        {
-            int number_of_spawners = 0;
-            for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
-            {
-                number_of_spawners += navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
-            }
-
-            vector<int> agent_counts_by_spawner_type;
-            agent_counts_by_spawner_type.resize(number_of_spawners);
-
-            for (int i = 0; i < number_of_spawners; i++)
-            {
-                agent_counts_by_spawner_type[i] = 0;
-            }
-
-            int random_dynamic_agents_count = navigation_tests_scene.random_dynamic_agents.size();
-
-            for (int i = 0; i < random_dynamic_agents_count; i++)
-            {
-                int agent_type = navigation_tests_scene.random_dynamic_agents[i].agent_type;
-                agent_counts_by_spawner_type[agent_type]++;
-            }
-
-            int dynamic_group_base =
-                (int)navigation_tests_scene.manual_agent_rectangular_spawners.size() +
-                (int)navigation_tests_scene.manual_agent_circular_spawners.size();
-            int spawner_index = 0;
-            for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
-            {
-                int rectangular_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
-                for (int j = 0; j < rectangular_spawners_count; j++)
-                {
-                    int number_to_spawn = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn -
-                                          agent_counts_by_spawner_type[spawner_index];
-
-                    create_rectangular_spawner_agents(
-                        navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j],
-                        navigation_system,
-                        multimeshes_system,
-                        number_to_spawn,
-                        spawner_index,
-                        true,
-                        dynamic_group_base + spawner_index);
-                    spawner_index++;
-                }
-            }
-
-            int i_new = 0;
-            bool removals_needed = false;
-            random_dynamic_agents_count = navigation_tests_scene.random_dynamic_agents.size();
-
-            vector<int> new_indices;
-            new_indices.resize(random_dynamic_agents_count);
-
-            float remove_probability = 0.001f;
-
-            for (int i = 0; i < random_dynamic_agents_count; i++)
-            {
-                if (!navigation_system.HasPath(i) &&
-                    random.next_float() < remove_probability)
-                {
-                    new_indices[i] = -1;
-                    removals_needed = true;
-                }
-                else
-                {
-                    new_indices[i] = i_new;
-                    i_new++;
-                }
-            }
-
-            if (removals_needed)
-            {
-                had_agent_removals = true;
-                last_agent_removals_new_indices = new_indices;
-                multimeshes_system.remove_by_mask(agents_multimesh_index, new_indices, true);
-                multimeshes_system.set_buffer(agents_multimesh_index);
-
-                int remaining_agents_count = navigation_tests_scene.random_dynamic_agents.size();
-                for (int i = 0; i < remaining_agents_count; i++)
-                {
-                    int new_index = new_indices[i];
-                    if (new_index != -1)
-                    {
-                        navigation_tests_scene.random_dynamic_agents[new_index] = navigation_tests_scene.random_dynamic_agents[i];
-                        navigation_system.agents[new_index] = navigation_system.agents[i];
-                        navigation_system.agentPositions[new_index] = navigation_system.agentPositions[i];
-                        agent_colors[new_index] = agent_colors[i];
-                        agent_group_ids[new_index] = agent_group_ids[i];
-                    }
-                }
-
-                navigation_tests_scene.random_dynamic_agents.erase(
-                    navigation_tests_scene.random_dynamic_agents.begin() + i_new,
-                    navigation_tests_scene.random_dynamic_agents.end());
-
-                navigation_system.agents.erase(
-                    navigation_system.agents.begin() + i_new,
-                    navigation_system.agents.end());
-
-                navigation_system.agentPositions.erase(
-                    navigation_system.agentPositions.begin() + i_new,
-                    navigation_system.agentPositions.end());
-
-                agent_colors.erase(
-                    agent_colors.begin() + i_new,
-                    agent_colors.end());
-
-                agent_group_ids.erase(
-                    agent_group_ids.begin() + i_new,
-                    agent_group_ids.end());
-
-                navigation_system.on_agents_removed();
-                number_of_agents = i_new;
-            }
-        }
     }
 
     void NavigationTestsSystem::update_dynamic_gates(
@@ -662,74 +535,115 @@ namespace rts
         navigation_system.set_static_obstacles_count(0);
     }
 
-    Float2 NavigationTestsSystem::sample_maze_spawn_position(
+    Float2 NavigationTestsSystem::sample_dynamic_spawn_position(
+        const DynamicAgentSpawnerDefinition &spawner_definition,
         float agent_radius,
         NavMesh &nav_mesh)
     {
-        int cols = navigation_tests_scene.maze_cols;
-        int rows = navigation_tests_scene.maze_rows;
-        float pitch = navigation_tests_scene.maze_cell_pitch;
-        float origin_x = navigation_tests_scene.maze_bounds.minX;
-        float origin_y = navigation_tests_scene.maze_bounds.minY;
-        float half_wall = 0.5f * navigation_tests_scene.maze_wall_thickness + 1.0f;
-        float safe_half_span = MathUtils::max(0.0f, 0.5f * pitch - half_wall - agent_radius - 0.5f);
+        if (spawner_definition.use_spawn_grid_cells &&
+            spawner_definition.spawn_grid_cols > 0 &&
+            spawner_definition.spawn_grid_rows > 0)
+        {
+            int cols = spawner_definition.spawn_grid_cols;
+            int rows = spawner_definition.spawn_grid_rows;
+            float origin_x = spawner_definition.spawn_bounds.minX;
+            float origin_y = spawner_definition.spawn_bounds.minY;
+            float cell_width = (spawner_definition.spawn_bounds.maxX - origin_x) / (float)cols;
+            float cell_height = (spawner_definition.spawn_bounds.maxY - origin_y) / (float)rows;
+            float half_wall = spawner_definition.spawn_cell_wall_half_thickness + 1.0f;
+            float safe_half_x = MathUtils::max(0.0f, 0.5f * cell_width - half_wall - agent_radius - 0.5f);
+            float safe_half_y = MathUtils::max(0.0f, 0.5f * cell_height - half_wall - agent_radius - 0.5f);
 
-        int max_attempts = 16;
+            int max_attempts = spawner_definition.require_walkable_spawn ? 16 : 1;
+            for (int attempt = 0; attempt < max_attempts; attempt++)
+            {
+                int c = dynamic_agent_random.next_int(0, cols - 1);
+                int r = dynamic_agent_random.next_int(0, rows - 1);
+                Float2 cell_center = Float2(
+                    origin_x + ((float)c + 0.5f) * cell_width,
+                    origin_y + ((float)r + 0.5f) * cell_height);
+                float jx = dynamic_agent_random.next_float(-safe_half_x, safe_half_x);
+                float jy = dynamic_agent_random.next_float(-safe_half_y, safe_half_y);
+                Float2 candidate = Float2(cell_center.x + jx, cell_center.y + jy);
+                if (!spawner_definition.require_walkable_spawn ||
+                    nav_mesh.FindWalkableTriangleForPoint(candidate) != -1)
+                {
+                    return candidate;
+                }
+                if (nav_mesh.FindWalkableTriangleForPoint(cell_center) != -1)
+                {
+                    return cell_center;
+                }
+            }
+
+            return Float2(
+                origin_x + ((float)(cols / 2) + 0.5f) * cell_width,
+                origin_y + ((float)(rows / 2) + 0.5f) * cell_height);
+        }
+
+        int max_attempts = spawner_definition.require_walkable_spawn ? 16 : 1;
         for (int attempt = 0; attempt < max_attempts; attempt++)
         {
-            int c = maze_runtime_random.next_int(0, cols - 1);
-            int r = maze_runtime_random.next_int(0, rows - 1);
-            Float2 cell_center = Float2(
-                origin_x + ((float)c + 0.5f) * pitch,
-                origin_y + ((float)r + 0.5f) * pitch);
-            float jx = maze_runtime_random.next_float(-safe_half_span, safe_half_span);
-            float jy = maze_runtime_random.next_float(-safe_half_span, safe_half_span);
-            Float2 candidate = Float2(cell_center.x + jx, cell_center.y + jy);
-            if (nav_mesh.FindWalkableTriangleForPoint(candidate) != -1)
+            float x = dynamic_agent_random.next_float(
+                spawner_definition.spawn_bounds.minX,
+                spawner_definition.spawn_bounds.maxX);
+            float y = dynamic_agent_random.next_float(
+                spawner_definition.spawn_bounds.minY,
+                spawner_definition.spawn_bounds.maxY);
+            Float2 candidate = Float2(x, y);
+            if (!spawner_definition.require_walkable_spawn ||
+                nav_mesh.FindWalkableTriangleForPoint(candidate) != -1)
             {
                 return candidate;
-            }
-            if (nav_mesh.FindWalkableTriangleForPoint(cell_center) != -1)
-            {
-                return cell_center;
             }
         }
 
         return Float2(
-            origin_x + ((float)(cols / 2) + 0.5f) * pitch,
-            origin_y + ((float)(rows / 2) + 0.5f) * pitch);
+            0.5f * (spawner_definition.spawn_bounds.minX + spawner_definition.spawn_bounds.maxX),
+            0.5f * (spawner_definition.spawn_bounds.minY + spawner_definition.spawn_bounds.maxY));
     }
 
-    Float2 NavigationTestsSystem::sample_maze_escape_destination(int escape_side)
+    Float2 NavigationTestsSystem::sample_dynamic_destination(
+        const DynamicAgentSpawnerDefinition &spawner_definition)
     {
-        Aabb target_bounds = (escape_side == 0)
-            ? navigation_tests_scene.maze_left_escape_bounds
-            : navigation_tests_scene.maze_right_escape_bounds;
-        float x = maze_runtime_random.next_float(target_bounds.minX, target_bounds.maxX);
-        float y = maze_runtime_random.next_float(target_bounds.minY, target_bounds.maxY);
+        float min_x = spawner_definition.destination_bounds.minX;
+        float max_x = spawner_definition.destination_bounds.maxX;
+        float min_y = spawner_definition.destination_bounds.minY;
+        float max_y = spawner_definition.destination_bounds.maxY;
+
+        if (min_x == max_x && min_y == max_y)
+        {
+            return Float2(min_x, min_y);
+        }
+
+        float x = (min_x == max_x) ? min_x : dynamic_agent_random.next_float(min_x, max_x);
+        float y = (min_y == max_y) ? min_y : dynamic_agent_random.next_float(min_y, max_y);
         return Float2(x, y);
     }
 
-    void NavigationTestsSystem::spawn_maze_agent(
-        int group_index,
+    void NavigationTestsSystem::spawn_dynamic_agent(
+        int spawner_index,
+        int group_id,
         NavigationSystem &navigation_system,
         MultimeshesSystem &multimeshes_system)
     {
-        int groups_count = navigation_tests_scene.maze_agent_groups.size();
-        if (group_index < 0 || group_index >= groups_count)
+        int spawners_count = navigation_tests_scene.dynamic_agent_spawners.size();
+        if (spawner_index < 0 || spawner_index >= spawners_count)
         {
             return;
         }
 
-        MazeAgentGroupDefinition group_def = navigation_tests_scene.maze_agent_groups[group_index];
-        int nav_agent_type = agent_type_offset + group_def.agent_type;
+        DynamicAgentSpawnerDefinition spawner_definition = navigation_tests_scene.dynamic_agent_spawners[spawner_index];
+        int nav_agent_type = agent_type_offset + spawner_definition.agent_type;
         float agent_radius = navigation_system.agentTypes[nav_agent_type].radius;
         float diameter = 2.0f * agent_radius;
-        Float3 scale = Float3(diameter, 1.0f, diameter);
+        Float3 scale = navigation_system.agentTypes[nav_agent_type].isStatic
+            ? Float3(diameter, diameter, diameter)
+            : Float3(diameter, 1.0f, diameter);
 
-        Float2 spawn_pos = sample_maze_spawn_position(agent_radius, navigation_system.navMesh);
-        Float2 destination = sample_maze_escape_destination(group_def.escape_side);
-        Rgba color = group_def.color;
+        Float2 spawn_pos = sample_dynamic_spawn_position(spawner_definition, agent_radius, navigation_system.navMesh);
+        Float2 destination = sample_dynamic_destination(spawner_definition);
+        Rgba color = spawner_definition.color;
         int agent_instance_index = number_of_agents;
 
         create_agent(
@@ -737,174 +651,279 @@ namespace rts
             scale,
             color,
             nav_agent_type,
-            5.0f,
-            group_index,
+            spawner_definition.speed,
+            group_id,
             navigation_system,
             multimeshes_system);
 
         navigation_system.SetDestination(agent_instance_index, destination);
-
-        maze_agents.push_back(MazeAgentState{
-            .group_index = group_index,
-            .escape_side = group_def.escape_side,
-            .has_escaped = false,
-            .wait_time_remaining = 0.0f});
+        dynamic_agent_states[agent_instance_index].spawner_index = spawner_index;
     }
 
-    void NavigationTestsSystem::create_maze_agents(
+    void NavigationTestsSystem::create_all_dynamic_agents(
+        int dynamic_group_base,
         NavigationSystem &navigation_system,
         MultimeshesSystem &multimeshes_system)
     {
-        maze_agents.clear();
-        maze_pending_respawns.clear();
-        maze_runtime_random.set_seed(navigation_tests_scene.maze_seed + 1001ULL);
+        dynamic_agent_pending_respawns.clear();
 
-        int groups_count = navigation_tests_scene.maze_agent_groups.size();
-        for (int g = 0; g < groups_count; g++)
+        int spawners_count = navigation_tests_scene.dynamic_agent_spawners.size();
+        for (int s = 0; s < spawners_count; s++)
         {
-            int count = navigation_tests_scene.maze_agent_groups[g].number_to_spawn;
+            dynamic_agent_random.set_seed(navigation_tests_scene.dynamic_agent_spawners[s].seed);
+            int count = navigation_tests_scene.dynamic_agent_spawners[s].number_to_spawn;
             for (int i = 0; i < count; i++)
             {
-                spawn_maze_agent(g, navigation_system, multimeshes_system);
+                spawn_dynamic_agent(s, dynamic_group_base + s, navigation_system, multimeshes_system);
             }
         }
 
-        if (groups_count > 0)
+        if (spawners_count > 0)
         {
             multimeshes_system.set_buffer(agents_multimesh_index);
         }
     }
 
-    void NavigationTestsSystem::update_maze_agents(
+    void NavigationTestsSystem::remove_agents_by_mask(
+        const vector<int> &new_indices,
+        int new_count,
+        NavigationSystem &navigation_system,
+        MultimeshesSystem &multimeshes_system)
+    {
+        had_agent_removals = true;
+        last_agent_removals_new_indices = new_indices;
+        multimeshes_system.remove_by_mask(agents_multimesh_index, new_indices, true);
+        multimeshes_system.set_buffer(agents_multimesh_index);
+
+        int old_count = new_indices.size();
+        for (int i = 0; i < old_count; i++)
+        {
+            int new_index = new_indices[i];
+            if (new_index != -1)
+            {
+                navigation_system.agents[new_index] = navigation_system.agents[i];
+                navigation_system.agentPositions[new_index] = navigation_system.agentPositions[i];
+                agent_colors[new_index] = agent_colors[i];
+                agent_group_ids[new_index] = agent_group_ids[i];
+                dynamic_agent_states[new_index] = dynamic_agent_states[i];
+            }
+        }
+
+        navigation_system.agents.erase(navigation_system.agents.begin() + new_count, navigation_system.agents.end());
+        navigation_system.agentPositions.erase(navigation_system.agentPositions.begin() + new_count, navigation_system.agentPositions.end());
+        agent_colors.erase(agent_colors.begin() + new_count, agent_colors.end());
+        agent_group_ids.erase(agent_group_ids.begin() + new_count, agent_group_ids.end());
+        dynamic_agent_states.erase(dynamic_agent_states.begin() + new_count, dynamic_agent_states.end());
+
+        navigation_system.on_agents_removed();
+        number_of_agents = new_count;
+    }
+
+    void NavigationTestsSystem::update_dynamic_agents(
         NavigationSystem &navigation_system,
         MultimeshesSystem &multimeshes_system,
         float delta)
     {
-        if (!navigation_tests_scene.maze_enabled)
+        int spawners_count = navigation_tests_scene.dynamic_agent_spawners.size();
+        if (spawners_count == 0)
         {
             return;
         }
 
-        float linear_scale = MathUtils::sqrt(MathUtils::clamp(scene_scale, 0.1f, 10.0f));
-        float escape_arrival_dist = 4.0f * linear_scale;
-        float escape_arrival_dist_sqr = escape_arrival_dist * escape_arrival_dist;
-        int maze_agents_count = maze_agents.size();
-        int i_new = 0;
-        bool removals_needed = false;
+        int dynamic_group_base =
+            (int)navigation_tests_scene.manual_agent_rectangular_spawners.size() +
+            (int)navigation_tests_scene.manual_agent_circular_spawners.size();
 
-        vector<int> new_indices;
-        new_indices.resize(maze_agents_count);
-
-        for (int i = 0; i < maze_agents_count; i++)
-        {
-            Float2 pos = navigation_system.agentPositions[i];
-            bool outside_maze_escape_side =
-                (maze_agents[i].escape_side == 0 && pos.x < navigation_tests_scene.maze_bounds.minX) ||
-                (maze_agents[i].escape_side == 1 && pos.x > navigation_tests_scene.maze_bounds.maxX);
-
-            if (!outside_maze_escape_side)
-            {
-                maze_agents[i].has_escaped = false;
-                maze_agents[i].wait_time_remaining = 0.0f;
-                new_indices[i] = i_new;
-                i_new++;
-            }
-            else if (!maze_agents[i].has_escaped)
-            {
-                float dist_sqr = (navigation_system.agents[i].destination - pos).length_squared();
-                if (!navigation_system.HasPath(i) || dist_sqr <= escape_arrival_dist_sqr)
-                {
-                    maze_agents[i].has_escaped = true;
-                    maze_agents[i].wait_time_remaining = maze_runtime_random.next_float(
-                        navigation_tests_scene.maze_wait_min_seconds,
-                        navigation_tests_scene.maze_wait_max_seconds);
-                }
-                new_indices[i] = i_new;
-                i_new++;
-            }
-            else
-            {
-                maze_agents[i].wait_time_remaining -= delta;
-                if (maze_agents[i].wait_time_remaining <= 0.0f)
-                {
-                    new_indices[i] = -1;
-                    removals_needed = true;
-                    maze_pending_respawns.push_back(MazePendingRespawn{
-                        .group_index = maze_agents[i].group_index,
-                        .delay_remaining = maze_runtime_random.next_float(
-                            navigation_tests_scene.maze_respawn_delay_min_seconds,
-                            navigation_tests_scene.maze_respawn_delay_max_seconds)});
-                }
-                else
-                {
-                    new_indices[i] = i_new;
-                    i_new++;
-                }
-            }
-        }
-
-        if (removals_needed)
-        {
-            had_agent_removals = true;
-            last_agent_removals_new_indices = new_indices;
-            multimeshes_system.remove_by_mask(agents_multimesh_index, new_indices, true);
-            multimeshes_system.set_buffer(agents_multimesh_index);
-
-            for (int i = 0; i < maze_agents_count; i++)
-            {
-                int new_index = new_indices[i];
-                if (new_index != -1)
-                {
-                    maze_agents[new_index] = maze_agents[i];
-                    navigation_system.agents[new_index] = navigation_system.agents[i];
-                    navigation_system.agentPositions[new_index] = navigation_system.agentPositions[i];
-                    agent_colors[new_index] = agent_colors[i];
-                    agent_group_ids[new_index] = agent_group_ids[i];
-                }
-            }
-
-            maze_agents.erase(maze_agents.begin() + i_new, maze_agents.end());
-            navigation_system.agents.erase(navigation_system.agents.begin() + i_new, navigation_system.agents.end());
-            navigation_system.agentPositions.erase(navigation_system.agentPositions.begin() + i_new, navigation_system.agentPositions.end());
-            agent_colors.erase(agent_colors.begin() + i_new, agent_colors.end());
-            agent_group_ids.erase(agent_group_ids.begin() + i_new, agent_group_ids.end());
-
-            navigation_system.on_agents_removed();
-            number_of_agents = i_new;
-        }
-
-        int pending_count = maze_pending_respawns.size();
+        // Phase 1: Tick pending respawns and top up any deficit below target count
+        bool spawned_any = false;
+        int pending_count = dynamic_agent_pending_respawns.size();
         if (pending_count > 0)
         {
             int write_index = 0;
-            bool spawned_any = false;
             for (int i = 0; i < pending_count; i++)
             {
-                maze_pending_respawns[i].delay_remaining -= delta;
-                if (maze_pending_respawns[i].delay_remaining <= 0.0f)
+                dynamic_agent_pending_respawns[i].delay_remaining -= delta;
+                if (dynamic_agent_pending_respawns[i].delay_remaining <= 0.0f)
                 {
-                    spawn_maze_agent(
-                        maze_pending_respawns[i].group_index,
+                    int spawner_idx = dynamic_agent_pending_respawns[i].spawner_index;
+                    spawn_dynamic_agent(
+                        spawner_idx,
+                        dynamic_group_base + spawner_idx,
                         navigation_system,
                         multimeshes_system);
                     spawned_any = true;
                 }
                 else
                 {
-                    maze_pending_respawns[write_index] = maze_pending_respawns[i];
+                    dynamic_agent_pending_respawns[write_index] = dynamic_agent_pending_respawns[i];
                     write_index++;
                 }
             }
             if (write_index < pending_count)
             {
-                maze_pending_respawns.erase(
-                    maze_pending_respawns.begin() + write_index,
-                    maze_pending_respawns.end());
+                dynamic_agent_pending_respawns.erase(
+                    dynamic_agent_pending_respawns.begin() + write_index,
+                    dynamic_agent_pending_respawns.end());
             }
-            if (spawned_any)
+        }
+
+        vector<int> active_counts_by_spawner;
+        active_counts_by_spawner.resize(spawners_count);
+        for (int s = 0; s < spawners_count; s++)
+        {
+            active_counts_by_spawner[s] = 0;
+        }
+
+        int live_states_count = dynamic_agent_states.size();
+        for (int i = 0; i < live_states_count; i++)
+        {
+            int spawner_idx = dynamic_agent_states[i].spawner_index;
+            if (spawner_idx >= 0 && spawner_idx < spawners_count)
             {
-                multimeshes_system.set_buffer(agents_multimesh_index);
+                active_counts_by_spawner[spawner_idx]++;
             }
+        }
+
+        int remaining_pending_count = dynamic_agent_pending_respawns.size();
+        for (int i = 0; i < remaining_pending_count; i++)
+        {
+            int spawner_idx = dynamic_agent_pending_respawns[i].spawner_index;
+            if (spawner_idx >= 0 && spawner_idx < spawners_count)
+            {
+                active_counts_by_spawner[spawner_idx]++;
+            }
+        }
+
+        for (int s = 0; s < spawners_count; s++)
+        {
+            int deficit = navigation_tests_scene.dynamic_agent_spawners[s].number_to_spawn - active_counts_by_spawner[s];
+            for (int i = 0; i < deficit; i++)
+            {
+                spawn_dynamic_agent(
+                    s,
+                    dynamic_group_base + s,
+                    navigation_system,
+                    multimeshes_system);
+                spawned_any = true;
+            }
+        }
+
+        if (spawned_any)
+        {
+            multimeshes_system.set_buffer(agents_multimesh_index);
+        }
+
+        // Phase 2: Evaluate removals for dynamic agents
+        int agents_count = number_of_agents;
+        int i_new = 0;
+        bool removals_needed = false;
+
+        vector<int> new_indices;
+        new_indices.resize(agents_count);
+
+        for (int i = 0; i < agents_count; i++)
+        {
+            int spawner_idx = dynamic_agent_states[i].spawner_index;
+            if (spawner_idx < 0 || spawner_idx >= spawners_count)
+            {
+                new_indices[i] = i_new;
+                i_new++;
+            }
+            else
+            {
+                DynamicAgentSpawnerDefinition spawner_definition = navigation_tests_scene.dynamic_agent_spawners[spawner_idx];
+                Float2 pos = navigation_system.agentPositions[i];
+                bool in_removal_zone = !spawner_definition.use_removal_zone ||
+                    (pos.x >= spawner_definition.removal_zone_bounds.minX &&
+                     pos.x <= spawner_definition.removal_zone_bounds.maxX &&
+                     pos.y >= spawner_definition.removal_zone_bounds.minY &&
+                     pos.y <= spawner_definition.removal_zone_bounds.maxY);
+
+                float arrival_distance = spawner_definition.removal_arrival_distance;
+                bool has_reached_destination = !navigation_system.HasPath(i);
+                if (!has_reached_destination && arrival_distance > 0.0f)
+                {
+                    float dist_sqr = (navigation_system.agents[i].destination - pos).length_squared();
+                    if (dist_sqr <= arrival_distance * arrival_distance)
+                    {
+                        has_reached_destination = true;
+                    }
+                }
+
+                if (!in_removal_zone)
+                {
+                    dynamic_agent_states[i].has_arrived = false;
+                    dynamic_agent_states[i].wait_time_remaining = 0.0f;
+                    new_indices[i] = i_new;
+                    i_new++;
+                }
+                else if (spawner_definition.remove_probability > 0.0f)
+                {
+                    if (has_reached_destination && dynamic_agent_random.next_float() < spawner_definition.remove_probability)
+                    {
+                        float delay_remaining = (spawner_definition.respawn_delay_max_seconds > spawner_definition.respawn_delay_min_seconds)
+                            ? dynamic_agent_random.next_float(
+                                spawner_definition.respawn_delay_min_seconds,
+                                spawner_definition.respawn_delay_max_seconds)
+                            : spawner_definition.respawn_delay_min_seconds;
+                        new_indices[i] = -1;
+                        removals_needed = true;
+                        dynamic_agent_pending_respawns.push_back(DynamicAgentPendingRespawn{
+                            .spawner_index = spawner_idx,
+                            .delay_remaining = delay_remaining});
+                    }
+                    else
+                    {
+                        new_indices[i] = i_new;
+                        i_new++;
+                    }
+                }
+                else
+                {
+                    if (!dynamic_agent_states[i].has_arrived)
+                    {
+                        if (has_reached_destination)
+                        {
+                            dynamic_agent_states[i].has_arrived = true;
+                            dynamic_agent_states[i].wait_time_remaining = (spawner_definition.wait_max_seconds > spawner_definition.wait_min_seconds)
+                                ? dynamic_agent_random.next_float(
+                                    spawner_definition.wait_min_seconds,
+                                    spawner_definition.wait_max_seconds)
+                                : spawner_definition.wait_min_seconds;
+                        }
+                        new_indices[i] = i_new;
+                        i_new++;
+                    }
+                    else
+                    {
+                        dynamic_agent_states[i].wait_time_remaining -= delta;
+                        if (dynamic_agent_states[i].wait_time_remaining <= 0.0f)
+                        {
+                            float delay_remaining = (spawner_definition.respawn_delay_max_seconds > spawner_definition.respawn_delay_min_seconds)
+                                ? dynamic_agent_random.next_float(
+                                    spawner_definition.respawn_delay_min_seconds,
+                                    spawner_definition.respawn_delay_max_seconds)
+                                : spawner_definition.respawn_delay_min_seconds;
+                            new_indices[i] = -1;
+                            removals_needed = true;
+                            dynamic_agent_pending_respawns.push_back(DynamicAgentPendingRespawn{
+                                .spawner_index = spawner_idx,
+                                .delay_remaining = delay_remaining});
+                        }
+                        else
+                        {
+                            new_indices[i] = i_new;
+                            i_new++;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Phase 3: Compact removed agents
+        if (removals_needed)
+        {
+            remove_agents_by_mask(new_indices, i_new, navigation_system, multimeshes_system);
         }
     }
 
@@ -931,8 +950,8 @@ namespace rts
         MultimeshesSystem &multimeshes_system)
     {
         dynamic_gates.clear();
-        maze_agents.clear();
-        maze_pending_respawns.clear();
+        dynamic_agent_states.clear();
+        dynamic_agent_pending_respawns.clear();
         navigation_tests_scene.create_scene_properties(current_scene_index);
         record_group_base_counts();
         navigation_tests_scene.apply_scene_scale(scene_scale);
@@ -1393,21 +1412,10 @@ namespace rts
             group_base_counts.push_back(navigation_tests_scene.manual_agent_circular_spawners[i].number_to_spawn);
         }
 
-        int random_dynamic_count = navigation_tests_scene.random_dynamic_agent_spawners.size();
-        for (int i = 0; i < random_dynamic_count; i++)
+        int dynamic_spawners_count = navigation_tests_scene.dynamic_agent_spawners.size();
+        for (int i = 0; i < dynamic_spawners_count; i++)
         {
-            int inner_count = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
-            for (int j = 0; j < inner_count; j++)
-            {
-                group_base_counts.push_back(
-                    navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn);
-            }
-        }
-
-        int maze_groups_count = navigation_tests_scene.maze_agent_groups.size();
-        for (int i = 0; i < maze_groups_count; i++)
-        {
-            group_base_counts.push_back(navigation_tests_scene.maze_agent_groups[i].number_to_spawn);
+            group_base_counts.push_back(navigation_tests_scene.dynamic_agent_spawners[i].number_to_spawn);
         }
     }
 
@@ -1416,6 +1424,7 @@ namespace rts
         number_of_agents = 0;
         agent_colors.clear();
         agent_group_ids.clear();
+        dynamic_agent_states.clear();
 
         int manual_agent_spawners_count = navigation_tests_scene.manual_agent_spawners.size();
         for (int i = 0; i < manual_agent_spawners_count; i++)
@@ -1456,8 +1465,6 @@ namespace rts
                 navigation_system,
                 multimeshes_system,
                 navigation_tests_scene.manual_agent_rectangular_spawners[i].number_to_spawn,
-                i,
-                false,
                 next_group_id);
             next_group_id++;
         }
@@ -1474,31 +1481,7 @@ namespace rts
             next_group_id++;
         }
 
-        int agent_type_index = 0;
-        int random_dynamic_agent_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners.size();
-        for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
-        {
-            int inner_spawners_count = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
-            for (int j = 0; j < inner_spawners_count; j++)
-            {
-                random.set_seed(navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].seed);
-                create_rectangular_spawner_agents(
-                    navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j],
-                    navigation_system,
-                    multimeshes_system,
-                    navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn,
-                    agent_type_index,
-                    true,
-                    next_group_id);
-                agent_type_index++;
-                next_group_id++;
-            }
-        }
-
-        if (navigation_tests_scene.maze_enabled)
-        {
-            create_maze_agents(navigation_system, multimeshes_system);
-        }
+        create_all_dynamic_agents(next_group_id, navigation_system, multimeshes_system);
     }
 
     void NavigationTestsSystem::create_rectangular_spawner_agents(
@@ -1506,8 +1489,6 @@ namespace rts
         NavigationSystem &navigation_system,
         MultimeshesSystem &multimeshes_system,
         int number_to_spawn,
-        int agent_type,
-        bool add_random_dynamic_agent,
         int group_id)
     {
         int nav_agent_type = agent_type_offset + manual_agent_rectangular_spawner.agent_type;
@@ -1539,12 +1520,6 @@ namespace rts
                 multimeshes_system);
 
             navigation_system.SetDestination(agent_instance_index, manual_agent_rectangular_spawner.destination);
-
-            if (add_random_dynamic_agent)
-            {
-                navigation_tests_scene.random_dynamic_agents.push_back(RandomDynamicAgent{
-                    .agent_type = agent_type});
-            }
         }
 
         multimeshes_system.set_buffer(agents_multimesh_index);
@@ -1613,6 +1588,10 @@ namespace rts
         navigation_system.AddAgent(position_xz, agent_type, -1, speed);
         agent_colors.push_back(color);
         agent_group_ids.push_back(group_id);
+        dynamic_agent_states.push_back(DynamicAgentState{
+            .spawner_index = -1,
+            .has_arrived = false,
+            .wait_time_remaining = 0.0f});
 
         number_of_agents++;
     }
@@ -1699,9 +1678,8 @@ namespace rts
         vector<Float2> old_positions = navigation_system.agentPositions;
         vector<Rgba> old_colors = agent_colors;
         vector<int> old_group_ids = agent_group_ids;
-        vector<RandomDynamicAgent> old_random_dynamic_agents = navigation_tests_scene.random_dynamic_agents;
-        vector<MazeAgentState> old_maze_agents = maze_agents;
-        bool has_maze_agents = (navigation_tests_scene.maze_enabled && (int)old_maze_agents.size() == (int)old_agents.size() && old_agents.size() > 0);
+        vector<DynamicAgentState> old_dynamic_agent_states = dynamic_agent_states;
+        int old_dynamic_states_count = old_dynamic_agent_states.size();
         int old_agents_count = old_agents.size();
 
         vector<bool> old_selected;
@@ -1748,8 +1726,8 @@ namespace rts
         multimeshes_system.reset(agents_multimesh_index);
         multimeshes_system.reset(obstacles_multimesh_index);
         dynamic_gates.clear();
-        maze_agents.clear();
-        maze_pending_respawns.clear();
+        dynamic_agent_states.clear();
+        dynamic_agent_pending_respawns.clear();
         navigation_tests_scene.reset();
         navigation_tests_scene.create_scene_properties(current_scene_index);
         group_base_counts = saved_group_base_counts;
@@ -1864,9 +1842,8 @@ namespace rts
         number_of_agents = 0;
         agent_colors.clear();
         agent_group_ids.clear();
+        dynamic_agent_states.clear();
         selected_agents.clear();
-        bool has_random_dynamic_agents =
-            (old_random_dynamic_agents.size() == (size_t)old_agents_count && old_agents_count > 0);
         int old_colors_count = old_colors.size();
         int old_group_ids_count = old_group_ids.size();
         int agent_types_count = navigation_system.agentTypes.size();
@@ -1910,9 +1887,9 @@ namespace rts
                     {
                         navigation_system.SetDestinationInstant(new_idx, new_dest);
                     }
-                    if (has_random_dynamic_agents)
+                    if (i < old_dynamic_states_count)
                     {
-                        navigation_tests_scene.random_dynamic_agents.push_back(old_random_dynamic_agents[i]);
+                        dynamic_agent_states[new_idx] = old_dynamic_agent_states[i];
                     }
                     if (old_selected[i])
                     {
@@ -2010,13 +1987,9 @@ namespace rts
                                 {
                                     navigation_system.SetDestination(new_idx, base_dest);
                                 }
-                                if (has_random_dynamic_agents)
+                                if (old_i < old_dynamic_states_count)
                                 {
-                                    navigation_tests_scene.random_dynamic_agents.push_back(old_random_dynamic_agents[old_i]);
-                                }
-                                if (has_maze_agents)
-                                {
-                                    maze_agents.push_back(old_maze_agents[old_i]);
+                                    dynamic_agent_states[new_idx] = old_dynamic_agent_states[old_i];
                                 }
                                 if (old_selected[old_i])
                                 {
@@ -2130,13 +2103,9 @@ namespace rts
                                 {
                                     navigation_system.SetDestination(new_idx, merged_dest);
                                 }
-                                if (has_random_dynamic_agents)
+                                if (rep_idx < old_dynamic_states_count)
                                 {
-                                    navigation_tests_scene.random_dynamic_agents.push_back(old_random_dynamic_agents[rep_idx]);
-                                }
-                                if (has_maze_agents)
-                                {
-                                    maze_agents.push_back(old_maze_agents[rep_idx]);
+                                    dynamic_agent_states[new_idx] = old_dynamic_agent_states[rep_idx];
                                 }
                                 if (any_selected)
                                 {
@@ -2192,8 +2161,8 @@ namespace rts
 
             navigation_tests_scene.reset();
             dynamic_gates.clear();
-            maze_agents.clear();
-            maze_pending_respawns.clear();
+            dynamic_agent_states.clear();
+            dynamic_agent_pending_respawns.clear();
 
             current_scene_index = -1;
             number_of_agents = 0;

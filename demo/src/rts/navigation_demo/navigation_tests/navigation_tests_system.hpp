@@ -6,8 +6,8 @@
 #include "manual_agent_rectangular_spawner.hpp"
 #include "navigation_tests_scene.hpp"
 #include "dynamic_gate_state.hpp"
-#include "maze_agent_state.hpp"
-#include "maze_pending_respawn.hpp"
+#include "dynamic_agent_state.hpp"
+#include "dynamic_agent_pending_respawn.hpp"
 #include "rts/navigation_demo/plane_nav_mesh_drawer.hpp"
 #include "rts/scene/scene.hpp"
 #include "rts/godot_wrapper/godot_world.hpp"
@@ -30,9 +30,9 @@ namespace rts
         Rgba gate_closed_color;
         Rgba gate_open_color;
         vector<DynamicGateState> dynamic_gates;
-        Random maze_runtime_random;
-        vector<MazeAgentState> maze_agents;
-        vector<MazePendingRespawn> maze_pending_respawns;
+        Random dynamic_agent_random;
+        vector<DynamicAgentState> dynamic_agent_states;
+        vector<DynamicAgentPendingRespawn> dynamic_agent_pending_respawns;
         NavigationTestsScene navigation_tests_scene;
         int plane_mesh_instance_index;
 
@@ -85,10 +85,6 @@ namespace rts
             Float2 &out_center,
             Float3 &out_size,
             float &out_rotation);
-        void update_random_dynamic_agents(
-            NavigationSystem &navigation_system,
-            MultimeshesSystem &multimeshes_system,
-            float delta);
         void update_dynamic_gates(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
@@ -104,18 +100,27 @@ namespace rts
         void sync_streaming_tile_obstacles(
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system);
-        Float2 sample_maze_spawn_position(
+        Float2 sample_dynamic_spawn_position(
+            const DynamicAgentSpawnerDefinition &spawner_definition,
             float agent_radius,
             NavMesh &nav_mesh);
-        Float2 sample_maze_escape_destination(int escape_side);
-        void spawn_maze_agent(
-            int group_index,
+        Float2 sample_dynamic_destination(
+            const DynamicAgentSpawnerDefinition &spawner_definition);
+        void spawn_dynamic_agent(
+            int spawner_index,
+            int group_id,
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system);
-        void create_maze_agents(
+        void create_all_dynamic_agents(
+            int dynamic_group_base,
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system);
-        void update_maze_agents(
+        void remove_agents_by_mask(
+            const vector<int> &new_indices,
+            int new_count,
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system);
+        void update_dynamic_agents(
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system,
             float delta);
@@ -172,8 +177,6 @@ namespace rts
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system,
             int number_to_spawn,
-            int agent_type,
-            bool add_random_dynamic_agent,
             int group_id);
         void create_circular_spawner_agents(
             ManualAgentCircularSpawner &manual_agent_circular_spawner,
