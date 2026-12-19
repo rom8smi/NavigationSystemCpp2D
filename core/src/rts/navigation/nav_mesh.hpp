@@ -128,6 +128,7 @@ namespace rts
         GetNearestWalkablePositionResult GetNearestWalkablePosition(Float2 position, float epsilon);
         Float2 FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 lowestHCostNodePosition, Float2 target);
         bool CanPointsBeReachedInStraightLine(Float2 a, Float2 b);
+        bool CanPointsBeReachedInStraightLine(Float2 a, Float2 b, int start_triangle_hint, int target_triangle_hint);
     };
 }
 

@@ -1,6 +1,7 @@
 #include "hierarchical_group_crowd_solver.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/spatial_particle_utils.hpp"
+#include "rts/math/vector_utils.hpp"
 #include "rts/debug/debug.hpp"
 
 namespace rts
@@ -22,6 +23,7 @@ namespace rts
         last_agents_count = 0;
         last_moving_agents_count = 0;
         active_groups_count = 0;
+        ungrouped_sync_full_needed = true;
     }
 
     void HierarchicalGroupCrowdSolver::Reset()
@@ -49,11 +51,29 @@ namespace rts
         temp_next_sorted_agents.clear();
         temp_stack.clear();
         temp_remaining_lengths.clear();
+        temp_moving_indices.clear();
+        temp_base_clusters.clear();
+        temp_parent_clusters.clear();
+        temp_rebase_stack.clear();
+        temp_matched_prev.clear();
+        temp_best_prev.clear();
+        temp_best_dist.clear();
+        temp_tail_waypoints.clear();
+        temp_opp_min.clear();
+        temp_opp_max.clear();
+        temp_block_min.clear();
+        temp_block_max.clear();
+        temp_group_planned_vel.clear();
+        temp_group_planned_dir.clear();
+        temp_group_planned_speed.clear();
+        ungrouped_moving_indices.clear();
+        ungrouped_sync_full_needed = true;
         agent_cached_steer_target.clear();
         agent_cached_steer_group.clear();
         agent_cached_steer_wp.clear();
         agent_cached_steer_step.clear();
         agent_cached_los_blocked_count.clear();
+        agent_cached_steer_mode.clear();
         agent_individual_until_step.clear();
     }
 
@@ -164,6 +184,16 @@ namespace rts
         const Float2 &target,
         NavMesh &nav_mesh)
     {
+        return CanReachTargetCleanly(origin, target, -1, -1, nav_mesh);
+    }
+
+    bool HierarchicalGroupCrowdSolver::CanReachTargetCleanly(
+        const Float2 &origin,
+        const Float2 &target,
+        int start_triangle_hint,
+        int target_triangle_hint,
+        NavMesh &nav_mesh)
+    {
         Float2 to_target = target - origin;
         float len_sqr = to_target.length_squared();
         Float2 pulled = target;
@@ -173,7 +203,27 @@ namespace rts
             float pull_dist = MathUtils::min(0.05f, len * 0.25f);
             pulled = target - to_target * (pull_dist / len);
         }
-        return nav_mesh.CanPointsBeReachedInStraightLine(origin, pulled);
+        return nav_mesh.CanPointsBeReachedInStraightLine(origin, pulled, start_triangle_hint, target_triangle_hint);
+    }
+
+    int HierarchicalGroupCrowdSolver::FindWalkableTriangleWithHint(
+        const Float2 &point,
+        int hint_triangle,
+        NavMesh &nav_mesh)
+    {
+        int walk_count = nav_mesh.trianglesWalkability.size();
+        if (hint_triangle >= 0 && hint_triangle < walk_count && nav_mesh.trianglesWalkability[hint_triangle] == -1)
+        {
+            int tri_base = 3 * hint_triangle;
+            Float2 p0 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[tri_base]];
+            Float2 p1 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[tri_base + 1]];
+            Float2 p2 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[tri_base + 2]];
+            if (VectorUtils::PointInTriangle(point, p0, p1, p2))
+            {
+                return hint_triangle;
+            }
+        }
+        return nav_mesh.FindWalkableTriangleForPoint(point);
     }
 
     Float2 HierarchicalGroupCrowdSolver::SnapPointToWalkableAgentPosition(
@@ -577,6 +627,7 @@ namespace rts
         agent_cached_steer_wp.resize(agents_count);
         agent_cached_steer_step.resize(agents_count);
         agent_cached_los_blocked_count.resize(agents_count);
+        agent_cached_steer_mode.resize(agents_count);
         agent_individual_until_step.resize(agents_count);
         for (int i = 0; i < agents_count; i++)
         {
@@ -587,6 +638,7 @@ namespace rts
                 agent_cached_steer_group[i] = -1;
                 agent_cached_steer_wp[i] = -1;
                 agent_cached_steer_step[i] = -1000;
+                agent_cached_steer_mode[i] = 0;
                 agent_individual_until_step[i] = 0;
             }
         }
@@ -594,8 +646,8 @@ namespace rts
         temp_positions.resize(agents_count);
         temp_headings.resize(agents_count);
         temp_destinations.resize(agents_count);
-        vector<int> moving_indices;
-        moving_indices.reserve(agents_count);
+        temp_moving_indices.clear();
+        temp_moving_indices.reserve(agents_count);
 
         float avg_agent_radius = 0.5f;
         float radius_sum = 0.0f;
@@ -605,26 +657,36 @@ namespace rts
         {
             int type_idx = agents[i].agentTypeIndex;
             bool is_static = (type_idx < 0 || type_idx >= agent_types_count || agent_types[type_idx].isStatic);
-            temp_positions[i] = agent_positions[i];
-            temp_destinations[i] = agents[i].destination;
-            Float2 to_dest = agents[i].destination - agent_positions[i];
-            Float2 travel_heading = (agents[i].pathVelocity.length_squared() > 0.25f)
-                ? SafeNormalize(agents[i].pathVelocity)
-                : SafeNormalize(to_dest);
-            temp_headings[i] = travel_heading;
-
             bool is_moving =
                 !is_static &&
                 (agents[i].followingPath || agents[i].destinationUpdateNeeded);
-            bool keep_individual =
-                (current_step < agent_individual_until_step[i] &&
-                 agents[i].followingPath &&
-                 agents[i].waypoints.size() > 0);
-            if (is_moving && !keep_individual)
+            if (is_moving)
             {
-                moving_indices.push_back(i);
-                radius_sum += agent_types[type_idx].radius;
-                dynamic_radius_count++;
+                bool keep_individual =
+                    (current_step < agent_individual_until_step[i] &&
+                     agents[i].followingPath &&
+                     agents[i].waypoints.size() > 0);
+                if (!keep_individual)
+                {
+                    temp_positions[i] = agent_positions[i];
+                    temp_destinations[i] = agents[i].destination;
+                    float pv_len_sqr = agents[i].pathVelocity.length_squared();
+                    if (pv_len_sqr >= 0.96f && pv_len_sqr <= 1.04f)
+                    {
+                        temp_headings[i] = agents[i].pathVelocity;
+                    }
+                    else if (pv_len_sqr > 0.25f)
+                    {
+                        temp_headings[i] = agents[i].pathVelocity * (1.0f / MathUtils::sqrt(pv_len_sqr));
+                    }
+                    else
+                    {
+                        temp_headings[i] = SafeNormalize(agents[i].destination - agent_positions[i]);
+                    }
+                    temp_moving_indices.push_back(i);
+                    radius_sum += agent_types[type_idx].radius;
+                    dynamic_radius_count++;
+                }
             }
         }
 
@@ -633,17 +695,18 @@ namespace rts
             avg_agent_radius = radius_sum / (float)dynamic_radius_count;
         }
 
-        int moving_count = moving_indices.size();
+        int moving_count = temp_moving_indices.size();
         last_moving_agents_count = moving_count;
         if (moving_count == 0)
         {
+            ungrouped_sync_full_needed = true;
             last_rebuild_step = current_step;
             return;
         }
 
         // Level 1: spatial + heading + destination + wall-aware clustering of individual agents
-        sorted_agent_indices = moving_indices;
-        vector<SpatialParticleCluster> base_clusters;
+        sorted_agent_indices = temp_moving_indices;
+        temp_base_clusters.clear();
         float base_radius = MathUtils::max(12.0f, avg_agent_radius * 22.0f);
         float max_dest_dist = MathUtils::max(14.0f, avg_agent_radius * 26.0f);
         int level1_max_size = MathUtils::clamp(moving_count / 64, branching_factor, 36);
@@ -656,14 +719,14 @@ namespace rts
             base_radius,
             0.72f,
             max_dest_dist,
-            base_clusters);
+            temp_base_clusters);
 
         int level1_start = 0;
-        int base_clusters_count = base_clusters.size();
+        int base_clusters_count = temp_base_clusters.size();
         for (int c = 0; c < base_clusters_count; c++)
         {
-            int slice_start = base_clusters[c].member_start;
-            int slice_count = base_clusters[c].member_count;
+            int slice_start = temp_base_clusters[c].member_start;
+            int slice_count = temp_base_clusters[c].member_count;
             int sub_start = slice_start;
             int processed = 0;
             int max_split_iters = slice_count * 2 + 4;
@@ -694,7 +757,12 @@ namespace rts
                             float dist_sqr = (cand_pos - seed_pos).length_squared();
                             if (dist_sqr > 9.0f)
                             {
-                                compatible = CanReachTargetCleanly(seed_pos, cand_pos, nav_mesh);
+                                compatible = CanReachTargetCleanly(
+                                    seed_pos,
+                                    cand_pos,
+                                    seed_tri,
+                                    agents[cand_agent].current_triangle,
+                                    nav_mesh);
                             }
                         }
                     }
@@ -798,6 +866,13 @@ namespace rts
                 node.yield_right_dir = Float2(0.0f, 0.0f);
                 node.yield_pull_offset = 0.0f;
                 node.last_path_build_step = -1000;
+                node.inherited_from_persistent_id = -1;
+                node.centroid_triangle = nav_mesh.FindWalkableTriangleForPoint(centroid);
+                node.active_wp_triangle = -1;
+                node.active_next_wp_triangle = -1;
+                node.last_string_pull_detour = centroid;
+                node.last_string_pull_wp_start = -1;
+                node.last_string_pull_had_detour = false;
                 nodes.push_back(node);
 
                 sub_start = write_pos;
@@ -839,7 +914,7 @@ namespace rts
                 temp_indices[k] = k;
             }
 
-            vector<SpatialParticleCluster> parent_clusters;
+            temp_parent_clusters.clear();
             SpatialParticleUtils::build_spatial_clusters(
                 temp_positions,
                 temp_headings,
@@ -849,18 +924,18 @@ namespace rts
                 level_radius,
                 0.78f,
                 max_dest_dist * 1.4f,
-                parent_clusters);
+                temp_parent_clusters);
 
             int cur_level_start = nodes.size();
             temp_next_sorted_agents.clear();
             temp_next_sorted_agents.reserve(moving_count);
             int merged_nodes_with_children = 0;
 
-            int parent_clusters_count = parent_clusters.size();
+            int parent_clusters_count = temp_parent_clusters.size();
             for (int pc = 0; pc < parent_clusters_count; pc++)
             {
-                int p_start = parent_clusters[pc].member_start;
-                int p_count = parent_clusters[pc].member_count;
+                int p_start = temp_parent_clusters[pc].member_start;
+                int p_count = temp_parent_clusters[pc].member_count;
                 int p_end = p_start + p_count;
                 int sub_start = p_start;
                 int max_split_iters = p_count * 2 + 4;
@@ -882,7 +957,12 @@ namespace rts
                         bool compatible = (nodes[cand_node].walkable_region_id == seed_region);
                         if (compatible && seed_region != -1)
                         {
-                            compatible = CanReachTargetCleanly(seed_centroid, nodes[cand_node].centroid, nav_mesh);
+                            compatible = CanReachTargetCleanly(
+                                seed_centroid,
+                                nodes[cand_node].centroid,
+                                nodes[seed_node].centroid_triangle,
+                                nodes[cand_node].centroid_triangle,
+                                nav_mesh);
                         }
                         if (compatible)
                         {
@@ -989,6 +1069,13 @@ namespace rts
                     parent_node.yield_right_dir = Float2(0.0f, 0.0f);
                     parent_node.yield_pull_offset = 0.0f;
                     parent_node.last_path_build_step = -1000;
+                    parent_node.inherited_from_persistent_id = -1;
+                    parent_node.centroid_triangle = nav_mesh.FindWalkableTriangleForPoint(centroid);
+                    parent_node.active_wp_triangle = -1;
+                    parent_node.active_next_wp_triangle = -1;
+                    parent_node.last_string_pull_detour = centroid;
+                    parent_node.last_string_pull_wp_start = -1;
+                    parent_node.last_string_pull_had_detour = false;
                     nodes.push_back(parent_node);
 
                     if (group_children_count > 1)
@@ -1025,19 +1112,19 @@ namespace rts
                 }
             }
             int total_nodes_count = cur_level_start;
-            vector<int> rebase_stack;
-            rebase_stack.reserve(total_nodes_count);
+            temp_rebase_stack.clear();
+            temp_rebase_stack.reserve(total_nodes_count);
             for (int k = 0; k < prev_level_count; k++)
             {
-                rebase_stack.push_back(prev_level_start + k);
+                temp_rebase_stack.push_back(prev_level_start + k);
             }
             int stack_iters = 0;
             int max_stack_iters = total_nodes_count * 2 + 64;
-            while (rebase_stack.size() > 0 && stack_iters < max_stack_iters)
+            while (temp_rebase_stack.size() > 0 && stack_iters < max_stack_iters)
             {
                 stack_iters++;
-                int parent_idx = rebase_stack[rebase_stack.size() - 1];
-                rebase_stack.pop_back();
+                int parent_idx = temp_rebase_stack[temp_rebase_stack.size() - 1];
+                temp_rebase_stack.pop_back();
                 if (nodes[parent_idx].child_count > 0 && nodes[parent_idx].child_start >= 0)
                 {
                     int cur_offset = nodes[parent_idx].agent_start;
@@ -1050,7 +1137,7 @@ namespace rts
                         cur_offset += nodes[ch].agent_count;
                         if (nodes[ch].child_count > 0)
                         {
-                            rebase_stack.push_back(ch);
+                            temp_rebase_stack.push_back(ch);
                         }
                     }
                 }
@@ -1067,6 +1154,7 @@ namespace rts
 
         SelectActiveSteeringGroups(nav_mesh, nav_mesh_changed);
         MatchTemporalPersistence(nav_mesh, nav_mesh_changed);
+        ungrouped_sync_full_needed = true;
         last_rebuild_step = current_step;
     }
 
@@ -1115,7 +1203,7 @@ namespace rts
                     should_refine = true;
                 }
 
-                if (!should_refine && nav_mesh.FindWalkableTriangleForPoint(nodes[node_idx].centroid) == -1)
+                if (!should_refine && nodes[node_idx].centroid_triangle == -1)
                 {
                     should_refine = true;
                 }
@@ -1127,7 +1215,12 @@ namespace rts
                     for (int k = 0; k < cc; k++)
                     {
                         int ch = child_node_indices[cs + k];
-                        if (!CanReachTargetCleanly(nodes[node_idx].centroid, nodes[ch].centroid, nav_mesh))
+                        if (!CanReachTargetCleanly(
+                                nodes[node_idx].centroid,
+                                nodes[ch].centroid,
+                                nodes[node_idx].centroid_triangle,
+                                nodes[ch].centroid_triangle,
+                                nav_mesh))
                         {
                             should_refine = true;
                             break;
@@ -1171,7 +1264,12 @@ namespace rts
                                             {
                                                 float near_corner_prox = r_sum * 1.5f + 8.0f;
                                                 if (dist_sqr < near_corner_prox * near_corner_prox ||
-                                                    CanReachTargetCleanly(nodes[node_idx].centroid, nodes[other_idx].centroid, nav_mesh))
+                                                    CanReachTargetCleanly(
+                                                        nodes[node_idx].centroid,
+                                                        nodes[other_idx].centroid,
+                                                        nodes[node_idx].centroid_triangle,
+                                                        nodes[other_idx].centroid_triangle,
+                                                        nav_mesh))
                                                 {
                                                     should_refine = true;
                                                     break;
@@ -1199,7 +1297,7 @@ namespace rts
                 }
             }
             else if (nodes[node_idx].agent_count >= min_group_size &&
-                     nav_mesh.FindWalkableTriangleForPoint(nodes[node_idx].centroid) != -1)
+                     nodes[node_idx].centroid_triangle != -1)
             {
                 nodes[node_idx].is_active_steering_group = true;
                 active_group_indices.push_back(node_idx);
@@ -1234,16 +1332,13 @@ namespace rts
         int prev_count = previous_groups.size();
         int active_count = active_group_indices.size();
 
-        vector<int> matched_prev_for_cur;
-        vector<int> best_prev_for_cur;
-        vector<float> best_dist_for_cur;
-        matched_prev_for_cur.resize(active_count);
-        best_prev_for_cur.resize(active_count);
-        best_dist_for_cur.resize(active_count);
+        temp_matched_prev.resize(active_count);
+        temp_best_prev.resize(active_count);
+        temp_best_dist.resize(active_count);
 
         for (int i = 0; i < active_count; i++)
         {
-            matched_prev_for_cur[i] = -1;
+            temp_matched_prev[i] = -1;
             int node_idx = active_group_indices[i];
             int best_prev = -1;
             float best_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
@@ -1271,8 +1366,8 @@ namespace rts
                 }
             }
 
-            best_prev_for_cur[i] = best_prev;
-            best_dist_for_cur[i] = best_dist_sqr;
+            temp_best_prev[i] = best_prev;
+            temp_best_dist[i] = best_dist_sqr;
         }
 
         int match_iters = 0;
@@ -1284,11 +1379,11 @@ namespace rts
             float pick_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
             for (int i = 0; i < active_count; i++)
             {
-                if (matched_prev_for_cur[i] == -1 && best_prev_for_cur[i] != -1)
+                if (temp_matched_prev[i] == -1 && temp_best_prev[i] != -1)
                 {
-                    if (best_dist_for_cur[i] < pick_dist_sqr)
+                    if (temp_best_dist[i] < pick_dist_sqr)
                     {
-                        pick_dist_sqr = best_dist_for_cur[i];
+                        pick_dist_sqr = temp_best_dist[i];
                         pick_i = i;
                     }
                 }
@@ -1298,13 +1393,13 @@ namespace rts
                 break;
             }
 
-            int pick_p = best_prev_for_cur[pick_i];
-            matched_prev_for_cur[pick_i] = pick_p;
+            int pick_p = temp_best_prev[pick_i];
+            temp_matched_prev[pick_i] = pick_p;
             previous_groups[pick_p].matched = true;
 
             for (int j = 0; j < active_count; j++)
             {
-                if (matched_prev_for_cur[j] == -1 && best_prev_for_cur[j] == pick_p)
+                if (temp_matched_prev[j] == -1 && temp_best_prev[j] == pick_p)
                 {
                     int node_idx = active_group_indices[j];
                     int best_prev = -1;
@@ -1331,8 +1426,8 @@ namespace rts
                             }
                         }
                     }
-                    best_prev_for_cur[j] = best_prev;
-                    best_dist_for_cur[j] = best_dist_sqr;
+                    temp_best_prev[j] = best_prev;
+                    temp_best_dist[j] = best_dist_sqr;
                 }
             }
         }
@@ -1344,8 +1439,8 @@ namespace rts
         for (int i = 0; i < active_count; i++)
         {
             int node_idx = active_group_indices[i];
-            int best_prev = matched_prev_for_cur[i];
-            float best_dist_sqr = best_dist_for_cur[i];
+            int best_prev = temp_matched_prev[i];
+            float best_dist_sqr = temp_best_dist[i];
 
             if (best_prev != -1)
             {
@@ -1442,6 +1537,7 @@ namespace rts
 
                     if (best_inherit != -1)
                     {
+                        nodes[node_idx].inherited_from_persistent_id = previous_groups[best_inherit].persistent_id;
                         nodes[node_idx].has_valid_path = true;
                         nodes[node_idx].path_failed = false;
                         nodes[node_idx].detour_side = previous_groups[best_inherit].detour_side;
@@ -1480,7 +1576,8 @@ namespace rts
     void HierarchicalGroupCrowdSolver::UpdateActiveGroupsLive(
         vector<Agent> &agents,
         vector<Float2> &agent_positions,
-        vector<AgentType> &agent_types)
+        vector<AgentType> &agent_types,
+        NavMesh &nav_mesh)
     {
         int active_count = active_group_indices.size();
         int agents_count = agents.size();
@@ -1493,6 +1590,7 @@ namespace rts
             int a_start = nodes[node_idx].agent_start;
             int a_count = nodes[node_idx].agent_count;
             Float2 group_dest = nodes[node_idx].destination;
+            bool sync_group_agent_flags = nodes[node_idx].has_valid_path || !nodes[node_idx].path_failed;
 
             Float2 sum_pos = Float2(0.0f, 0.0f);
             Float2 sum_vel = Float2(0.0f, 0.0f);
@@ -1521,14 +1619,32 @@ namespace rts
                     {
                         agent_to_active_group[a] = -1;
                         agents[a].destinationUpdateNeeded = true;
+                        ungrouped_moving_indices.push_back(a);
                     }
                     else
                     {
+                        if (sync_group_agent_flags)
+                        {
+                            agents[a].followingPath = true;
+                            agents[a].destinationUpdateNeeded = false;
+                            agents[a].searchPathLater = false;
+                        }
                         sum_pos = sum_pos + agent_positions[a];
                         sum_vel = sum_vel + agents[a].finalVelocity;
-                        Float2 live_heading = (agents[a].pathVelocity.length_squared() > 0.25f)
-                            ? SafeNormalize(agents[a].pathVelocity)
-                            : SafeNormalize(agents[a].destination - agent_positions[a]);
+                        float pv_len_sqr = agents[a].pathVelocity.length_squared();
+                        Float2 live_heading = Float2(0.0f, 0.0f);
+                        if (pv_len_sqr >= 0.96f && pv_len_sqr <= 1.04f)
+                        {
+                            live_heading = agents[a].pathVelocity;
+                        }
+                        else if (pv_len_sqr > 0.25f)
+                        {
+                            live_heading = agents[a].pathVelocity * (1.0f / MathUtils::sqrt(pv_len_sqr));
+                        }
+                        else
+                        {
+                            live_heading = SafeNormalize(agents[a].destination - agent_positions[a]);
+                        }
                         sum_head = sum_head + live_heading;
                         sum_dest = sum_dest + agents[a].destination;
                         radius_sum += agent_types[type_idx].radius;
@@ -1542,6 +1658,7 @@ namespace rts
                 float inv = 1.0f / (float)alive_count;
                 Float2 centroid = sum_pos * inv;
                 nodes[node_idx].centroid = centroid;
+                nodes[node_idx].centroid_triangle = FindWalkableTriangleWithHint(centroid, nodes[node_idx].centroid_triangle, nav_mesh);
                 nodes[node_idx].average_velocity = sum_vel * inv;
                 nodes[node_idx].desired_heading = SafeNormalize(sum_head);
                 nodes[node_idx].destination = sum_dest * inv;
@@ -1641,6 +1758,7 @@ namespace rts
                         nodes[node_idx].has_valid_path = false;
                         nodes[node_idx].path_failed = true;
                         nodes[node_idx].is_active_steering_group = false;
+                        ungrouped_sync_full_needed = true;
 
                         int start_region = GetWalkableRegionForPoint(nodes[node_idx].centroid, nav_mesh);
                         int end_region = GetWalkableRegionForPoint(nodes[node_idx].destination, nav_mesh);
@@ -1685,6 +1803,8 @@ namespace rts
                             {
                                 nodes[node_idx].current_static_waypoint++;
                                 nodes[node_idx].active_waypoints.clear();
+                                nodes[node_idx].active_wp_triangle = -1;
+                                nodes[node_idx].active_next_wp_triangle = -1;
                             }
                         }
                     }
@@ -1698,72 +1818,156 @@ namespace rts
             int agent_types_count = agent_types.size();
             int map_count = agent_to_active_group.size();
             int nodes_count = nodes.size();
-            for (int i = 0; i < agents_count; i++)
+
+            if (ungrouped_sync_full_needed)
             {
-                int type_idx = agents[i].agentTypeIndex;
-                bool is_static = (type_idx < 0 || type_idx >= agent_types_count || agent_types[type_idx].isStatic);
-                if (!is_static &&
-                    (agents[i].followingPath || agents[i].destinationUpdateNeeded))
+                ungrouped_moving_indices.clear();
+                for (int i = 0; i < agents_count; i++)
                 {
-                    if (IsGroupSteeredAgent(i))
+                    int type_idx = agents[i].agentTypeIndex;
+                    bool is_static = (type_idx < 0 || type_idx >= agent_types_count || agent_types[type_idx].isStatic);
+                    if (!is_static &&
+                        (agents[i].followingPath || agents[i].destinationUpdateNeeded))
                     {
-                        agents[i].followingPath = true;
-                        agents[i].destinationUpdateNeeded = false;
-                        agents[i].searchPathLater = false;
-                    }
-                    else
-                    {
-                        bool is_pending_group = false;
-                        if (i < map_count)
+                        if (IsGroupSteeredAgent(i))
                         {
-                            int g_idx = agent_to_active_group[i];
-                            if (g_idx >= 0 && g_idx < nodes_count)
-                            {
-                                is_pending_group =
-                                    nodes[g_idx].is_active_steering_group &&
-                                    !nodes[g_idx].has_valid_path &&
-                                    !nodes[g_idx].path_failed;
-                            }
+                            agents[i].followingPath = true;
+                            agents[i].destinationUpdateNeeded = false;
+                            agents[i].searchPathLater = false;
                         }
-                        if (!is_pending_group && agents[i].followingPath && !agents[i].searchPathLater)
+                        else
                         {
-                            int wp_count = agents[i].waypoints.size();
-                            bool stale_single_wp =
-                                (wp_count == 1) &&
-                                ((agents[i].waypoints[0] - agents[i].destination).length_squared() > 900.0f);
-                            if (stale_single_wp)
+                            ungrouped_moving_indices.push_back(i);
+                            bool is_pending_group = false;
+                            if (i < map_count)
                             {
-                                agents[i].waypoints.clear();
-                                agents[i].currentWaypointIndex = 0;
-                                agents[i].destinationUpdateNeeded = true;
+                                int g_idx = agent_to_active_group[i];
+                                if (g_idx >= 0 && g_idx < nodes_count)
+                                {
+                                    is_pending_group =
+                                        nodes[g_idx].is_active_steering_group &&
+                                        !nodes[g_idx].has_valid_path &&
+                                        !nodes[g_idx].path_failed;
+                                }
                             }
-                            else if (wp_count == 0 ||
-                                     agents[i].currentWaypointIndex < 0 ||
-                                     agents[i].currentWaypointIndex >= wp_count)
+                            if (!is_pending_group && agents[i].followingPath && !agents[i].searchPathLater)
                             {
-                                agents[i].destinationUpdateNeeded = true;
+                                int wp_count = agents[i].waypoints.size();
+                                bool stale_single_wp =
+                                    (wp_count == 1) &&
+                                    ((agents[i].waypoints[0] - agents[i].destination).length_squared() > 900.0f);
+                                if (stale_single_wp)
+                                {
+                                    agents[i].waypoints.clear();
+                                    agents[i].currentWaypointIndex = 0;
+                                    agents[i].destinationUpdateNeeded = true;
+                                }
+                                else if (wp_count == 0 ||
+                                         agents[i].currentWaypointIndex < 0 ||
+                                         agents[i].currentWaypointIndex >= wp_count)
+                                {
+                                    agents[i].destinationUpdateNeeded = true;
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
-
-        // Cache remaining static path lengths for corridor yielding priority
-        temp_remaining_lengths.resize(active_count);
-        for (int i = 0; i < active_count; i++)
-        {
-            int node_idx = active_group_indices[i];
-            if (nodes[node_idx].has_valid_path)
-            {
-                temp_remaining_lengths[i] = ComputeRemainingPathLength(
-                    nodes[node_idx].centroid,
-                    nodes[node_idx].static_waypoints,
-                    nodes[node_idx].current_static_waypoint);
+                ungrouped_sync_full_needed = false;
             }
             else
             {
-                temp_remaining_lengths[i] = 0.0f;
+                int ungrouped_count = ungrouped_moving_indices.size();
+                int write_idx = 0;
+                for (int u = 0; u < ungrouped_count; u++)
+                {
+                    int i = ungrouped_moving_indices[u];
+                    if (i >= 0 && i < agents_count)
+                    {
+                        int type_idx = agents[i].agentTypeIndex;
+                        bool is_static = (type_idx < 0 || type_idx >= agent_types_count || agent_types[type_idx].isStatic);
+                        if (!is_static &&
+                            (agents[i].followingPath || agents[i].destinationUpdateNeeded))
+                        {
+                            if (IsGroupSteeredAgent(i))
+                            {
+                                agents[i].followingPath = true;
+                                agents[i].destinationUpdateNeeded = false;
+                                agents[i].searchPathLater = false;
+                            }
+                            else
+                            {
+                                ungrouped_moving_indices[write_idx] = i;
+                                write_idx++;
+                                bool is_pending_group = false;
+                                if (i < map_count)
+                                {
+                                    int g_idx = agent_to_active_group[i];
+                                    if (g_idx >= 0 && g_idx < nodes_count)
+                                    {
+                                        is_pending_group =
+                                            nodes[g_idx].is_active_steering_group &&
+                                            !nodes[g_idx].has_valid_path &&
+                                            !nodes[g_idx].path_failed;
+                                    }
+                                }
+                                if (!is_pending_group && agents[i].followingPath && !agents[i].searchPathLater)
+                                {
+                                    int wp_count = agents[i].waypoints.size();
+                                    bool stale_single_wp =
+                                        (wp_count == 1) &&
+                                        ((agents[i].waypoints[0] - agents[i].destination).length_squared() > 900.0f);
+                                    if (stale_single_wp)
+                                    {
+                                        agents[i].waypoints.clear();
+                                        agents[i].currentWaypointIndex = 0;
+                                        agents[i].destinationUpdateNeeded = true;
+                                    }
+                                    else if (wp_count == 0 ||
+                                             agents[i].currentWaypointIndex < 0 ||
+                                             agents[i].currentWaypointIndex >= wp_count)
+                                    {
+                                        agents[i].destinationUpdateNeeded = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ungrouped_moving_indices.resize(write_idx);
+            }
+        }
+
+        // Lazy remaining static path lengths for corridor yielding priority + precomputed planned velocities
+        temp_remaining_lengths.resize(active_count);
+        temp_group_planned_vel.resize(active_count);
+        temp_group_planned_dir.resize(active_count);
+        temp_group_planned_speed.resize(active_count);
+        for (int i = 0; i < active_count; i++)
+        {
+            temp_remaining_lengths[i] = -1.0f;
+            int node_idx = active_group_indices[i];
+            if (nodes[node_idx].is_active_steering_group && nodes[node_idx].has_valid_path)
+            {
+                Float2 p_vel = GetPlannedGroupVelocity(nodes[node_idx]);
+                float p_speed_sqr = p_vel.length_squared();
+                temp_group_planned_vel[i] = p_vel;
+                if (p_speed_sqr > 1e-8f)
+                {
+                    float p_speed = MathUtils::sqrt(p_speed_sqr);
+                    temp_group_planned_speed[i] = p_speed;
+                    temp_group_planned_dir[i] = p_vel * (1.0f / p_speed);
+                }
+                else
+                {
+                    temp_group_planned_speed[i] = 0.0f;
+                    temp_group_planned_dir[i] = Float2(0.0f, 0.0f);
+                }
+            }
+            else
+            {
+                temp_group_planned_vel[i] = Float2(0.0f, 0.0f);
+                temp_group_planned_dir[i] = Float2(0.0f, 0.0f);
+                temp_group_planned_speed[i] = 0.0f;
             }
         }
 
@@ -1850,10 +2054,10 @@ namespace rts
                                     float quick_max = nodes[node_a].effective_radius + nodes[node_b].effective_radius + 120.0f;
                                     if (dest_diff_sqr > 16.0f && dist_sqr <= quick_max * quick_max)
                                     {
-                                        Float2 vel_b = GetPlannedGroupVelocity(nodes[node_b]);
+                                        Float2 vel_b = temp_group_planned_vel[j];
 
                                         Float2 dir_a = SafeNormalize(vel_a);
-                                        Float2 dir_b = SafeNormalize(vel_b);
+                                        Float2 dir_b = temp_group_planned_dir[j];
                                         float dir_dot = dir_a.x * dir_b.x + dir_a.y * dir_b.y;
 
                                         // Focus on genuinely opposing and steep crossing encounters
@@ -1864,7 +2068,7 @@ namespace rts
                                             float t_horizon = MathUtils::clamp(combined_r * 2.2f / speed_a + 1.5f, 2.0f, 8.0f);
 
                                             float cur_dist = MathUtils::sqrt(dist_sqr);
-                                            float max_check_dist = avoid_dist + (speed_a + vel_b.length()) * t_horizon;
+                                            float max_check_dist = avoid_dist + (speed_a + temp_group_planned_speed[j]) * t_horizon;
 
                                             // Only react to groups ahead of us
                                             if (cur_dist <= max_check_dist && rel_pos.dot(fwd) > -nodes[node_b].effective_radius)
@@ -1915,7 +2119,12 @@ namespace rts
                                                         is_better = true;
                                                     }
 
-                                                    if (is_better && CanReachTargetCleanly(nodes[node_a].centroid, nodes[node_b].centroid, nav_mesh))
+                                                    if (is_better && CanReachTargetCleanly(
+                                                            nodes[node_a].centroid,
+                                                            nodes[node_b].centroid,
+                                                            nodes[node_a].centroid_triangle,
+                                                            nodes[node_b].centroid_triangle,
+                                                            nav_mesh))
                                                     {
                                                         best_t_cpa = t_cpa;
                                                         best_dist_cpa = dist_cpa;
@@ -1970,13 +2179,12 @@ namespace rts
                                 float min_passable_gap = MathUtils::max(3.5f, nodes[node_a].effective_radius * 1.05f);
                                 float opp_fwd_max = base_fwd_b + nodes[node_b].effective_radius;
 
-                                Float2 vel_b_ref = GetPlannedGroupVelocity(nodes[node_b]);
-                                Float2 dir_b_ref = SafeNormalize(vel_b_ref);
+                                Float2 dir_b_ref = temp_group_planned_dir[best_other_slot];
 
-                                vector<float> opp_min;
-                                vector<float> opp_max;
-                                opp_min.push_back(base_lat_b - nodes[node_b].effective_radius);
-                                opp_max.push_back(base_lat_b + nodes[node_b].effective_radius);
+                                temp_opp_min.clear();
+                                temp_opp_max.clear();
+                                temp_opp_min.push_back(base_lat_b - nodes[node_b].effective_radius);
+                                temp_opp_max.push_back(base_lat_b + nodes[node_b].effective_radius);
                                 if (nodes[node_b].has_locked_detour)
                                 {
                                     Float2 rel_lock_b = nodes[node_b].locked_detour_point - nodes[node_a].centroid;
@@ -1984,8 +2192,8 @@ namespace rts
                                     if (fwd_lock_b > 0.0f && fwd_lock_b <= direct_dist + 10.0f)
                                     {
                                         float lat_lock_b = rel_lock_b.dot(right_vec);
-                                        opp_min.push_back(lat_lock_b - nodes[node_b].effective_radius);
-                                        opp_max.push_back(lat_lock_b + nodes[node_b].effective_radius);
+                                        temp_opp_min.push_back(lat_lock_b - nodes[node_b].effective_radius);
+                                        temp_opp_max.push_back(lat_lock_b + nodes[node_b].effective_radius);
                                     }
                                 }
 
@@ -1999,8 +2207,8 @@ namespace rts
                                             float dest_diff_k_sqr = (nodes[node_a].destination - nodes[node_k].destination).length_squared();
                                             if (dest_diff_k_sqr > 16.0f)
                                             {
-                                                Float2 vel_k = GetPlannedGroupVelocity(nodes[node_k]);
-                                                Float2 dir_k = SafeNormalize(vel_k);
+                                                Float2 vel_k = temp_group_planned_vel[k];
+                                                Float2 dir_k = temp_group_planned_dir[k];
                                                 float dir_dot_with_b = dir_k.x * dir_b_ref.x + dir_k.y * dir_b_ref.y;
                                                 if (dir_dot_with_b > 0.5f)
                                                 {
@@ -2010,8 +2218,8 @@ namespace rts
                                                     float max_fwd_sep = (nodes[node_b].effective_radius + nodes[node_k].effective_radius) * 2.5f + 16.0f;
                                                     if (MathUtils::abs(fwd_k - base_fwd_b) <= max_fwd_sep)
                                                     {
-                                                        opp_min.push_back(lat_k - nodes[node_k].effective_radius);
-                                                        opp_max.push_back(lat_k + nodes[node_k].effective_radius);
+                                                        temp_opp_min.push_back(lat_k - nodes[node_k].effective_radius);
+                                                        temp_opp_max.push_back(lat_k + nodes[node_k].effective_radius);
                                                     }
                                                     if (nodes[node_k].has_locked_detour)
                                                     {
@@ -2020,8 +2228,8 @@ namespace rts
                                                         if (fwd_lock_k > 0.0f && fwd_lock_k <= direct_dist + 10.0f)
                                                         {
                                                             float lat_lock_k = rel_lock_k.dot(right_vec);
-                                                            opp_min.push_back(lat_lock_k - nodes[node_k].effective_radius);
-                                                            opp_max.push_back(lat_lock_k + nodes[node_k].effective_radius);
+                                                            temp_opp_min.push_back(lat_lock_k - nodes[node_k].effective_radius);
+                                                            temp_opp_max.push_back(lat_lock_k + nodes[node_k].effective_radius);
                                                         }
                                                     }
                                                     if (fwd_k > -nodes[node_k].effective_radius &&
@@ -2037,17 +2245,17 @@ namespace rts
                                 }
 
                                 // Sort intervals by min_lat ascending (insertion sort, bounded)
-                                int opp_count = opp_min.size();
+                                int opp_count = temp_opp_min.size();
                                 for (int m = 1; m < opp_count; m++)
                                 {
-                                    float key_min = opp_min[m];
-                                    float key_max = opp_max[m];
+                                    float key_min = temp_opp_min[m];
+                                    float key_max = temp_opp_max[m];
                                     int pos = m;
                                     int shift_iters = 0;
-                                    while (pos > 0 && opp_min[pos - 1] > key_min && shift_iters < opp_count + 2)
+                                    while (pos > 0 && temp_opp_min[pos - 1] > key_min && shift_iters < opp_count + 2)
                                     {
-                                        opp_min[pos] = opp_min[pos - 1];
-                                        opp_max[pos] = opp_max[pos - 1];
+                                        temp_opp_min[pos] = temp_opp_min[pos - 1];
+                                        temp_opp_max[pos] = temp_opp_max[pos - 1];
                                         pos--;
                                         shift_iters++;
                                     }
@@ -2055,43 +2263,43 @@ namespace rts
                                     {
                                         Debug::log("HierarchicalGroupCrowdSolver::UpdateGroupPathsAndEncounters exceeded max interval sort shifts.");
                                     }
-                                    opp_min[pos] = key_min;
-                                    opp_max[pos] = key_max;
+                                    temp_opp_min[pos] = key_min;
+                                    temp_opp_max[pos] = key_max;
                                 }
 
                                 // Merge overlapping / too-narrow intervals into disjoint opposing blocks
-                                vector<float> block_min;
-                                vector<float> block_max;
+                                temp_block_min.clear();
+                                temp_block_max.clear();
                                 for (int m = 0; m < opp_count; m++)
                                 {
-                                    float clamped_min = MathUtils::max(-max_sym_reach, opp_min[m]);
-                                    float clamped_max = MathUtils::min(max_sym_reach, opp_max[m]);
+                                    float clamped_min = MathUtils::max(-max_sym_reach, temp_opp_min[m]);
+                                    float clamped_max = MathUtils::min(max_sym_reach, temp_opp_max[m]);
                                     if (clamped_max >= -max_sym_reach && clamped_min <= max_sym_reach && clamped_min <= clamped_max)
                                     {
-                                        int b_count = block_min.size();
+                                        int b_count = temp_block_min.size();
                                         if (b_count == 0)
                                         {
-                                            block_min.push_back(clamped_min);
-                                            block_max.push_back(clamped_max);
+                                            temp_block_min.push_back(clamped_min);
+                                            temp_block_max.push_back(clamped_max);
                                         }
-                                        else if (clamped_min <= block_max[b_count - 1] + min_passable_gap)
+                                        else if (clamped_min <= temp_block_max[b_count - 1] + min_passable_gap)
                                         {
-                                            if (clamped_max > block_max[b_count - 1])
+                                            if (clamped_max > temp_block_max[b_count - 1])
                                             {
-                                                block_max[b_count - 1] = clamped_max;
+                                                temp_block_max[b_count - 1] = clamped_max;
                                             }
                                         }
                                         else
                                         {
-                                            block_min.push_back(clamped_min);
-                                            block_max.push_back(clamped_max);
+                                            temp_block_min.push_back(clamped_min);
+                                            temp_block_max.push_back(clamped_max);
                                         }
                                     }
                                 }
 
-                                int blocks_count = block_min.size();
-                                float overall_min_lat = (blocks_count > 0) ? block_min[0] : MathUtils::max(-max_sym_reach, base_lat_b - nodes[node_b].effective_radius);
-                                float overall_max_lat = (blocks_count > 0) ? block_max[blocks_count - 1] : MathUtils::min(max_sym_reach, base_lat_b + nodes[node_b].effective_radius);
+                                int blocks_count = temp_block_min.size();
+                                float overall_min_lat = (blocks_count > 0) ? temp_block_min[0] : MathUtils::max(-max_sym_reach, base_lat_b - nodes[node_b].effective_radius);
+                                float overall_max_lat = (blocks_count > 0) ? temp_block_max[blocks_count - 1] : MathUtils::min(max_sym_reach, base_lat_b + nodes[node_b].effective_radius);
 
                                 float min_offset = nodes[node_a].effective_radius + 3.0f;
                                 float right_offset = MathUtils::max(min_offset, overall_max_lat + nodes[node_a].effective_radius + 2.5f);
@@ -2177,7 +2385,7 @@ namespace rts
                                     gap_centers.reserve(gaps_count);
                                     for (int g = 0; g < gaps_count; g++)
                                     {
-                                        gap_centers.push_back(0.5f * (block_max[g] + block_min[g + 1]));
+                                        gap_centers.push_back(0.5f * (temp_block_max[g] + temp_block_min[g + 1]));
                                     }
                                     for (int g = 1; g < gaps_count; g++)
                                     {
@@ -2246,8 +2454,8 @@ namespace rts
                                                 float dest_diff_k_sqr = (nodes[node_a].destination - nodes[node_k].destination).length_squared();
                                                 if (dest_diff_k_sqr > 16.0f)
                                                 {
-                                                    Float2 vel_k = GetPlannedGroupVelocity(nodes[node_k]);
-                                                    Float2 dir_k = SafeNormalize(vel_k);
+                                                    Float2 vel_k = temp_group_planned_vel[k];
+                                                    Float2 dir_k = temp_group_planned_dir[k];
                                                     float dir_dot_ak = dir_k.x * dir_a_plan.x + dir_k.y * dir_a_plan.y;
                                                     if (dir_dot_ak < 0.15f)
                                                     {
@@ -2385,6 +2593,20 @@ namespace rts
                                         nodes[node_a].yield_steps < max_yield_steps &&
                                         nodes[node_a].yield_cooldown_steps == 0)
                                     {
+                                        if (temp_remaining_lengths[i] < 0.0f)
+                                        {
+                                            temp_remaining_lengths[i] = ComputeRemainingPathLength(
+                                                nodes[node_a].centroid,
+                                                nodes[node_a].static_waypoints,
+                                                nodes[node_a].current_static_waypoint);
+                                        }
+                                        if (temp_remaining_lengths[best_other_slot] < 0.0f)
+                                        {
+                                            temp_remaining_lengths[best_other_slot] = ComputeRemainingPathLength(
+                                                nodes[node_b].centroid,
+                                                nodes[node_b].static_waypoints,
+                                                nodes[node_b].current_static_waypoint);
+                                        }
                                         float rem_a = temp_remaining_lengths[i];
                                         float rem_b = temp_remaining_lengths[best_other_slot];
                                         float diff = MathUtils::abs(rem_a - rem_b);
@@ -2526,34 +2748,74 @@ namespace rts
                         }
                     }
 
-                    if (nodes[node_a].detour_blend > 0.01f)
-                    {
-                        vector<Float2> tail_waypoints;
-                        tail_waypoints.reserve(wp_count - wp_start);
-                        for (int w = wp_start; w < wp_count; w++)
-                        {
-                            tail_waypoints.push_back(nodes[node_a].static_waypoints[w]);
-                        }
-                        StringPullWaypoints(nodes[node_a].active_detour_point, tail_waypoints, nav_mesh);
+                    bool has_detour_blend = (nodes[node_a].detour_blend > 0.01f);
+                    bool need_rebuild_active_wps =
+                        nodes[node_a].active_waypoints.size() == 0 ||
+                        wp_start != nodes[node_a].last_string_pull_wp_start ||
+                        has_detour_blend != nodes[node_a].last_string_pull_had_detour ||
+                        (has_detour_blend &&
+                         (nodes[node_a].active_detour_point - nodes[node_a].last_string_pull_detour).length_squared() > 0.0025f);
 
-                        nodes[node_a].active_waypoints.clear();
-                        nodes[node_a].active_waypoints.push_back(nodes[node_a].active_detour_point);
-                        int tail_count = tail_waypoints.size();
-                        for (int w = 0; w < tail_count; w++)
-                        {
-                            nodes[node_a].active_waypoints.push_back(tail_waypoints[w]);
-                        }
-                        nodes[node_a].current_active_waypoint = 0;
-                    }
-                    else
+                    if (need_rebuild_active_wps)
                     {
-                        nodes[node_a].active_waypoints.clear();
-                        for (int w = wp_start; w < wp_count; w++)
+                        if (has_detour_blend)
                         {
-                            nodes[node_a].active_waypoints.push_back(nodes[node_a].static_waypoints[w]);
+                            temp_tail_waypoints.clear();
+                            temp_tail_waypoints.reserve(wp_count - wp_start);
+                            for (int w = wp_start; w < wp_count; w++)
+                            {
+                                temp_tail_waypoints.push_back(nodes[node_a].static_waypoints[w]);
+                            }
+                            StringPullWaypoints(nodes[node_a].active_detour_point, temp_tail_waypoints, nav_mesh);
+
+                            nodes[node_a].active_waypoints.clear();
+                            nodes[node_a].active_waypoints.push_back(nodes[node_a].active_detour_point);
+                            int tail_count = temp_tail_waypoints.size();
+                            for (int w = 0; w < tail_count; w++)
+                            {
+                                nodes[node_a].active_waypoints.push_back(temp_tail_waypoints[w]);
+                            }
+                            nodes[node_a].current_active_waypoint = 0;
                         }
-                        nodes[node_a].current_active_waypoint = 0;
+                        else
+                        {
+                            nodes[node_a].active_waypoints.clear();
+                            for (int w = wp_start; w < wp_count; w++)
+                            {
+                                nodes[node_a].active_waypoints.push_back(nodes[node_a].static_waypoints[w]);
+                            }
+                            nodes[node_a].current_active_waypoint = 0;
+                        }
+                        nodes[node_a].last_string_pull_detour = nodes[node_a].active_detour_point;
+                        nodes[node_a].last_string_pull_wp_start = wp_start;
+                        nodes[node_a].last_string_pull_had_detour = has_detour_blend;
+                        nodes[node_a].active_wp_triangle = -1;
+                        nodes[node_a].active_next_wp_triangle = -1;
                     }
+
+                    if (nodes[node_a].active_wp_triangle == -1 && nodes[node_a].active_waypoints.size() > 0)
+                    {
+                        nodes[node_a].active_wp_triangle = nav_mesh.FindWalkableTriangleForPoint(nodes[node_a].active_waypoints[0]);
+                        nodes[node_a].active_next_wp_triangle = (nodes[node_a].active_waypoints.size() > 1)
+                            ? nav_mesh.FindWalkableTriangleForPoint(nodes[node_a].active_waypoints[1])
+                            : -1;
+                    }
+                }
+
+                // Refresh cached planned velocity so later groups in this step see updated detours immediately
+                Float2 updated_vel = GetPlannedGroupVelocity(nodes[node_a]);
+                float updated_speed_sqr = updated_vel.length_squared();
+                temp_group_planned_vel[i] = updated_vel;
+                if (updated_speed_sqr > 1e-8f)
+                {
+                    float updated_speed = MathUtils::sqrt(updated_speed_sqr);
+                    temp_group_planned_speed[i] = updated_speed;
+                    temp_group_planned_dir[i] = updated_vel * (1.0f / updated_speed);
+                }
+                else
+                {
+                    temp_group_planned_speed[i] = 0.0f;
+                    temp_group_planned_dir[i] = Float2(0.0f, 0.0f);
                 }
             }
         }
@@ -2596,7 +2858,7 @@ namespace rts
         }
         else
         {
-            UpdateActiveGroupsLive(agents, agent_positions, agent_types);
+            UpdateActiveGroupsLive(agents, agent_positions, agent_types, nav_mesh);
         }
 
         UpdateGroupPathsAndEncounters(agents, agent_types, pathfinding, nav_mesh, nav_mesh_changed);
@@ -2667,81 +2929,20 @@ namespace rts
         }
 
         Float2 base_wp = nodes[node_idx].active_waypoints[wp_idx];
+        bool is_detour_wp = (wp_idx == 0 && (nodes[node_idx].has_locked_detour || nodes[node_idx].detour_blend > 0.01f));
+        bool has_detour_active = (nodes[node_idx].has_locked_detour || nodes[node_idx].detour_blend > 0.01f);
 
-        // Per-agent corner lookahead so front agents smoothly turn corners without waiting for centroid
-        if (wp_idx + 1 < wp_count)
+        // Immediate close direct approach (O(1), no raycast)
+        if (dist_to_dest_sqr <= 9.0f)
         {
-            Float2 next_wp = nodes[node_idx].active_waypoints[wp_idx + 1];
-            float dist_to_base_sqr = (base_wp - position).length_squared();
-            bool is_detour_wp = (wp_idx == 0 && (nodes[node_idx].has_locked_detour || nodes[node_idx].detour_blend > 0.01f));
-            if (is_detour_wp)
+            if ((int)agent.waypoints.size() != 1)
             {
-                Float2 seg_after = next_wp - base_wp;
-                float passed = (position - base_wp).dot(seg_after);
-                if (dist_to_base_sqr <= 4.0f ||
-                    (passed > 0.0f && CanReachTargetCleanly(position, next_wp, nav_mesh)))
-                {
-                    wp_idx++;
-                    base_wp = next_wp;
-                }
+                agent.waypoints.resize(1);
             }
-            else if (dist_to_base_sqr <= 1.44f ||
-                     (dist_to_base_sqr <= 64.0f && CanReachTargetCleanly(position, next_wp, nav_mesh)))
-            {
-                wp_idx++;
-                base_wp = next_wp;
-            }
-        }
-
-        // Direct final approach when close to own destination (staggered LOS check)
-        if (dist_to_dest_sqr <= 64.0f)
-        {
-            if (dist_to_dest_sqr <= 9.0f || CanReachTargetCleanly(position, effective_goal, nav_mesh))
-            {
-                if ((int)agent.waypoints.size() != 1)
-                {
-                    agent.waypoints.resize(1);
-                }
-                agent.waypoints[0] = effective_goal;
-                agent.currentWaypointIndex = 0;
-                agent.pathVelocity = SafeNormalize(to_own_dest);
-                return true;
-            }
-        }
-
-        // Fan out to personal destination on the final group leg
-        if (wp_idx == wp_count - 1 &&
-            !nodes[node_idx].destination_snapped &&
-            (agent.destination - base_wp).length_squared() > 0.25f)
-        {
-            if (CanReachTargetCleanly(position, agent.destination, nav_mesh))
-            {
-                if ((int)agent.waypoints.size() != 1)
-                {
-                    agent.waypoints.resize(1);
-                }
-                agent.waypoints[0] = agent.destination;
-                agent.currentWaypointIndex = 0;
-                agent.pathVelocity = SafeNormalize(to_own_dest);
-                return true;
-            }
-            else
-            {
-                agent_to_active_group[agent_index] = -1;
-                if (agent_index < (int)agent_individual_until_step.size())
-                {
-                    agent_individual_until_step[agent_index] = current_step + 90;
-                }
-                agent.destinationUpdateNeeded = true;
-                agent.followingPath = true;
-                if (agent.waypoints.size() > 0)
-                {
-                    agent.waypoints.clear();
-                }
-                agent.currentWaypointIndex = 0;
-                agent.pathVelocity = SafeNormalize(base_wp - position);
-                return true;
-            }
+            agent.waypoints[0] = effective_goal;
+            agent.currentWaypointIndex = 0;
+            agent.pathVelocity = SafeNormalize(to_own_dest);
+            return true;
         }
 
         // Tight-corridor yielding: hug right wall lane with gentle forward creep (never full stop)
@@ -2764,49 +2965,211 @@ namespace rts
             return true;
         }
 
+        int persistent_id = nodes[node_idx].persistent_id;
+        int max_steer_cache_steps = has_detour_active ? 6 : 14;
+        int wp_cache_key =
+            nodes[node_idx].current_static_waypoint * 256 +
+            wp_count * 16 +
+            wp_idx +
+            (has_detour_active ? 65536 : 0);
+        int cache_size = agent_cached_steer_group.size();
+        bool cache_matches = false;
+        bool same_phase_refresh = false;
+        if (agent_index < cache_size)
+        {
+            int cached_g = agent_cached_steer_group[agent_index];
+            bool group_matches =
+                (cached_g == persistent_id) ||
+                (!has_detour_active &&
+                 nodes[node_idx].inherited_from_persistent_id != -1 &&
+                 cached_g == nodes[node_idx].inherited_from_persistent_id);
+            if (group_matches && agent_cached_steer_wp[agent_index] == wp_cache_key)
+            {
+                same_phase_refresh = true;
+                if (agent.wall_contact_steps < 2 &&
+                    (current_step - agent_cached_steer_step[agent_index]) < max_steer_cache_steps)
+                {
+                    cache_matches = true;
+                }
+            }
+        }
+
         bool on_final_shared_leg =
             (wp_idx == wp_count - 1) &&
             (nodes[node_idx].destination_snapped || (agent.destination - base_wp).length_squared() <= 0.25f) &&
             (dist_to_dest_sqr <= 25.0f * 25.0f);
 
-        int persistent_id = nodes[node_idx].persistent_id;
-        int wp_cache_key = nodes[node_idx].current_static_waypoint * 256 + wp_count * 16 + wp_idx;
-
-        // Reuse cached per-agent steering target between staggered LOS refreshes
-        int max_steer_cache_steps = (nodes[node_idx].detour_blend > 0.01f) ? 6 : 12;
-        bool cache_matches =
-            agent_index < (int)agent_cached_steer_group.size() &&
-            agent_cached_steer_group[agent_index] == persistent_id &&
-            agent_cached_steer_wp[agent_index] == wp_cache_key &&
-            agent.wall_contact_steps < 2 &&
-            (current_step - agent_cached_steer_step[agent_index]) < max_steer_cache_steps;
-
+        // Reuse cached per-agent steering target before running any visibility raycasts
         if (cache_matches)
         {
+            unsigned char mode = agent_cached_steer_mode[agent_index];
             Float2 cached_target = agent_cached_steer_target[agent_index];
-            Float2 to_cached = cached_target - position;
-            if (to_cached.length_squared() > 2.25f)
+            if (mode == 1)
             {
-                if (on_final_shared_leg)
+                bool goal_matches = ((cached_target - effective_goal).length_squared() <= 0.01f);
+                if (!nodes[node_idx].destination_snapped)
+                {
+                    goal_matches = ((cached_target - agent.destination).length_squared() <= 0.01f);
+                }
+                if (goal_matches)
                 {
                     if ((int)agent.waypoints.size() != 1)
                     {
                         agent.waypoints.resize(1);
                     }
-                    agent.waypoints[0] = effective_goal;
+                    agent.waypoints[0] = cached_target;
+                    agent.currentWaypointIndex = 0;
+                    agent.pathVelocity = SafeNormalize(cached_target - position);
+                    return true;
                 }
-                else
+            }
+            else
+            {
+                float dist_to_base_sqr = (base_wp - position).length_squared();
+                bool close_to_detour_wp = is_detour_wp && dist_to_base_sqr <= 4.0f;
+                bool close_to_corner_wp = (mode == 0) && (wp_idx + 1 < wp_count) && dist_to_base_sqr <= 1.44f;
+                Float2 to_cached = cached_target - position;
+                if (!close_to_detour_wp && !close_to_corner_wp && to_cached.length_squared() > 2.25f)
                 {
-                    if (agent.waypoints.size() > 0)
+                    if (on_final_shared_leg)
                     {
-                        agent.waypoints.clear();
+                        if ((int)agent.waypoints.size() != 1)
+                        {
+                            agent.waypoints.resize(1);
+                        }
+                        agent.waypoints[0] = effective_goal;
                     }
+                    else
+                    {
+                        if (agent.waypoints.size() > 0)
+                        {
+                            agent.waypoints.clear();
+                        }
+                    }
+                    agent.currentWaypointIndex = 0;
+                    agent.pathVelocity = SmoothPathDirection(agent.pathVelocity, SafeNormalize(to_cached), agent.wall_contact_steps);
+                    return true;
                 }
+            }
+        }
+
+        int base_wp_tri = -1;
+        int next_wp_tri = -1;
+        if (wp_idx == 0)
+        {
+            base_wp_tri = nodes[node_idx].active_wp_triangle;
+            next_wp_tri = nodes[node_idx].active_next_wp_triangle;
+        }
+        else if (wp_idx == 1)
+        {
+            base_wp_tri = nodes[node_idx].active_next_wp_triangle;
+        }
+
+        bool used_corner_lookahead = false;
+        // Per-agent corner lookahead so front agents smoothly turn corners without waiting for centroid
+        if (wp_idx + 1 < wp_count)
+        {
+            Float2 next_wp = nodes[node_idx].active_waypoints[wp_idx + 1];
+            float dist_to_base_sqr = (base_wp - position).length_squared();
+            if (is_detour_wp)
+            {
+                Float2 seg_after = next_wp - base_wp;
+                float passed = (position - base_wp).dot(seg_after);
+                if (dist_to_base_sqr <= 4.0f ||
+                    (passed > 0.0f && CanReachTargetCleanly(position, next_wp, agent.current_triangle, next_wp_tri, nav_mesh)))
+                {
+                    wp_idx++;
+                    base_wp = next_wp;
+                    base_wp_tri = next_wp_tri;
+                    used_corner_lookahead = true;
+                }
+            }
+            else if (dist_to_base_sqr <= 1.44f ||
+                     (dist_to_base_sqr <= 64.0f && CanReachTargetCleanly(position, next_wp, agent.current_triangle, next_wp_tri, nav_mesh)))
+            {
+                wp_idx++;
+                base_wp = next_wp;
+                base_wp_tri = next_wp_tri;
+                used_corner_lookahead = true;
+            }
+        }
+
+        // Direct final approach when close to own destination (cached above)
+        if (dist_to_dest_sqr <= 64.0f)
+        {
+            if (CanReachTargetCleanly(position, effective_goal, agent.current_triangle, -1, nav_mesh))
+            {
+                if ((int)agent.waypoints.size() != 1)
+                {
+                    agent.waypoints.resize(1);
+                }
+                agent.waypoints[0] = effective_goal;
                 agent.currentWaypointIndex = 0;
-                agent.pathVelocity = SmoothPathDirection(agent.pathVelocity, SafeNormalize(to_cached), agent.wall_contact_steps);
+                agent.pathVelocity = SafeNormalize(to_own_dest);
+                if (agent_index < cache_size)
+                {
+                    agent_cached_steer_target[agent_index] = effective_goal;
+                    agent_cached_steer_group[agent_index] = persistent_id;
+                    agent_cached_steer_wp[agent_index] = wp_cache_key;
+                    agent_cached_steer_step[agent_index] = same_phase_refresh
+                        ? current_step
+                        : (current_step - (agent_index % max_steer_cache_steps));
+                    agent_cached_steer_mode[agent_index] = 1;
+                }
                 return true;
             }
         }
+
+        // Fan out to personal destination on the final group leg (cached above)
+        if (wp_idx == wp_count - 1 &&
+            !nodes[node_idx].destination_snapped &&
+            (agent.destination - base_wp).length_squared() > 0.25f)
+        {
+            if (CanReachTargetCleanly(position, agent.destination, agent.current_triangle, -1, nav_mesh))
+            {
+                if ((int)agent.waypoints.size() != 1)
+                {
+                    agent.waypoints.resize(1);
+                }
+                agent.waypoints[0] = agent.destination;
+                agent.currentWaypointIndex = 0;
+                agent.pathVelocity = SafeNormalize(to_own_dest);
+                if (agent_index < cache_size)
+                {
+                    agent_cached_steer_target[agent_index] = agent.destination;
+                    agent_cached_steer_group[agent_index] = persistent_id;
+                    agent_cached_steer_wp[agent_index] = wp_cache_key;
+                    agent_cached_steer_step[agent_index] = same_phase_refresh
+                        ? current_step
+                        : (current_step - (agent_index % max_steer_cache_steps));
+                    agent_cached_steer_mode[agent_index] = 1;
+                }
+                return true;
+            }
+            else
+            {
+                agent_to_active_group[agent_index] = -1;
+                ungrouped_moving_indices.push_back(agent_index);
+                if (agent_index < (int)agent_individual_until_step.size())
+                {
+                    agent_individual_until_step[agent_index] = current_step + 90;
+                }
+                agent.destinationUpdateNeeded = true;
+                agent.followingPath = true;
+                if (agent.waypoints.size() > 0)
+                {
+                    agent.waypoints.clear();
+                }
+                agent.currentWaypointIndex = 0;
+                agent.pathVelocity = SafeNormalize(base_wp - position);
+                return true;
+            }
+        }
+
+        on_final_shared_leg =
+            (wp_idx == wp_count - 1) &&
+            (nodes[node_idx].destination_snapped || (agent.destination - base_wp).length_squared() <= 0.25f) &&
+            (dist_to_dest_sqr <= 25.0f * 25.0f);
 
         Float2 seg_dir = SafeNormalize(base_wp - nodes[node_idx].centroid);
         if (seg_dir.x == 0.0f && seg_dir.y == 0.0f)
@@ -2827,7 +3190,7 @@ namespace rts
             if (MathUtils::abs(clamped_lat) > 1.5f)
             {
                 Float2 lane_candidate = base_wp + perp * clamped_lat;
-                if (CanReachTargetCleanly(position, lane_candidate, nav_mesh))
+                if (CanReachTargetCleanly(position, lane_candidate, agent.current_triangle, base_wp_tri, nav_mesh))
                 {
                     steer_target = lane_candidate;
                     target_reachable = true;
@@ -2838,7 +3201,7 @@ namespace rts
         // Corner-trailing rescue before detaching stragglers to individual A*
         if (!target_reachable)
         {
-            if (CanReachTargetCleanly(position, base_wp, nav_mesh))
+            if (CanReachTargetCleanly(position, base_wp, agent.current_triangle, base_wp_tri, nav_mesh))
             {
                 steer_target = base_wp;
                 target_reachable = true;
@@ -2850,7 +3213,7 @@ namespace rts
             if (prev_idx >= 0 && prev_idx < (int)nodes[node_idx].static_waypoints.size())
             {
                 Float2 prev_wp = nodes[node_idx].static_waypoints[prev_idx];
-                if (CanReachTargetCleanly(position, prev_wp, nav_mesh))
+                if (CanReachTargetCleanly(position, prev_wp, agent.current_triangle, -1, nav_mesh))
                 {
                     steer_target = prev_wp;
                     target_reachable = true;
@@ -2869,7 +3232,8 @@ namespace rts
             if (should_detach)
             {
                 agent_to_active_group[agent_index] = -1;
-                if (agent_index < (int)agent_cached_steer_group.size())
+                ungrouped_moving_indices.push_back(agent_index);
+                if (agent_index < cache_size)
                 {
                     agent_cached_steer_group[agent_index] = -1;
                 }
@@ -2880,12 +3244,13 @@ namespace rts
                 agent.destinationUpdateNeeded = true;
                 agent.followingPath = true;
             }
-            else if (agent_index < (int)agent_cached_steer_group.size())
+            else if (agent_index < cache_size)
             {
                 agent_cached_steer_target[agent_index] = base_wp;
                 agent_cached_steer_group[agent_index] = persistent_id;
                 agent_cached_steer_wp[agent_index] = wp_cache_key;
                 agent_cached_steer_step[agent_index] = current_step - (max_steer_cache_steps - 4);
+                agent_cached_steer_mode[agent_index] = used_corner_lookahead ? 2 : 0;
             }
             if (agent.waypoints.size() > 0)
             {
@@ -2900,12 +3265,15 @@ namespace rts
             agent_cached_los_blocked_count[agent_index] = 0;
         }
 
-        if (agent_index < (int)agent_cached_steer_group.size())
+        if (agent_index < cache_size)
         {
             agent_cached_steer_target[agent_index] = steer_target;
             agent_cached_steer_group[agent_index] = persistent_id;
             agent_cached_steer_wp[agent_index] = wp_cache_key;
-            agent_cached_steer_step[agent_index] = current_step - (agent_index % (max_steer_cache_steps / 2));
+            agent_cached_steer_step[agent_index] = same_phase_refresh
+                ? current_step
+                : (current_step - (agent_index % max_steer_cache_steps));
+            agent_cached_steer_mode[agent_index] = used_corner_lookahead ? 2 : 0;
         }
 
         if (on_final_shared_leg)

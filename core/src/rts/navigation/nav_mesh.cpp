@@ -1436,10 +1436,29 @@ namespace rts
 
     bool NavMesh::CanPointsBeReachedInStraightLine(Float2 a, Float2 b)
     {
+        return CanPointsBeReachedInStraightLine(a, b, -1, -1);
+    }
+
+    bool NavMesh::CanPointsBeReachedInStraightLine(Float2 a, Float2 b, int start_triangle_hint, int target_triangle_hint)
+    {
+        int walkability_count = trianglesWalkability.size();
         Float2 segment = b - a;
         float segmentLengthSqr = segment.length_squared();
         if (segmentLengthSqr <= 1e-8f)
         {
+            if (start_triangle_hint >= 0 &&
+                start_triangle_hint < walkability_count &&
+                trianglesWalkability[start_triangle_hint] == -1)
+            {
+                int hint_base = 3 * start_triangle_hint;
+                Float2 h0 = allPoints[delaunator.triangles[hint_base]];
+                Float2 h1 = allPoints[delaunator.triangles[hint_base + 1]];
+                Float2 h2 = allPoints[delaunator.triangles[hint_base + 2]];
+                if (VectorUtils::PointInTriangle(a, h0, h1, h2))
+                {
+                    return true;
+                }
+            }
             return FindWalkableTriangleForPoint(a) != -1;
         }
 
@@ -1449,15 +1468,61 @@ namespace rts
         Float2 a1 = a + direction;
         Float2 b1 = b - direction;
 
-        int triangleToVisit = FindTriangleForPoint(a1);
-        int targetTriangle = FindTriangleForPoint(b1);
+        int triangleToVisit = -1;
+        if (start_triangle_hint >= 0 &&
+            start_triangle_hint < walkability_count &&
+            trianglesWalkability[start_triangle_hint] == -1)
+        {
+            int hint_base = 3 * start_triangle_hint;
+            Float2 h0 = allPoints[delaunator.triangles[hint_base]];
+            Float2 h1 = allPoints[delaunator.triangles[hint_base + 1]];
+            Float2 h2 = allPoints[delaunator.triangles[hint_base + 2]];
+            if (VectorUtils::PointInTriangle(a1, h0, h1, h2))
+            {
+                triangleToVisit = start_triangle_hint;
+            }
+        }
+        if (triangleToVisit == -1)
+        {
+            triangleToVisit = FindTriangleForPoint(a1);
+        }
 
-        if (triangleToVisit == -1 || targetTriangle == -1)
+        if (triangleToVisit == -1 || trianglesWalkability[triangleToVisit] != -1)
         {
             return false;
         }
 
-        if (trianglesWalkability[triangleToVisit] != -1 || trianglesWalkability[targetTriangle] != -1)
+        {
+            int start_base = 3 * triangleToVisit;
+            Float2 s0 = allPoints[delaunator.triangles[start_base]];
+            Float2 s1 = allPoints[delaunator.triangles[start_base + 1]];
+            Float2 s2 = allPoints[delaunator.triangles[start_base + 2]];
+            if (VectorUtils::PointInTriangle(b1, s0, s1, s2))
+            {
+                return true;
+            }
+        }
+
+        int targetTriangle = -1;
+        if (target_triangle_hint >= 0 &&
+            target_triangle_hint < walkability_count &&
+            trianglesWalkability[target_triangle_hint] == -1)
+        {
+            int hint_base = 3 * target_triangle_hint;
+            Float2 h0 = allPoints[delaunator.triangles[hint_base]];
+            Float2 h1 = allPoints[delaunator.triangles[hint_base + 1]];
+            Float2 h2 = allPoints[delaunator.triangles[hint_base + 2]];
+            if (VectorUtils::PointInTriangle(b1, h0, h1, h2))
+            {
+                targetTriangle = target_triangle_hint;
+            }
+        }
+        if (targetTriangle == -1)
+        {
+            targetTriangle = FindTriangleForPoint(b1);
+        }
+
+        if (targetTriangle == -1 || trianglesWalkability[targetTriangle] != -1)
         {
             return false;
         }

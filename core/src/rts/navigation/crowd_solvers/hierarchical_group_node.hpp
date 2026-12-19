@@ -50,6 +50,13 @@ namespace rts
         Float2 yield_right_dir;
         float yield_pull_offset;
         int last_path_build_step;
+        int inherited_from_persistent_id;
+        int centroid_triangle;
+        int active_wp_triangle;
+        int active_next_wp_triangle;
+        Float2 last_string_pull_detour;
+        int last_string_pull_wp_start;
+        bool last_string_pull_had_detour;
     };
 }
 

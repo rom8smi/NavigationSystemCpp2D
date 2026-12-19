@@ -2,6 +2,7 @@
 #define RTS_HIERARCHICAL_GROUP_CROWD_SOLVER_HPP
 
 #include "rts/math/float2.hpp"
+#include "rts/math/spatial_particle_cluster.hpp"
 #include <vector>
 #include "../agent.hpp"
 #include "../agent_type.hpp"
@@ -48,12 +49,30 @@ namespace rts
         vector<int> temp_next_sorted_agents;
         vector<int> temp_stack;
         vector<float> temp_remaining_lengths;
+        vector<int> temp_moving_indices;
+        vector<SpatialParticleCluster> temp_base_clusters;
+        vector<SpatialParticleCluster> temp_parent_clusters;
+        vector<int> temp_rebase_stack;
+        vector<int> temp_matched_prev;
+        vector<int> temp_best_prev;
+        vector<float> temp_best_dist;
+        vector<Float2> temp_tail_waypoints;
+        vector<float> temp_opp_min;
+        vector<float> temp_opp_max;
+        vector<float> temp_block_min;
+        vector<float> temp_block_max;
+        vector<Float2> temp_group_planned_vel;
+        vector<Float2> temp_group_planned_dir;
+        vector<float> temp_group_planned_speed;
+        vector<int> ungrouped_moving_indices;
+        bool ungrouped_sync_full_needed;
 
         vector<Float2> agent_cached_steer_target;
         vector<int> agent_cached_steer_group;
         vector<int> agent_cached_steer_wp;
         vector<int> agent_cached_steer_step;
         vector<int> agent_cached_los_blocked_count;
+        vector<unsigned char> agent_cached_steer_mode;
         vector<int> agent_individual_until_step;
 
         HierarchicalGroupCrowdSolver();
@@ -74,7 +93,8 @@ namespace rts
         void UpdateActiveGroupsLive(
             vector<Agent> &agents,
             vector<Float2> &agent_positions,
-            vector<AgentType> &agent_types);
+            vector<AgentType> &agent_types,
+            NavMesh &nav_mesh);
         void UpdateGroupPathsAndEncounters(
             vector<Agent> &agents,
             vector<AgentType> &agent_types,
@@ -140,6 +160,13 @@ namespace rts
         static int GetWalkableRegionForAgent(const Agent &agent, const Float2 &point, NavMesh &nav_mesh);
         static float ComputeEffectiveRadius(int agent_count, float bounding_radius, float agent_radius);
         static bool CanReachTargetCleanly(const Float2 &origin, const Float2 &target, NavMesh &nav_mesh);
+        static bool CanReachTargetCleanly(
+            const Float2 &origin,
+            const Float2 &target,
+            int start_triangle_hint,
+            int target_triangle_hint,
+            NavMesh &nav_mesh);
+        static int FindWalkableTriangleWithHint(const Float2 &point, int hint_triangle, NavMesh &nav_mesh);
         static Float2 SnapPointToWalkableAgentPosition(
             const Float2 &point,
             const vector<Float2> &agent_positions,
