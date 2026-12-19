@@ -423,7 +423,10 @@ namespace rts
             json << "        \"corner_stuck_episodes\": " << scene_results[i].agents.corner_stuck_episodes << ",\n";
             json << "        \"corner_stuck_duration_mean_steps\": " << scene_results[i].agents.corner_stuck_duration_mean_steps << ",\n";
             json << "        \"corner_stuck_duration_max_steps\": " << scene_results[i].agents.corner_stuck_duration_max_steps << ",\n";
-            json << "        \"corner_stuck_resolved_by_repath\": " << scene_results[i].agents.corner_stuck_resolved_by_repath << "\n";
+            json << "        \"corner_stuck_resolved_by_repath\": " << scene_results[i].agents.corner_stuck_resolved_by_repath << ",\n";
+            json << "        \"premature_path_cancellation_events\": " << scene_results[i].agents.premature_path_cancellation_events << ",\n";
+            json << "        \"search_path_later_reachable_steps\": " << scene_results[i].agents.search_path_later_reachable_steps << ",\n";
+            json << "        \"search_path_later_stuck_episodes\": " << scene_results[i].agents.search_path_later_stuck_episodes << "\n";
             json << "      }\n";
             json << "    }";
         }
@@ -461,14 +464,14 @@ namespace rts
     void DebugCorrectnessNavigationSystem::print_summary_table()
     {
         printf("\n=== Navigation Correctness Summary ===\n");
-        printf("%-35s %5s %5s %6s %7s %6s %7s %7s %7s %7s %7s %7s %7s %7s %7s %6s\n",
-               "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "BndDet", "OvlpFr", "SevOvlp", "PenP95", "ClsSpd", "WoblFr", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk", "CrnrSt");
-        printf("-----------------------------------------------------------------------------------------------------------------------------------------------------------\n");
+        printf("%-35s %5s %5s %6s %7s %6s %7s %7s %7s %7s %7s %7s %7s %7s %7s %6s %6s %6s\n",
+               "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "BndDet", "OvlpFr", "SevOvlp", "PenP95", "ClsSpd", "WoblFr", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk", "CrnrSt", "Cancel", "SplStk");
+        printf("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n");
 
         int scenes_count = scene_results.size();
         for (int i = 0; i < scenes_count; i++)
         {
-            printf("%-35s %5d %5d %6.2f %7.2f %6d %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7lld %6lld\n",
+            printf("%-35s %5d %5d %6.2f %7.2f %6d %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7.3f %7lld %6lld %6lld %6lld\n",
                    scene_results[i].scene_name.c_str(),
                    scene_results[i].nav_mesh.failed_constrained_edges_count,
                    scene_results[i].nav_mesh.enclosed_pockets_count,
@@ -484,7 +487,9 @@ namespace rts
                    scene_results[i].agents.frozen_agent_step_fraction,
                    scene_results[i].agents.arrival_fraction,
                    (long long)scene_results[i].agents.agents_in_unwalkable_triangle_steps,
-                   (long long)scene_results[i].agents.corner_stuck_episodes);
+                   (long long)scene_results[i].agents.corner_stuck_episodes,
+                   (long long)scene_results[i].agents.premature_path_cancellation_events,
+                   (long long)scene_results[i].agents.search_path_later_stuck_episodes);
         }
         fflush(stdout);
     }

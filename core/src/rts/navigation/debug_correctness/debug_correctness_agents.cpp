@@ -72,6 +72,10 @@ namespace rts
         corner_stuck_duration_max_steps = 0;
         corner_stuck_resolved_by_repath = 0;
 
+        premature_path_cancellation_events = 0;
+        search_path_later_reachable_steps = 0;
+        search_path_later_stuck_episodes = 0;
+
         steps_observed = 0;
         max_dynamic_agents = 0;
         final_dynamic_agents = 0;
@@ -182,6 +186,72 @@ namespace rts
         }
     }
 
+    bool DebugCorrectnessAgents::has_settled_same_destination_neighbor(
+        int agent_index,
+        float agent_radius,
+        Float2 position,
+        Float2 destination,
+        NavigationSystem &navigation_system)
+    {
+        int agents_count = navigation_system.agents.size();
+        if (agents_count < 2 || spatial_cell_heads.size() == 0)
+        {
+            return false;
+        }
+        if (agent_index < 0 || agent_index >= (int)spatial_agent_cell_x.size() || agent_index >= (int)spatial_agent_cell_y.size())
+        {
+            return false;
+        }
+
+        int types_count = navigation_system.agentTypes.size();
+        int cell_x = spatial_agent_cell_x[agent_index];
+        int cell_y = spatial_agent_cell_y[agent_index];
+
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int target_cx = cell_x + dx;
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                int target_cy = cell_y + dy;
+                int bucket = hash_cell(target_cx, target_cy, spatial_bucket_mask);
+                int j = spatial_cell_heads[bucket];
+                int chain_steps = 0;
+
+                while (j != -1)
+                {
+                    if (chain_steps >= agents_count || j < 0 || j >= agents_count)
+                    {
+                        Debug::log("DebugCorrectnessAgents settled neighbor spatial grid chain limit reached");
+                        break;
+                    }
+                    chain_steps++;
+                    if (j != agent_index &&
+                        spatial_agent_cell_x[j] == target_cx &&
+                        spatial_agent_cell_y[j] == target_cy)
+                    {
+                        int type_j = navigation_system.agents[j].agentTypeIndex;
+                        bool static_j = (type_j >= 0 && type_j < types_count) ? navigation_system.agentTypes[type_j].isStatic : true;
+                        if (!static_j && !navigation_system.HasPath(j))
+                        {
+                            if ((navigation_system.agents[j].destination - destination).length_squared() <= 1.0f)
+                            {
+                                float radius_j = (type_j >= 0 && type_j < types_count) ? navigation_system.agentTypes[type_j].radius : 0.5f;
+                                float max_neighbor_dist = 3.0f * (agent_radius + radius_j);
+                                if ((navigation_system.agentPositions[j] - position).length_squared() <= max_neighbor_dist * max_neighbor_dist)
+                                {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    j = spatial_agent_next[j];
+                }
+            }
+        }
+
+        return false;
+    }
+
     void DebugCorrectnessAgents::close_corner_stuck_episode(
         int agent_index,
         const Agent &agent,
@@ -278,6 +348,15 @@ namespace rts
                     trackers[i].window_velocities.resize(window_cap, Float2(0.0f, 0.0f));
                 }
             }
+            else if (agents_count < previous_count)
+            {
+                for (int i = 0; i < agents_count; i++)
+                {
+                    trackers[i].previous_had_path = false;
+                    trackers[i].premature_cancel_reported = false;
+                    trackers[i].search_path_later_reachable_streak = 0;
+                }
+            }
         }
         else
         {
@@ -339,6 +418,9 @@ namespace rts
                     trackers[i].window_head = 0;
                     trackers[i].window_count = 0;
                 }
+                trackers[i].previous_had_path = false;
+                trackers[i].premature_cancel_reported = false;
+                trackers[i].search_path_later_reachable_streak = 0;
                 trackers[i].tracked_destination = navigation_system.agents[i].destination;
             }
         }
@@ -663,6 +745,99 @@ namespace rts
                 if (trackers[i].arrived)
                 {
                     step_arrived_agents++;
+                }
+
+                bool has_path_now = navigation_system.HasPath(i);
+                Float2 dest = navigation_system.agents[i].destination;
+                float agent_radius = (type_i >= 0 && type_i < types_count) ? navigation_system.agentTypes[type_i].radius : 0.5f;
+                float cancel_dist_thresh = MathUtils::max(config.arrival_distance_tolerance * 1.5f, 2.0f);
+                float stride_f = (float)(step_stride > 0 ? step_stride : 1);
+                float jump_limit = MathUtils::max(2.0f, expected_step_dist * stride_f * 3.0f);
+                bool slot_jumped = trackers[i].has_previous &&
+                                   ((pos - trackers[i].previous_position).length_squared() > jump_limit * jump_limit);
+
+                if (trackers[i].has_previous &&
+                    trackers[i].previous_had_path &&
+                    !has_path_now &&
+                    !trackers[i].premature_cancel_reported &&
+                    !trackers[i].arrived &&
+                    !slot_jumped &&
+                    dist_to_dest > cancel_dist_thresh)
+                {
+                    if (!navigation_system.navMesh.IsDestinationUnreachableOrUnwalkable(pos, dest))
+                    {
+                        Float2 pulled_dest = dest;
+                        if (dist_to_dest > 1e-4f)
+                        {
+                            float pull_dist = MathUtils::min(0.05f, dist_to_dest * 0.25f);
+                            pulled_dest = dest - Float2(to_dest.x / dist_to_dest, to_dest.y / dist_to_dest) * pull_dist;
+                        }
+                        bool has_los_to_dest = navigation_system.navMesh.CanPointsBeReachedInStraightLine(pos, pulled_dest);
+                        bool is_crowd_settled = has_los_to_dest &&
+                                                has_settled_same_destination_neighbor(i, agent_radius, pos, dest, navigation_system);
+                        if (!is_crowd_settled)
+                        {
+                            premature_path_cancellation_events++;
+                            trackers[i].premature_cancel_reported = true;
+                            if (anomalies.size() < 2000)
+                            {
+                                CorrectnessAnomaly anomaly;
+                                anomaly.category = "agent_premature_path_cancel";
+                                anomaly.scene_name = scene_name;
+                                anomaly.step = step;
+                                anomaly.severity = dist_to_dest;
+                                anomaly.detail = "agent=" + to_string(i) +
+                                                 " unit=" + to_string(navigation_system.agents[i].unitIndex) +
+                                                 " dist=" + to_string(dist_to_dest) +
+                                                 " pos=(" + to_string(pos.x) + "," + to_string(pos.y) +
+                                                 ") dest=(" + to_string(dest.x) + "," + to_string(dest.y) + ")";
+                                anomalies.push_back(anomaly);
+                            }
+                        }
+                    }
+                }
+
+                if (navigation_system.agents[i].searchPathLater &&
+                    !trackers[i].arrived &&
+                    dist_to_dest > config.arrival_distance_tolerance)
+                {
+                    if (!navigation_system.navMesh.IsDestinationUnreachableOrUnwalkable(pos, dest))
+                    {
+                        search_path_later_reachable_steps++;
+                        trackers[i].search_path_later_reachable_streak++;
+                        if (trackers[i].search_path_later_reachable_streak == 5)
+                        {
+                            search_path_later_stuck_episodes++;
+                            if (anomalies.size() < 2000)
+                            {
+                                CorrectnessAnomaly anomaly;
+                                anomaly.category = "agent_search_path_later_stuck";
+                                anomaly.scene_name = scene_name;
+                                anomaly.step = step;
+                                anomaly.severity = dist_to_dest;
+                                anomaly.detail = "agent=" + to_string(i) +
+                                                 " unit=" + to_string(navigation_system.agents[i].unitIndex) +
+                                                 " dist=" + to_string(dist_to_dest) +
+                                                 " pos=(" + to_string(pos.x) + "," + to_string(pos.y) +
+                                                 ") dest=(" + to_string(dest.x) + "," + to_string(dest.y) + ")";
+                                anomalies.push_back(anomaly);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        trackers[i].search_path_later_reachable_streak = 0;
+                    }
+                }
+                else
+                {
+                    trackers[i].search_path_later_reachable_streak = 0;
+                }
+
+                trackers[i].previous_had_path = has_path_now;
+                if (has_path_now)
+                {
+                    trackers[i].premature_cancel_reported = false;
                 }
 
                 // Repath failure counter delta
@@ -1197,5 +1372,9 @@ namespace rts
                                                       : 0.0f;
         report.corner_stuck_duration_max_steps = corner_stuck_duration_max_steps;
         report.corner_stuck_resolved_by_repath = corner_stuck_resolved_by_repath;
+
+        report.premature_path_cancellation_events = premature_path_cancellation_events;
+        report.search_path_later_reachable_steps = search_path_later_reachable_steps;
+        report.search_path_later_stuck_episodes = search_path_later_stuck_episodes;
     }
 }

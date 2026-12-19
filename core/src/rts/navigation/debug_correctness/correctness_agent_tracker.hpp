@@ -40,6 +40,9 @@ namespace rts
         Float2 corner_stuck_waypoint;
         bool corner_stuck_repath_observed;
         int unwalkable_cause;
+        bool previous_had_path;
+        bool premature_cancel_reported;
+        int search_path_later_reachable_streak;
 
         CorrectnessAgentTracker();
     };

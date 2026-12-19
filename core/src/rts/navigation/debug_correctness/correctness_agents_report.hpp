@@ -58,6 +58,10 @@ namespace rts
         int corner_stuck_duration_max_steps;
         int64_t corner_stuck_resolved_by_repath;
 
+        int64_t premature_path_cancellation_events;
+        int64_t search_path_later_reachable_steps;
+        int64_t search_path_later_stuck_episodes;
+
         CorrectnessAgentsReport();
     };
 }

@@ -32,5 +32,8 @@ namespace rts
         corner_stuck_waypoint = Float2(0.0f, 0.0f);
         corner_stuck_repath_observed = false;
         unwalkable_cause = 0;
+        previous_had_path = false;
+        premature_cancel_reported = false;
+        search_path_later_reachable_streak = 0;
     }
 }

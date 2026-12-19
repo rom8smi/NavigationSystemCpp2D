@@ -50,5 +50,8 @@ namespace rts
         corner_stuck_duration_mean_steps = 0.0f;
         corner_stuck_duration_max_steps = 0;
         corner_stuck_resolved_by_repath = 0;
+        premature_path_cancellation_events = 0;
+        search_path_later_reachable_steps = 0;
+        search_path_later_stuck_episodes = 0;
     }
 }

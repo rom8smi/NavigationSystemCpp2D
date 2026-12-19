@@ -88,6 +88,10 @@ namespace rts
         int corner_stuck_duration_max_steps;
         int64_t corner_stuck_resolved_by_repath;
 
+        int64_t premature_path_cancellation_events;
+        int64_t search_path_later_reachable_steps;
+        int64_t search_path_later_stuck_episodes;
+
         int steps_observed;
         int max_dynamic_agents;
         int final_dynamic_agents;
@@ -108,6 +112,12 @@ namespace rts
             vector<Agent> &agents,
             vector<AgentType> &agent_types,
             float cell_size);
+        bool has_settled_same_destination_neighbor(
+            int agent_index,
+            float agent_radius,
+            Float2 position,
+            Float2 destination,
+            NavigationSystem &navigation_system);
         void close_corner_stuck_episode(
             int agent_index,
             const Agent &agent,
