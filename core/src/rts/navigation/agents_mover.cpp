@@ -39,7 +39,7 @@ namespace rts
         Pathfinding &pathfinding,
         float deltaTime)
     {
-        Repath(agents, agentPositions, pathfinding, navMesh);
+        Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
         CalculatePathVelocities(agents, agentPositions, navMesh);
 
         if (agents.size() < 3)
@@ -56,11 +56,20 @@ namespace rts
     void AgentsMover::CalculatePathVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh)
     {
         int agents_count = agents.size();
-        bool use_hierarchical = (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW);
+        bool use_hierarchical_flow = (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW);
+        bool use_hierarchical_groups = (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS);
         for (int i = 0; i < agents_count; i++)
         {
-            if (!use_hierarchical ||
-                !hierarchical_crowd_solver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh))
+            bool handled = false;
+            if (use_hierarchical_flow)
+            {
+                handled = hierarchical_crowd_solver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh);
+            }
+            else if (use_hierarchical_groups)
+            {
+                handled = hierarchical_group_crowd_solver.CalculateGroupPathVelocity(i, agentPositions[i], agents[i], navMesh);
+            }
+            if (!handled)
             {
                 agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
             }
@@ -96,7 +105,8 @@ namespace rts
                 false,
                 force_walkable_check_next_step);
         }
-        else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
+        else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA ||
+                 crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS)
         {
             pbd_crowd_solver.CalculateVelocities(
                 spatial_grid,
@@ -154,7 +164,8 @@ namespace rts
                 true,
                 force_walkable_check_next_step);
         }
-        else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA)
+        else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA ||
+                 crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS)
         {
             pbd_crowd_solver.CalculateVelocities(
                 spatial_grid,
@@ -192,14 +203,24 @@ namespace rts
         force_walkable_check_next_step = false;
     }
 
-    void AgentsMover::Repath(vector<Agent> &agents, vector<Float2> &agentPositions, Pathfinding &pathfinding, NavMesh &navMesh)
+    void AgentsMover::Repath(
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
+        Pathfinding &pathfinding,
+        NavMesh &navMesh)
     {
         int repathsCount = 0;
         int agents_count = agents.size();
         int effective_max_repaths = MathUtils::max(maxRepathsCount, agents_count / 60);
 
-        if (last_crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW &&
-            crowd_solver_mode != CrowdSolverMode::HIERARCHICAL_FLOW)
+        bool leaving_flow =
+            (last_crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW &&
+             crowd_solver_mode != CrowdSolverMode::HIERARCHICAL_FLOW);
+        bool leaving_groups =
+            (last_crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS &&
+             crowd_solver_mode != CrowdSolverMode::HIERARCHICAL_GROUPS);
+        if (leaving_flow || leaving_groups)
         {
             for (int i = 0; i < agents_count; i++)
             {
@@ -216,6 +237,11 @@ namespace rts
             SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
             hierarchical_crowd_solver.PrepareMacroFlowFields(agents, agentPositions, navMesh);
         }
+        else if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS)
+        {
+            SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+            hierarchical_group_crowd_solver.PrepareGroups(agents, agentPositions, agentTypes, pathfinding, navMesh);
+        }
 
         for (int i = 0; i < agents_count; i++)
         {
@@ -230,11 +256,13 @@ namespace rts
                 agents[findPathsIndex].corner_repath_cooldown--;
             }
 
-            bool skip_astar_for_flow_agent =
-                (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW) &&
-                hierarchical_crowd_solver.IsFlowFieldAgent(findPathsIndex);
+            bool skip_astar_for_hierarchical =
+                ((crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW) &&
+                 hierarchical_crowd_solver.IsFlowFieldAgent(findPathsIndex)) ||
+                ((crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS) &&
+                 hierarchical_group_crowd_solver.IsGroupSteeredAgent(findPathsIndex));
 
-            if (!skip_astar_for_flow_agent)
+            if (!skip_astar_for_hierarchical)
             {
                 if (agents[findPathsIndex].destinationUpdateNeeded)
             {

@@ -1,0 +1,120 @@
+#ifndef RTS_HIERARCHICAL_GROUP_CROWD_SOLVER_HPP
+#define RTS_HIERARCHICAL_GROUP_CROWD_SOLVER_HPP
+
+#include "rts/math/float2.hpp"
+#include <vector>
+#include "../agent.hpp"
+#include "../agent_type.hpp"
+#include "../nav_mesh.hpp"
+#include "../pathfinding.hpp"
+#include "hierarchical_group_node.hpp"
+#include "hierarchical_group_persistence.hpp"
+
+using namespace std;
+
+namespace rts
+{
+    struct HierarchicalGroupCrowdSolver
+    {
+        int branching_factor;
+        int max_hierarchy_levels;
+        int min_group_size;
+        int rebuild_interval_steps;
+        int max_group_repaths_per_step;
+        int detour_lock_duration_steps;
+        int max_yield_steps;
+
+        int current_step;
+        int last_rebuild_step;
+        int next_persistent_id;
+        bool has_synced_nav_mesh;
+        int last_agents_count;
+        int last_moving_agents_count;
+        int active_groups_count;
+
+        vector<HierarchicalGroupNode> nodes;
+        vector<int> level_starts;
+        vector<int> level_counts;
+        vector<int> active_group_indices;
+        vector<int> sorted_agent_indices;
+        vector<int> agent_to_active_group;
+        vector<int> child_node_indices;
+        vector<HierarchicalGroupPersistence> previous_groups;
+
+        vector<Float2> temp_positions;
+        vector<Float2> temp_headings;
+        vector<Float2> temp_destinations;
+        vector<int> temp_indices;
+        vector<int> temp_next_sorted_agents;
+        vector<int> temp_stack;
+        vector<float> temp_remaining_lengths;
+
+        vector<Float2> agent_cached_steer_target;
+        vector<int> agent_cached_steer_group;
+        vector<int> agent_cached_steer_wp;
+        vector<int> agent_cached_steer_step;
+        vector<int> agent_cached_los_blocked_count;
+
+        HierarchicalGroupCrowdSolver();
+        void Reset();
+        bool IsGroupSteeredAgent(int agent_index) const;
+        int GetActiveGroupsCount() const;
+        void SnapshotPreviousActiveGroups();
+        void RebuildHierarchy(
+            vector<Agent> &agents,
+            vector<Float2> &agent_positions,
+            vector<AgentType> &agent_types,
+            NavMesh &nav_mesh,
+            bool nav_mesh_changed);
+        void SelectActiveSteeringGroups(
+            NavMesh &nav_mesh,
+            bool nav_mesh_changed);
+        void MatchTemporalPersistence(bool nav_mesh_changed);
+        void UpdateActiveGroupsLive(
+            vector<Agent> &agents,
+            vector<Float2> &agent_positions,
+            vector<AgentType> &agent_types);
+        void UpdateGroupPathsAndEncounters(
+            vector<Agent> &agents,
+            vector<AgentType> &agent_types,
+            Pathfinding &pathfinding,
+            NavMesh &nav_mesh,
+            bool nav_mesh_changed);
+        void PrepareGroups(
+            vector<Agent> &agents,
+            vector<Float2> &agent_positions,
+            vector<AgentType> &agent_types,
+            Pathfinding &pathfinding,
+            NavMesh &nav_mesh);
+        bool CalculateGroupPathVelocity(
+            int agent_index,
+            const Float2 &position,
+            Agent &agent,
+            NavMesh &nav_mesh);
+        static Float2 SafeNormalize(const Float2 &v);
+        static float ComputeRemainingPathLength(
+            const Float2 &origin,
+            const vector<Float2> &waypoints,
+            int start_index);
+        static float ProbeCorridorClearance(
+            const Float2 &origin,
+            const Float2 &direction,
+            float max_distance,
+            NavMesh &nav_mesh);
+        static void StringPullWaypoints(
+            const Float2 &origin,
+            vector<Float2> &waypoints,
+            NavMesh &nav_mesh);
+        static bool ValidateDetourWaypoint(
+            const Float2 &origin,
+            const Float2 &candidate,
+            const Float2 &next_static_wp,
+            NavMesh &nav_mesh);
+        static int GetWalkableRegionForPoint(const Float2 &point, NavMesh &nav_mesh);
+        static int GetWalkableRegionForAgent(const Agent &agent, const Float2 &point, NavMesh &nav_mesh);
+        static float ComputeEffectiveRadius(int agent_count, float bounding_radius, float agent_radius);
+        static bool CanReachTargetCleanly(const Float2 &origin, const Float2 &target, NavMesh &nav_mesh);
+    };
+}
+
+#endif

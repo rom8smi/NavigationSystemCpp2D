@@ -9,7 +9,8 @@ namespace rts
         static constexpr int DAMPED_FORCE = 1;
         static constexpr int PBD_CPA = 2;
         static constexpr int HIERARCHICAL_FLOW = 3;
-        static constexpr int COUNT = 4;
+        static constexpr int HIERARCHICAL_GROUPS = 4;
+        static constexpr int COUNT = 5;
     };
 }
 

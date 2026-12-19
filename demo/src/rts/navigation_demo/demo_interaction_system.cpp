@@ -715,6 +715,8 @@ namespace rts
         }
 
         // Determine agents whose paths should be drawn
+        int current_solver_mode = (int)navigation_system.agentsMover.crowd_solver_mode;
+        bool use_group_paths = (current_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS);
         vector<int> path_agent_indices;
         if (show_paths)
         {
@@ -722,7 +724,10 @@ namespace rts
             {
                 if (navigation_system.agents[i].followingPath)
                 {
-                    path_agent_indices.push_back(i);
+                    if (!use_group_paths || !navigation_system.agentsMover.hierarchical_group_crowd_solver.IsGroupSteeredAgent(i))
+                    {
+                        path_agent_indices.push_back(i);
+                    }
                 }
             }
         }
@@ -742,7 +747,6 @@ namespace rts
         render_path_points.clear();
         render_path_starts.resize(path_agents_count);
         render_path_counts.resize(path_agents_count);
-        int current_solver_mode = (int)navigation_system.agentsMover.crowd_solver_mode;
         if (cached_path_solver_mode != current_solver_mode)
         {
             cached_path_points.clear();
@@ -851,10 +855,30 @@ namespace rts
             }
         }
 
-        multimeshes_system.reset(paths_multimesh_index);
-        if (total_path_quads > 0)
+        int total_group_quads = 0;
+        if (use_group_paths && show_paths)
         {
-            multimeshes_system.set_instance_count(paths_multimesh_index, total_path_quads);
+            int active_groups_count = navigation_system.agentsMover.hierarchical_group_crowd_solver.active_group_indices.size();
+            for (int g = 0; g < active_groups_count; g++)
+            {
+                int node_idx = navigation_system.agentsMover.hierarchical_group_crowd_solver.active_group_indices[g];
+                if (node_idx >= 0 && node_idx < (int)navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes.size() &&
+                    navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].has_valid_path)
+                {
+                    int wp_c = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].active_waypoints.size();
+                    int wp_s = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].current_active_waypoint;
+                    if (wp_s >= 0 && wp_s < wp_c)
+                    {
+                        total_group_quads += (wp_c - wp_s) * 2;
+                    }
+                }
+            }
+        }
+
+        multimeshes_system.reset(paths_multimesh_index);
+        if (total_path_quads + total_group_quads > 0)
+        {
+            multimeshes_system.set_instance_count(paths_multimesh_index, total_path_quads + total_group_quads);
             Rgba line_color = Rgba(0.05f, 0.05f, 0.05f, 1.0f);
             Rgba waypoint_color = Rgba(0.95f, 0.15f, 0.15f, 1.0f);
             float line_width = 0.25f;
@@ -898,6 +922,68 @@ namespace rts
                     write_idx++;
 
                     prev_pos = cur_pos;
+                }
+            }
+
+            if (total_group_quads > 0)
+            {
+                float span_x = navigation_system.worldBounds.maxX - navigation_system.worldBounds.minX;
+                float span_y = navigation_system.worldBounds.maxY - navigation_system.worldBounds.minY;
+                float world_span = MathUtils::max(100.0f, MathUtils::max(span_x, span_y));
+                float group_line_width = MathUtils::max(0.55f, world_span * 0.0045f);
+                float group_wp_size = MathUtils::max(1.25f, world_span * 0.010f);
+                Rgba group_line_color = Rgba(0.05f, 0.78f, 0.95f, 1.0f);
+                Rgba group_yield_color = Rgba(1.0f, 0.55f, 0.10f, 1.0f);
+                Rgba group_wp_color = Rgba(1.0f, 0.85f, 0.10f, 1.0f);
+
+                int active_groups_count = navigation_system.agentsMover.hierarchical_group_crowd_solver.active_group_indices.size();
+                for (int g = 0; g < active_groups_count; g++)
+                {
+                    int node_idx = navigation_system.agentsMover.hierarchical_group_crowd_solver.active_group_indices[g];
+                    if (node_idx >= 0 && node_idx < (int)navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes.size() &&
+                        navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].has_valid_path)
+                    {
+                        int wp_c = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].active_waypoints.size();
+                        int wp_s = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].current_active_waypoint;
+                        if (wp_s >= 0 && wp_s < wp_c)
+                        {
+                            Rgba g_color = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].is_yielding
+                                ? group_yield_color
+                                : group_line_color;
+                            Float2 prev_pos = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].centroid;
+
+                            for (int w = wp_s; w < wp_c; w++)
+                            {
+                                Float2 cur_pos = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[node_idx].active_waypoints[w];
+                                Float2 diff = cur_pos - prev_pos;
+                                float length = diff.length();
+                                Float2 mid = (prev_pos + cur_pos) * 0.5f;
+                                float angle_y = MathUtils::atan2(diff.x, diff.y);
+
+                                add_quad_instance(
+                                    multimeshes_system,
+                                    paths_multimesh_index,
+                                    write_idx,
+                                    Float3(mid.x, 0.45f, mid.y),
+                                    Float3(group_line_width, 1.0f, length),
+                                    angle_y,
+                                    g_color);
+                                write_idx++;
+
+                                add_quad_instance(
+                                    multimeshes_system,
+                                    paths_multimesh_index,
+                                    write_idx,
+                                    Float3(cur_pos.x, 0.48f, cur_pos.y),
+                                    Float3(group_wp_size, 1.0f, group_wp_size),
+                                    0.0f,
+                                    group_wp_color);
+                                write_idx++;
+
+                                prev_pos = cur_pos;
+                            }
+                        }
+                    }
                 }
             }
 

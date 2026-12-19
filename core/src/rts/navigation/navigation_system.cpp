@@ -287,6 +287,7 @@ namespace rts
         obstacles.clear();
         unextended_obstacles.clear();
         agentsMover.hierarchical_crowd_solver.Reset();
+        agentsMover.hierarchical_group_crowd_solver.Reset();
         agentsMover.force_walkable_check_next_step = true;
     }
 }

@@ -1,0 +1,45 @@
+#ifndef RTS_HIERARCHICAL_GROUP_NODE_HPP
+#define RTS_HIERARCHICAL_GROUP_NODE_HPP
+
+#include "rts/math/float2.hpp"
+#include <vector>
+
+using namespace std;
+
+namespace rts
+{
+    struct HierarchicalGroupNode
+    {
+        int level;
+        int persistent_id;
+        int parent_node_index;
+        int child_start;
+        int child_count;
+        int agent_start;
+        int agent_count;
+
+        Float2 centroid;
+        float effective_radius;
+        float bounding_radius;
+        Float2 average_velocity;
+        Float2 desired_heading;
+        Float2 destination;
+        int walkable_region_id;
+
+        bool is_active_steering_group;
+        bool has_valid_path;
+        vector<Float2> static_waypoints;
+        int current_static_waypoint;
+        vector<Float2> active_waypoints;
+        int current_active_waypoint;
+
+        int detour_side;
+        int detour_lock_steps;
+        bool is_yielding;
+        int yield_steps;
+        Float2 yield_hold_target;
+        int last_path_build_step;
+    };
+}
+
+#endif

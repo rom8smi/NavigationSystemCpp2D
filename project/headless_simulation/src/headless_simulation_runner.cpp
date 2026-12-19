@@ -279,7 +279,11 @@ namespace rts
         main_system = MainSystem(GodotWorld());
         main_system.is_headless = true;
         main_system.start();
-        if (config.crowd_solver == "hierarchical")
+        if (config.crowd_solver == "hierarchical_groups" || config.crowd_solver == "groups")
+        {
+            main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::HIERARCHICAL_GROUPS;
+        }
+        else if (config.crowd_solver == "hierarchical")
         {
             main_system.navigation_system.agentsMover.crowd_solver_mode = CrowdSolverMode::HIERARCHICAL_FLOW;
         }

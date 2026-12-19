@@ -2,7 +2,7 @@
 #include "navigation_tests_scene_indices.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/math/math_utils.hpp"
-#include "rts/math/heap_sort.hpp"
+#include "rts/math/spatial_particle_utils.hpp"
 #include "rts/navigation/obstacle_utils.hpp"
 #include "rts/navigation/obstacles_kd_tree.hpp"
 #include "rts/math/angle_utils.hpp"
@@ -1179,21 +1179,6 @@ namespace rts
         number_of_agents++;
     }
 
-    uint32_t NavigationTestsSystem::spread_bits_16(uint32_t v)
-    {
-        v = v & 0x0000ffffu;
-        v = (v | (v << 8)) & 0x00ff00ffu;
-        v = (v | (v << 4)) & 0x0f0f0f0fu;
-        v = (v | (v << 2)) & 0x33333333u;
-        v = (v | (v << 1)) & 0x55555555u;
-        return v;
-    }
-
-    uint32_t NavigationTestsSystem::compute_morton_code_2d(uint32_t x, uint32_t y)
-    {
-        return spread_bits_16(x) | (spread_bits_16(y) << 1);
-    }
-
     Float2 NavigationTestsSystem::clamp_point_to_bounds(const Float2 &point, const Aabb &bounds, float margin)
     {
         float min_x = bounds.minX + margin;
@@ -1438,7 +1423,6 @@ namespace rts
         int agent_types_count = navigation_system.agentTypes.size();
         float bounds_w = MathUtils::max(0.01f, navigation_system.paddedWorldBounds.maxX - navigation_system.paddedWorldBounds.minX);
         float bounds_h = MathUtils::max(0.01f, navigation_system.paddedWorldBounds.maxY - navigation_system.paddedWorldBounds.minY);
-        float golden_angle = 2.39996323f;
 
         // 1. Non-scalable manual agents (group_id == -1)
         for (int i = 0; i < old_agents_count; i++)
@@ -1516,20 +1500,13 @@ namespace rts
                     if (target_count >= current_count)
                     {
                         // Subdivide (or 1-to-1 copy)
-                        int base_copies = target_count / current_count;
-                        int extra_copies = target_count % current_count;
-                        int extra_accum = 0;
+                        vector<int> copies_per_source;
+                        SpatialParticleUtils::build_subdivision_counts(current_count, target_count, copies_per_source);
 
                         for (int k = 0; k < current_count; k++)
                         {
                             int old_i = group_indices[k];
-                            int copies = base_copies;
-                            extra_accum += extra_copies;
-                            if (extra_accum >= current_count)
-                            {
-                                copies++;
-                                extra_accum -= current_count;
-                            }
+                            int copies = copies_per_source[k];
 
                             int type_idx = old_agents[old_i].agentTypeIndex;
                             bool is_static = navigation_system.agentTypes[type_idx].isStatic;
@@ -1550,39 +1527,23 @@ namespace rts
                                 old_agents[old_i].destinationUpdateNeeded;
                             bool parent_walkable =
                                 (navigation_system.navMesh.FindWalkableTriangleForPoint(base_pos) != -1);
-                            float base_angle = (float)k * golden_angle;
 
                             for (int c = 0; c < copies; c++)
                             {
                                 Float2 spawn_pos = base_pos;
-                                if (copies == 2)
+                                if (copies > 1)
                                 {
-                                    float sign = (c == 0) ? 1.0f : -1.0f;
-                                    Float2 offset = Float2(
-                                        MathUtils::cos(base_angle),
-                                        MathUtils::sin(base_angle)) * (agent_radius * 0.85f * sign);
-                                    spawn_pos = pick_walkable_offset_position(
-                                        base_pos,
-                                        offset,
-                                        parent_walkable,
-                                        navigation_system.paddedWorldBounds,
-                                        clamp_margin,
-                                        navigation_system.navMesh);
-                                }
-                                else if (copies > 2 && c > 0)
-                                {
-                                    float angle = base_angle + (float)c * golden_angle;
-                                    float dist = agent_radius * 1.1f * MathUtils::sqrt((float)c);
-                                    Float2 offset = Float2(
-                                        MathUtils::cos(angle),
-                                        MathUtils::sin(angle)) * dist;
-                                    spawn_pos = pick_walkable_offset_position(
-                                        base_pos,
-                                        offset,
-                                        parent_walkable,
-                                        navigation_system.paddedWorldBounds,
-                                        clamp_margin,
-                                        navigation_system.navMesh);
+                                    Float2 offset = SpatialParticleUtils::compute_subdivision_offset(k, c, copies, agent_radius);
+                                    if (offset.x != 0.0f || offset.y != 0.0f)
+                                    {
+                                        spawn_pos = pick_walkable_offset_position(
+                                            base_pos,
+                                            offset,
+                                            parent_walkable,
+                                            navigation_system.paddedWorldBounds,
+                                            clamp_margin,
+                                            navigation_system.navMesh);
+                                    }
                                 }
 
                                 int new_idx = number_of_agents;
@@ -1613,54 +1574,19 @@ namespace rts
                     }
                     else
                     {
-                        // Spatial merge via 2D Morton sort
-                        float min_x = old_positions[group_indices[0]].x;
-                        float max_x = min_x;
-                        float min_y = old_positions[group_indices[0]].y;
-                        float max_y = min_y;
-                        for (int k = 1; k < current_count; k++)
+                        // Spatial merge via generalized 2D Morton clustering
+                        vector<SpatialParticleCluster> merge_clusters;
+                        SpatialParticleUtils::build_count_merge_clusters(
+                            old_positions,
+                            group_indices,
+                            target_count,
+                            merge_clusters);
+                        int merge_clusters_count = merge_clusters.size();
+
+                        for (int m = 0; m < merge_clusters_count; m++)
                         {
-                            Float2 pos = old_positions[group_indices[k]];
-                            min_x = MathUtils::min(min_x, pos.x);
-                            max_x = MathUtils::max(max_x, pos.x);
-                            min_y = MathUtils::min(min_y, pos.y);
-                            max_y = MathUtils::max(max_y, pos.y);
-                        }
-                        float span_x = MathUtils::max(0.0001f, max_x - min_x);
-                        float span_y = MathUtils::max(0.0001f, max_y - min_y);
-
-                        vector<double> morton_keys;
-                        morton_keys.resize(current_count);
-                        for (int k = 0; k < current_count; k++)
-                        {
-                            Float2 pos = old_positions[group_indices[k]];
-                            float nx = MathUtils::clamp01((pos.x - min_x) / span_x);
-                            float ny = MathUtils::clamp01((pos.y - min_y) / span_y);
-                            uint32_t qx = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(nx * 65535.0f), 0, 65535);
-                            uint32_t qy = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(ny * 65535.0f), 0, 65535);
-                            morton_keys[k] = (double)compute_morton_code_2d(qx, qy);
-                        }
-
-                        HeapSort::Sort(group_indices, morton_keys);
-
-                        int base_chunk = current_count / target_count;
-                        int extra_chunk = current_count % target_count;
-                        int extra_accum = 0;
-                        int cursor = 0;
-
-                        for (int m = 0; m < target_count; m++)
-                        {
-                            int chunk_size = base_chunk;
-                            extra_accum += extra_chunk;
-                            if (extra_accum >= target_count)
-                            {
-                                chunk_size++;
-                                extra_accum -= target_count;
-                            }
-                            if (cursor + chunk_size > current_count)
-                            {
-                                chunk_size = current_count - cursor;
-                            }
+                            int cursor = merge_clusters[m].member_start;
+                            int chunk_size = merge_clusters[m].member_count;
 
                             if (chunk_size > 0)
                             {
@@ -1759,8 +1685,6 @@ namespace rts
                                 {
                                     selected_agents.push_back(new_idx);
                                 }
-
-                                cursor += chunk_size;
                             }
                         }
                     }

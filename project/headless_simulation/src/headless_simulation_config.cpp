@@ -496,9 +496,11 @@ namespace rts
         if (config.crowd_solver != "legacy" &&
             config.crowd_solver != "damped" &&
             config.crowd_solver != "pbd" &&
-            config.crowd_solver != "hierarchical")
+            config.crowd_solver != "hierarchical" &&
+            config.crowd_solver != "hierarchical_groups" &&
+            config.crowd_solver != "groups")
         {
-            out_error = "Invalid --crowd-solver (expected legacy, damped, pbd, or hierarchical): " + config.crowd_solver;
+            out_error = "Invalid --crowd-solver (expected legacy, damped, pbd, hierarchical, or hierarchical_groups): " + config.crowd_solver;
             return false;
         }
         if (config.nav_mesh_builder != "legacy" &&

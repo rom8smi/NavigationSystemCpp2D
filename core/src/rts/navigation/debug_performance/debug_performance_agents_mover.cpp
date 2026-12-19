@@ -86,7 +86,7 @@ namespace rts
     {
         auto stopwatch = std::chrono::high_resolution_clock::now();
 
-        system.Repath(agents, agentPositions, pathfinding, navMesh);
+        system.Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
 
         float t1 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
 

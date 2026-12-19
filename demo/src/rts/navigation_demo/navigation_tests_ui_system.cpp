@@ -272,7 +272,13 @@ namespace rts
         }
 
         string solver_name = "Legacy";
-        if (navigation_system.agentsMover.crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
+        string solver_count_label = "Flow Fields: " + to_string(active_flow_fields);
+        if (navigation_system.agentsMover.crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS)
+        {
+            solver_name = "Groups";
+            solver_count_label = "Active Groups: " + to_string(navigation_system.agentsMover.hierarchical_group_crowd_solver.GetActiveGroupsCount());
+        }
+        else if (navigation_system.agentsMover.crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
         {
             solver_name = "Flow";
         }
@@ -310,7 +316,7 @@ namespace rts
         string text =
             "FPS: " + to_string(telemetry_last_fps) + " | " + solver_name + " | " + builder_name + "\n" +
             "Agents: " + to_string(dynamic_count) + " | Settled: " + to_string(settled_count) + " (" + to_string(settled_pct) + "%)\n" +
-            "NavMesh Tris: " + to_string(active_tris) + " | Flow Fields: " + to_string(active_flow_fields) + "\n" +
+            "NavMesh Tris: " + to_string(active_tris) + " | " + solver_count_label + "\n" +
             tile_line + "\n" +
             "Tint: Amber=Dirty  Cyan=Walk  Green=Reused";
         telemetry_label.set_text(ui_renderer, text);
@@ -519,6 +525,7 @@ namespace rts
         Rgba solver_damped_color = Rgba(0.88f, 0.90f, 0.58f, 1.0f);
         Rgba solver_pbd_color = Rgba(0.55f, 0.85f, 0.98f, 1.0f);
         Rgba solver_flow_color = Rgba(0.84f, 0.78f, 0.96f, 1.0f);
+        Rgba solver_groups_color = Rgba(0.58f, 0.92f, 0.80f, 1.0f);
         Rgba paths_on_color = Rgba(0.62f, 0.9f, 0.72f, 1.0f);
         Rgba navmesh_on_color = Rgba(0.62f, 0.88f, 0.92f, 1.0f);
         Rgba obstacles_on_color = Rgba(0.88f, 0.78f, 0.62f, 1.0f);
@@ -545,7 +552,12 @@ namespace rts
             }
             else if (button_id == BUTTON_CROWD_SOLVER_TOGGLE)
             {
-                if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
+                if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS)
+                {
+                    button_colors.ui_elements[i].set_color(ui_renderer, solver_groups_color);
+                    button_texts.set_text(ui_renderer, "[center]Solver: Groups[/center]", i);
+                }
+                else if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
                 {
                     button_colors.ui_elements[i].set_color(ui_renderer, solver_flow_color);
                     button_texts.set_text(ui_renderer, "[center]Solver: Flow[/center]", i);

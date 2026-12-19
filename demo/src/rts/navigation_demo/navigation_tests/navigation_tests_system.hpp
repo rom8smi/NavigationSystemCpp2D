@@ -10,7 +10,6 @@
 #include "rts/scene/scene.hpp"
 #include "rts/godot_wrapper/godot_world.hpp"
 #include "rts/rendering/multimeshes_system.hpp"
-#include <cstdint>
 
 using namespace std;
 
@@ -167,8 +166,6 @@ namespace rts
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,
             vector<int> &selected_agents);
-        static uint32_t spread_bits_16(uint32_t v);
-        static uint32_t compute_morton_code_2d(uint32_t x, uint32_t y);
         static Float2 clamp_point_to_bounds(const Float2 &point, const Aabb &bounds, float margin);
         static Float2 pick_walkable_offset_position(
             const Float2 &base_pos,

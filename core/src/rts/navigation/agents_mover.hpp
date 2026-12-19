@@ -13,6 +13,7 @@
 #include "crowd_solvers/damped_crowd_solver.hpp"
 #include "crowd_solvers/pbd_crowd_solver.hpp"
 #include "crowd_solvers/hierarchical_crowd_solver.hpp"
+#include "crowd_solvers/hierarchical_group_crowd_solver.hpp"
 
 using namespace std;
 
@@ -32,6 +33,7 @@ namespace rts
         DampedCrowdSolver damped_crowd_solver;
         PbdCrowdSolver pbd_crowd_solver;
         HierarchicalCrowdSolver hierarchical_crowd_solver;
+        HierarchicalGroupCrowdSolver hierarchical_group_crowd_solver;
 
         AgentsMover();
         void MoveAgents(
@@ -66,7 +68,12 @@ namespace rts
             vector<AgentType> &agentTypes,
             NavMesh &navMesh,
             float deltaTime);
-        void Repath(vector<Agent> &agents, vector<Float2> &agentPositions, Pathfinding &pathfinding, NavMesh &navMesh);
+        void Repath(
+            vector<Agent> &agents,
+            vector<Float2> &agentPositions,
+            vector<AgentType> &agentTypes,
+            Pathfinding &pathfinding,
+            NavMesh &navMesh);
         static bool CanReachWaypointInStraightLine(const Float2 &position, const Float2 &targetWaypoint, NavMesh &navMesh);
         Float2 FollowPath(Float2 &position, Agent &agent, NavMesh &navMesh);
     };

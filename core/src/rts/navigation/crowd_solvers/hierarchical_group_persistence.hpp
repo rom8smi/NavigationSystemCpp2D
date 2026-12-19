@@ -1,0 +1,31 @@
+#ifndef RTS_HIERARCHICAL_GROUP_PERSISTENCE_HPP
+#define RTS_HIERARCHICAL_GROUP_PERSISTENCE_HPP
+
+#include "rts/math/float2.hpp"
+#include <vector>
+
+using namespace std;
+
+namespace rts
+{
+    struct HierarchicalGroupPersistence
+    {
+        int persistent_id;
+        Float2 centroid;
+        float effective_radius;
+        Float2 desired_heading;
+        Float2 destination;
+        int agent_count;
+        int detour_side;
+        int detour_lock_steps;
+        bool is_yielding;
+        int yield_steps;
+        Float2 yield_hold_target;
+        bool has_valid_path;
+        vector<Float2> static_waypoints;
+        int current_static_waypoint;
+        bool matched;
+    };
+}
+
+#endif
