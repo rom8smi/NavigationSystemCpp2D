@@ -279,6 +279,7 @@ namespace rts
         navMesh.pathfinding_can_incremental_sync = false;
         navMesh.flow_field_needs_sync = true;
         navMesh.flow_field_can_incremental_sync = false;
+        navMesh.hierarchical_groups_needs_sync = true;
         navMesh.agents_mover_triangle_cache_dirty = true;
         pathfinding.has_synced_nav_mesh = false;
         agentsMover.has_synced_nav_mesh = false;

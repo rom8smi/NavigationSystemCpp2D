@@ -21,6 +21,7 @@ namespace rts
         pathfinding_can_incremental_sync = false;
         flow_field_needs_sync = true;
         flow_field_can_incremental_sync = false;
+        hierarchical_groups_needs_sync = true;
         agents_mover_triangle_cache_dirty = true;
         random.seed = 8;
     }
@@ -38,6 +39,7 @@ namespace rts
         pathfinding_can_incremental_sync = false;
         flow_field_needs_sync = true;
         flow_field_can_incremental_sync = false;
+        hierarchical_groups_needs_sync = true;
         if (reset_agent_triangle_cache)
         {
             agents_mover_triangle_cache_dirty = true;
@@ -65,6 +67,7 @@ namespace rts
         {
             flow_field_can_incremental_sync = false;
         }
+        hierarchical_groups_needs_sync = true;
     }
 
     void NavMesh::SetStaticObstaclesCount(int count)

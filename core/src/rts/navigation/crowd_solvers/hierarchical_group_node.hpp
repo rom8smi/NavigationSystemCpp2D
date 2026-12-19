@@ -40,6 +40,9 @@ namespace rts
         int detour_lock_steps;
         bool has_locked_detour;
         Float2 locked_detour_point;
+        Float2 active_detour_point;
+        float detour_blend;
+        int detour_replan_cooldown;
         bool is_yielding;
         int yield_steps;
         int yield_cooldown_steps;

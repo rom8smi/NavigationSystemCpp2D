@@ -765,7 +765,7 @@ namespace rts
         if (collision_likelihood > 0.0f)
         {
             float lateral_cpa = closest_x * right_dir.x + closest_y * right_dir.y;
-            float side_sign = lateral_cpa < (-0.1f * radii_sum) ? -1.0f : 1.0f;
+            float side_sign = lateral_cpa < 0.0f ? -1.0f : 1.0f;
             predictive_lateral_steer += side_sign * (collision_likelihood * 1.35f);
         }
     }

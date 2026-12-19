@@ -74,6 +74,7 @@ namespace rts
         bool pathfinding_can_incremental_sync;
         bool flow_field_needs_sync;
         bool flow_field_can_incremental_sync;
+        bool hierarchical_groups_needs_sync;
         bool agents_mover_triangle_cache_dirty;
         vector<int> hull_halfedge_pos_in_component;
         vector<int> hull_he_p;
