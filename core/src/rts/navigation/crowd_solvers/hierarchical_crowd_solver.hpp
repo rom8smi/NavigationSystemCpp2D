@@ -51,6 +51,8 @@ namespace rts
         HierarchicalCrowdSolver();
         void Reset();
         void OnAgentsRemoved();
+        void OnAgentsRemoved(const vector<int> &new_indices);
+        static bool IsMonotonicCompactionMask(const vector<int> &new_indices);
         void PrepareMacroFlowFields(
             vector<Agent> &agents,
             vector<Float2> &agent_positions,

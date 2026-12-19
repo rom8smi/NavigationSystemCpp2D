@@ -53,6 +53,7 @@ namespace rts
         void update(float delta);
         void AddAgent(Float2 position, int agentTypeIndex, int unitIndex, float speed);
         void on_agents_removed();
+        void on_agents_removed(const vector<int> &new_indices);
         bool HasPath(int agentIndex);
         void SetDestination(int agentIndex, Float2 destination);
         void SetDestinationInstant(int agentIndex, Float2 destination);

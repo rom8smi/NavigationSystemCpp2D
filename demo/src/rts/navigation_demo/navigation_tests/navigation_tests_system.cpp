@@ -715,7 +715,7 @@ namespace rts
         agent_group_ids.erase(agent_group_ids.begin() + new_count, agent_group_ids.end());
         dynamic_agent_states.erase(dynamic_agent_states.begin() + new_count, dynamic_agent_states.end());
 
-        navigation_system.on_agents_removed();
+        navigation_system.on_agents_removed(new_indices);
         number_of_agents = new_count;
     }
 

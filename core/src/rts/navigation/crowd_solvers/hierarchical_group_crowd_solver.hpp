@@ -79,6 +79,8 @@ namespace rts
         HierarchicalGroupCrowdSolver();
         void Reset();
         void OnAgentsRemoved();
+        void OnAgentsRemoved(const vector<int> &new_indices);
+        static bool IsMonotonicCompactionMask(const vector<int> &new_indices);
         bool IsGroupSteeredAgent(int agent_index) const;
         int GetActiveGroupsCount() const;
         void SnapshotPreviousActiveGroups();

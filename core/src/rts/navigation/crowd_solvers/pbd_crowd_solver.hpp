@@ -47,6 +47,8 @@ namespace rts
 
         PbdCrowdSolver();
         void OnAgentsRemoved();
+        void OnAgentsRemoved(const vector<int> &new_indices);
+        static bool IsMonotonicCompactionMask(const vector<int> &new_indices);
         static void ComputePredictedPosition(
             const Float2 &agent_position,
             const Float2 &path_dir,

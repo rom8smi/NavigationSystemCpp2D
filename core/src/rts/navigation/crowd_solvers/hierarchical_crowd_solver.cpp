@@ -23,6 +23,25 @@ namespace rts
         pbd_block_strength.clear();
     }
 
+    bool HierarchicalCrowdSolver::IsMonotonicCompactionMask(const vector<int> &new_indices)
+    {
+        int count = new_indices.size();
+        int expected_next = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                if (mapped != expected_next)
+                {
+                    return false;
+                }
+                expected_next++;
+            }
+        }
+        return true;
+    }
+
     void HierarchicalCrowdSolver::OnAgentsRemoved()
     {
         flow_field_manager.OnAgentsRemoved();
@@ -32,6 +51,107 @@ namespace rts
         pbd_block_nx.clear();
         pbd_block_ny.clear();
         pbd_last_overlap_count.clear();
+    }
+
+    void HierarchicalCrowdSolver::OnAgentsRemoved(const vector<int> &new_indices)
+    {
+        flow_field_manager.OnAgentsRemoved();
+        if (!IsMonotonicCompactionMask(new_indices))
+        {
+            pbd_crowd_arrive_time.clear();
+            pbd_blocked_by_arrived.clear();
+            pbd_block_strength.clear();
+            pbd_block_nx.clear();
+            pbd_block_ny.clear();
+            pbd_last_overlap_count.clear();
+            return;
+        }
+
+        int old_count = new_indices.size();
+
+        int arrive_size = pbd_crowd_arrive_time.size();
+        int arrive_limit = arrive_size < old_count ? arrive_size : old_count;
+        int arrive_new_size = 0;
+        for (int i = 0; i < arrive_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                pbd_crowd_arrive_time[mapped] = pbd_crowd_arrive_time[i];
+                arrive_new_size = mapped + 1;
+            }
+        }
+        pbd_crowd_arrive_time.resize(arrive_new_size);
+
+        int blocked_size = pbd_blocked_by_arrived.size();
+        int blocked_limit = blocked_size < old_count ? blocked_size : old_count;
+        int blocked_new_size = 0;
+        for (int i = 0; i < blocked_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                pbd_blocked_by_arrived[mapped] = pbd_blocked_by_arrived[i];
+                blocked_new_size = mapped + 1;
+            }
+        }
+        pbd_blocked_by_arrived.resize(blocked_new_size);
+
+        int strength_size = pbd_block_strength.size();
+        int strength_limit = strength_size < old_count ? strength_size : old_count;
+        int strength_new_size = 0;
+        for (int i = 0; i < strength_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                pbd_block_strength[mapped] = pbd_block_strength[i];
+                strength_new_size = mapped + 1;
+            }
+        }
+        pbd_block_strength.resize(strength_new_size);
+
+        int nx_size = pbd_block_nx.size();
+        int nx_limit = nx_size < old_count ? nx_size : old_count;
+        int nx_new_size = 0;
+        for (int i = 0; i < nx_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                pbd_block_nx[mapped] = pbd_block_nx[i];
+                nx_new_size = mapped + 1;
+            }
+        }
+        pbd_block_nx.resize(nx_new_size);
+
+        int ny_size = pbd_block_ny.size();
+        int ny_limit = ny_size < old_count ? ny_size : old_count;
+        int ny_new_size = 0;
+        for (int i = 0; i < ny_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                pbd_block_ny[mapped] = pbd_block_ny[i];
+                ny_new_size = mapped + 1;
+            }
+        }
+        pbd_block_ny.resize(ny_new_size);
+
+        int overlap_size = pbd_last_overlap_count.size();
+        int overlap_limit = overlap_size < old_count ? overlap_size : old_count;
+        int overlap_new_size = 0;
+        for (int i = 0; i < overlap_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                pbd_last_overlap_count[mapped] = pbd_last_overlap_count[i];
+                overlap_new_size = mapped + 1;
+            }
+        }
+        pbd_last_overlap_count.resize(overlap_new_size);
     }
 
     void HierarchicalCrowdSolver::PrepareMacroFlowFields(

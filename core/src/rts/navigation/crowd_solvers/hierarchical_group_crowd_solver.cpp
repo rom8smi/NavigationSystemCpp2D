@@ -79,8 +79,31 @@ namespace rts
         agent_individual_until_step.clear();
     }
 
+    bool HierarchicalGroupCrowdSolver::IsMonotonicCompactionMask(const vector<int> &new_indices)
+    {
+        int count = new_indices.size();
+        int expected_next = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                if (mapped != expected_next)
+                {
+                    return false;
+                }
+                expected_next++;
+            }
+        }
+        return true;
+    }
+
     void HierarchicalGroupCrowdSolver::OnAgentsRemoved()
     {
+        if (active_group_indices.size() > 0)
+        {
+            SnapshotPreviousActiveGroups();
+        }
         agents_reindexed = true;
         ungrouped_sync_full_needed = true;
         active_groups_count = 0;
@@ -88,7 +111,6 @@ namespace rts
         active_group_indices.clear();
         sorted_agent_indices.clear();
         agent_to_active_group.clear();
-        previous_groups.clear();
         ungrouped_moving_indices.clear();
         agent_cached_steer_target.clear();
         agent_cached_steer_group.clear();
@@ -97,6 +119,162 @@ namespace rts
         agent_cached_los_blocked_count.clear();
         agent_cached_steer_mode.clear();
         agent_individual_until_step.clear();
+    }
+
+    void HierarchicalGroupCrowdSolver::OnAgentsRemoved(const vector<int> &new_indices)
+    {
+        if (!IsMonotonicCompactionMask(new_indices))
+        {
+            OnAgentsRemoved();
+            return;
+        }
+
+        int old_count = new_indices.size();
+
+        int sorted_count = sorted_agent_indices.size();
+        for (int i = 0; i < sorted_count; i++)
+        {
+            int old_a = sorted_agent_indices[i];
+            if (old_a >= 0 && old_a < old_count)
+            {
+                sorted_agent_indices[i] = new_indices[old_a];
+            }
+            else
+            {
+                sorted_agent_indices[i] = -1;
+            }
+        }
+
+        int ungrouped_count = ungrouped_moving_indices.size();
+        int ungrouped_write = 0;
+        for (int i = 0; i < ungrouped_count; i++)
+        {
+            int old_a = ungrouped_moving_indices[i];
+            if (old_a >= 0 && old_a < old_count)
+            {
+                int mapped_a = new_indices[old_a];
+                if (mapped_a >= 0)
+                {
+                    ungrouped_moving_indices[ungrouped_write] = mapped_a;
+                    ungrouped_write++;
+                }
+            }
+        }
+        ungrouped_moving_indices.resize(ungrouped_write);
+
+        int map_size = agent_to_active_group.size();
+        int map_limit = map_size < old_count ? map_size : old_count;
+        int map_new_size = 0;
+        for (int i = 0; i < map_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_to_active_group[mapped] = agent_to_active_group[i];
+                map_new_size = mapped + 1;
+            }
+        }
+        agent_to_active_group.resize(map_new_size);
+
+        int target_size = agent_cached_steer_target.size();
+        int target_limit = target_size < old_count ? target_size : old_count;
+        int target_new_size = 0;
+        for (int i = 0; i < target_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_cached_steer_target[mapped] = agent_cached_steer_target[i];
+                target_new_size = mapped + 1;
+            }
+        }
+        agent_cached_steer_target.resize(target_new_size);
+
+        int group_size = agent_cached_steer_group.size();
+        int group_limit = group_size < old_count ? group_size : old_count;
+        int group_new_size = 0;
+        for (int i = 0; i < group_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_cached_steer_group[mapped] = agent_cached_steer_group[i];
+                group_new_size = mapped + 1;
+            }
+        }
+        agent_cached_steer_group.resize(group_new_size);
+
+        int wp_size = agent_cached_steer_wp.size();
+        int wp_limit = wp_size < old_count ? wp_size : old_count;
+        int wp_new_size = 0;
+        for (int i = 0; i < wp_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_cached_steer_wp[mapped] = agent_cached_steer_wp[i];
+                wp_new_size = mapped + 1;
+            }
+        }
+        agent_cached_steer_wp.resize(wp_new_size);
+
+        int step_size = agent_cached_steer_step.size();
+        int step_limit = step_size < old_count ? step_size : old_count;
+        int step_new_size = 0;
+        for (int i = 0; i < step_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_cached_steer_step[mapped] = agent_cached_steer_step[i];
+                step_new_size = mapped + 1;
+            }
+        }
+        agent_cached_steer_step.resize(step_new_size);
+
+        int los_size = agent_cached_los_blocked_count.size();
+        int los_limit = los_size < old_count ? los_size : old_count;
+        int los_new_size = 0;
+        for (int i = 0; i < los_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_cached_los_blocked_count[mapped] = agent_cached_los_blocked_count[i];
+                los_new_size = mapped + 1;
+            }
+        }
+        agent_cached_los_blocked_count.resize(los_new_size);
+
+        int mode_size = agent_cached_steer_mode.size();
+        int mode_limit = mode_size < old_count ? mode_size : old_count;
+        int mode_new_size = 0;
+        for (int i = 0; i < mode_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_cached_steer_mode[mapped] = agent_cached_steer_mode[i];
+                mode_new_size = mapped + 1;
+            }
+        }
+        agent_cached_steer_mode.resize(mode_new_size);
+
+        int ind_size = agent_individual_until_step.size();
+        int ind_limit = ind_size < old_count ? ind_size : old_count;
+        int ind_new_size = 0;
+        for (int i = 0; i < ind_limit; i++)
+        {
+            int mapped = new_indices[i];
+            if (mapped != -1)
+            {
+                agent_individual_until_step[mapped] = agent_individual_until_step[i];
+                ind_new_size = mapped + 1;
+            }
+        }
+        agent_individual_until_step.resize(ind_new_size);
+
+        last_agents_count = (int)agent_to_active_group.size();
     }
 
     bool HierarchicalGroupCrowdSolver::IsGroupSteeredAgent(int agent_index) const
@@ -670,7 +848,10 @@ namespace rts
         NavMesh &nav_mesh,
         bool nav_mesh_changed)
     {
-        SnapshotPreviousActiveGroups();
+        if (active_group_indices.size() > 0)
+        {
+            SnapshotPreviousActiveGroups();
+        }
 
         nodes.clear();
         level_starts.clear();

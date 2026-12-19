@@ -175,6 +175,13 @@ namespace rts
         agentsMover.force_walkable_check_next_step = true;
     }
 
+    void NavigationSystem::on_agents_removed(const vector<int> &new_indices)
+    {
+        agentsMover.hierarchical_group_crowd_solver.OnAgentsRemoved(new_indices);
+        agentsMover.hierarchical_crowd_solver.OnAgentsRemoved(new_indices);
+        agentsMover.pbd_crowd_solver.OnAgentsRemoved(new_indices);
+    }
+
     bool NavigationSystem::HasPath(int agentIndex)
     {
         return agents[agentIndex].followingPath ||
