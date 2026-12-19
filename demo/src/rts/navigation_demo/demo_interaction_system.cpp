@@ -816,6 +816,39 @@ namespace rts
                     }
                 }
             }
+            else if (use_group_paths)
+            {
+                bool used_group_path = false;
+                if (navigation_system.agentsMover.hierarchical_group_crowd_solver.IsGroupSteeredAgent(idx))
+                {
+                    int g_idx = navigation_system.agentsMover.hierarchical_group_crowd_solver.agent_to_active_group[idx];
+                    if (g_idx >= 0 &&
+                        g_idx < (int)navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes.size() &&
+                        navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[g_idx].has_valid_path)
+                    {
+                        int wp_c = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[g_idx].active_waypoints.size();
+                        int wp_s = navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[g_idx].current_active_waypoint;
+                        if (wp_s >= 0 && wp_s < wp_c)
+                        {
+                            for (int w = wp_s; w < wp_c; w++)
+                            {
+                                render_path_points.push_back(
+                                    navigation_system.agentsMover.hierarchical_group_crowd_solver.nodes[g_idx].active_waypoints[w]);
+                            }
+                            used_group_path = true;
+                        }
+                    }
+                }
+                if (!used_group_path)
+                {
+                    int wp_count = navigation_system.agents[idx].waypoints.size();
+                    int start_wp = MathUtils::max(0, navigation_system.agents[idx].currentWaypointIndex);
+                    for (int w = start_wp; w < wp_count; w++)
+                    {
+                        render_path_points.push_back(navigation_system.agents[idx].waypoints[w]);
+                    }
+                }
+            }
             else
             {
                 int wp_count = navigation_system.agents[idx].waypoints.size();

@@ -93,6 +93,7 @@ namespace rts
             Agent &agent,
             NavMesh &nav_mesh);
         static Float2 SafeNormalize(const Float2 &v);
+        static Float2 SmoothPathDirection(const Float2 &prev_dir, const Float2 &desired_dir, int wall_contact_steps);
         static float ComputeRemainingPathLength(
             const Float2 &origin,
             const vector<Float2> &waypoints,

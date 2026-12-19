@@ -10,7 +10,7 @@ namespace rts
         branching_factor = 8;
         max_hierarchy_levels = 5;
         min_group_size = 4;
-        rebuild_interval_steps = 18;
+        rebuild_interval_steps = 30;
         max_group_repaths_per_step = 24;
         detour_lock_duration_steps = 90;
         max_yield_steps = 150;
@@ -85,6 +85,24 @@ namespace rts
             return Float2(0.0f, 0.0f);
         }
         return v * (1.0f / MathUtils::sqrt(len_sqr));
+    }
+
+    Float2 HierarchicalGroupCrowdSolver::SmoothPathDirection(
+        const Float2 &prev_dir,
+        const Float2 &desired_dir,
+        int wall_contact_steps)
+    {
+        if (wall_contact_steps == 0 &&
+            desired_dir.length_squared() > 0.5f &&
+            prev_dir.length_squared() > 0.5f)
+        {
+            float align_dot = desired_dir.x * prev_dir.x + desired_dir.y * prev_dir.y;
+            if (align_dot > 0.25f)
+            {
+                return SafeNormalize(prev_dir * 0.45f + desired_dir * 0.55f);
+            }
+        }
+        return desired_dir;
     }
 
     bool HierarchicalGroupCrowdSolver::CanReachTargetCleanly(
@@ -364,6 +382,8 @@ namespace rts
                 entry.agent_count = nodes[node_idx].agent_count;
                 entry.detour_side = nodes[node_idx].detour_side;
                 entry.detour_lock_steps = nodes[node_idx].detour_lock_steps;
+                entry.has_locked_detour = nodes[node_idx].has_locked_detour;
+                entry.locked_detour_point = nodes[node_idx].locked_detour_point;
                 entry.is_yielding = nodes[node_idx].is_yielding;
                 entry.yield_steps = nodes[node_idx].yield_steps;
                 entry.yield_cooldown_steps = nodes[node_idx].yield_cooldown_steps;
@@ -434,7 +454,10 @@ namespace rts
             temp_positions[i] = agent_positions[i];
             temp_destinations[i] = agents[i].destination;
             Float2 to_dest = agents[i].destination - agent_positions[i];
-            temp_headings[i] = SafeNormalize(to_dest);
+            Float2 travel_heading = (agents[i].pathVelocity.length_squared() > 0.25f)
+                ? SafeNormalize(agents[i].pathVelocity)
+                : SafeNormalize(to_dest);
+            temp_headings[i] = travel_heading;
 
             bool is_moving =
                 !is_static &&
@@ -608,6 +631,8 @@ namespace rts
                 node.current_active_waypoint = 0;
                 node.detour_side = 0;
                 node.detour_lock_steps = 0;
+                node.has_locked_detour = false;
+                node.locked_detour_point = centroid;
                 node.is_yielding = false;
                 node.yield_steps = 0;
                 node.yield_cooldown_steps = 0;
@@ -793,6 +818,8 @@ namespace rts
                     parent_node.current_active_waypoint = 0;
                     parent_node.detour_side = 0;
                     parent_node.detour_lock_steps = 0;
+                    parent_node.has_locked_detour = false;
+                    parent_node.locked_detour_point = centroid;
                     parent_node.is_yielding = false;
                     parent_node.yield_steps = 0;
                     parent_node.yield_cooldown_steps = 0;
@@ -925,11 +952,6 @@ namespace rts
                     should_refine = true;
                 }
 
-                if (!should_refine && nodes[node_idx].bounding_radius > 24.0f)
-                {
-                    should_refine = true;
-                }
-
                 if (!should_refine && nav_mesh.FindWalkableTriangleForPoint(nodes[node_idx].centroid) == -1)
                 {
                     should_refine = true;
@@ -950,7 +972,7 @@ namespace rts
                     }
                 }
 
-                if (!should_refine && nodes[node_idx].agent_count > 96)
+                if (!should_refine && nodes[node_idx].agent_count > 128)
                 {
                     int same_lvl_idx = nodes[node_idx].level - 1;
                     if (same_lvl_idx >= 0 && same_lvl_idx < levels_count)
@@ -962,12 +984,13 @@ namespace rts
                             int other_idx = s_start + k;
                             if (other_idx != node_idx)
                             {
+                                float dest_diff_sqr = (nodes[node_idx].destination - nodes[other_idx].destination).length_squared();
                                 float heading_dot =
                                     nodes[node_idx].desired_heading.x * nodes[other_idx].desired_heading.x +
                                     nodes[node_idx].desired_heading.y * nodes[other_idx].desired_heading.y;
-                                if (heading_dot < 0.25f)
+                                if (dest_diff_sqr > 16.0f && heading_dot < -0.15f)
                                 {
-                                    float proximity = nodes[node_idx].effective_radius + nodes[other_idx].effective_radius + 30.0f;
+                                    float proximity = nodes[node_idx].effective_radius + nodes[other_idx].effective_radius + 20.0f;
                                     if ((nodes[other_idx].centroid - nodes[node_idx].centroid).length_squared() < proximity * proximity)
                                     {
                                         should_refine = true;
@@ -1061,6 +1084,8 @@ namespace rts
                 nodes[node_idx].persistent_id = previous_groups[best_prev].persistent_id;
                 nodes[node_idx].detour_side = previous_groups[best_prev].detour_side;
                 nodes[node_idx].detour_lock_steps = previous_groups[best_prev].detour_lock_steps;
+                nodes[node_idx].has_locked_detour = previous_groups[best_prev].has_locked_detour;
+                nodes[node_idx].locked_detour_point = previous_groups[best_prev].locked_detour_point;
                 nodes[node_idx].is_yielding = previous_groups[best_prev].is_yielding;
                 nodes[node_idx].yield_steps = previous_groups[best_prev].yield_steps;
                 nodes[node_idx].yield_cooldown_steps = previous_groups[best_prev].yield_cooldown_steps;
@@ -1133,6 +1158,10 @@ namespace rts
                     {
                         nodes[node_idx].has_valid_path = true;
                         nodes[node_idx].path_failed = false;
+                        nodes[node_idx].detour_side = previous_groups[best_inherit].detour_side;
+                        nodes[node_idx].detour_lock_steps = previous_groups[best_inherit].detour_lock_steps;
+                        nodes[node_idx].has_locked_detour = previous_groups[best_inherit].has_locked_detour;
+                        nodes[node_idx].locked_detour_point = previous_groups[best_inherit].locked_detour_point;
                         nodes[node_idx].resolved_destination = previous_groups[best_inherit].resolved_destination;
                         nodes[node_idx].destination_snapped = previous_groups[best_inherit].destination_snapped;
                         nodes[node_idx].static_waypoints = previous_groups[best_inherit].static_waypoints;
@@ -1195,7 +1224,10 @@ namespace rts
                     {
                         sum_pos = sum_pos + agent_positions[a];
                         sum_vel = sum_vel + agents[a].finalVelocity;
-                        sum_head = sum_head + SafeNormalize(agents[a].destination - agent_positions[a]);
+                        Float2 live_heading = (agents[a].pathVelocity.length_squared() > 0.25f)
+                            ? SafeNormalize(agents[a].pathVelocity)
+                            : SafeNormalize(agents[a].destination - agent_positions[a]);
+                        sum_head = sum_head + live_heading;
                         sum_dest = sum_dest + agents[a].destination;
                         radius_sum += agent_types[type_idx].radius;
                         alive_count++;
@@ -1339,7 +1371,7 @@ namespace rts
                     int cur_wp = nodes[node_idx].current_static_waypoint;
                     if (cur_wp >= 0 && cur_wp < wp_count)
                     {
-                        float advance_dist = MathUtils::max(2.5f, nodes[node_idx].effective_radius * 0.6f);
+                        float advance_dist = MathUtils::max(3.5f, nodes[node_idx].effective_radius * 1.15f + 1.5f);
                         float dist_sqr = (nodes[node_idx].static_waypoints[cur_wp] - nodes[node_idx].centroid).length_squared();
                         if (cur_wp + 1 < wp_count)
                         {
@@ -1391,9 +1423,18 @@ namespace rts
                         if (!is_pending_group && agents[i].followingPath && !agents[i].searchPathLater)
                         {
                             int wp_count = agents[i].waypoints.size();
-                            if (wp_count == 0 ||
-                                agents[i].currentWaypointIndex < 0 ||
-                                agents[i].currentWaypointIndex >= wp_count)
+                            bool stale_single_wp =
+                                (wp_count == 1) &&
+                                ((agents[i].waypoints[0] - agents[i].destination).length_squared() > 900.0f);
+                            if (stale_single_wp)
+                            {
+                                agents[i].waypoints.clear();
+                                agents[i].currentWaypointIndex = 0;
+                                agents[i].destinationUpdateNeeded = true;
+                            }
+                            else if (wp_count == 0 ||
+                                     agents[i].currentWaypointIndex < 0 ||
+                                     agents[i].currentWaypointIndex >= wp_count)
                             {
                                 agents[i].destinationUpdateNeeded = true;
                             }
@@ -1463,8 +1504,9 @@ namespace rts
                             {
                                 Float2 rel_pos = nodes[node_b].centroid - nodes[node_a].centroid;
                                 float dist_sqr = rel_pos.length_squared();
+                                float dest_diff_sqr = (nodes[node_a].destination - nodes[node_b].destination).length_squared();
                                 float quick_max = nodes[node_a].effective_radius + nodes[node_b].effective_radius + 120.0f;
-                                if (dist_sqr <= quick_max * quick_max)
+                                if (dest_diff_sqr > 16.0f && dist_sqr <= quick_max * quick_max)
                                 {
                                     Float2 vel_b = nodes[node_b].average_velocity;
                                     if (vel_b.length_squared() < 1.0f)
@@ -1476,8 +1518,8 @@ namespace rts
                                     Float2 dir_b = SafeNormalize(vel_b);
                                     float dir_dot = dir_a.x * dir_b.x + dir_a.y * dir_b.y;
 
-                                    // Focus on opposing and crossing encounters
-                                    if (dir_dot < 0.55f)
+                                    // Focus on genuinely opposing and steep crossing encounters
+                                    if (dir_dot < 0.15f)
                                     {
                                         float combined_r = nodes[node_a].effective_radius + nodes[node_b].effective_radius;
                                         float avoid_dist = combined_r + 2.0f;
@@ -1513,7 +1555,9 @@ namespace rts
                                                 }
                                             }
 
-                                            if (t_cpa >= 0.0f && t_cpa < best_t_cpa)
+                                            if (t_cpa >= 0.0f &&
+                                                t_cpa < best_t_cpa &&
+                                                CanReachTargetCleanly(nodes[node_a].centroid, nodes[node_b].centroid, nav_mesh))
                                             {
                                                 best_t_cpa = t_cpa;
                                                 best_other_slot = j;
@@ -1527,6 +1571,20 @@ namespace rts
                         }
                     }
 
+                    // Validate any previously locked detour so groups commit smoothly instead of jumping
+                    if (nodes[node_a].has_locked_detour)
+                    {
+                        Float2 to_lock = nodes[node_a].locked_detour_point - nodes[node_a].centroid;
+                        float lock_advance_dist = MathUtils::max(3.5f, nodes[node_a].effective_radius * 1.15f + 1.5f);
+                        if (nodes[node_a].detour_lock_steps <= 0 ||
+                            to_lock.dot(fwd) <= 1.0f ||
+                            to_lock.length_squared() <= lock_advance_dist * lock_advance_dist ||
+                            !CanReachTargetCleanly(nodes[node_a].centroid, nodes[node_a].locked_detour_point, nav_mesh))
+                        {
+                            nodes[node_a].has_locked_detour = false;
+                        }
+                    }
+
                     // Default active path is the unmodified static funnel path
                     nodes[node_a].active_waypoints.clear();
                     for (int w = wp_start; w < wp_count; w++)
@@ -1535,7 +1593,20 @@ namespace rts
                     }
                     nodes[node_a].current_active_waypoint = 0;
 
-                    if (best_other_slot == -1)
+                    if (nodes[node_a].has_locked_detour && (best_other_slot != -1 || nodes[node_a].detour_lock_steps > 0))
+                    {
+                        nodes[node_a].is_yielding = false;
+                        nodes[node_a].yield_steps = 0;
+                        nodes[node_a].active_waypoints.clear();
+                        nodes[node_a].active_waypoints.push_back(nodes[node_a].locked_detour_point);
+                        for (int w = wp_start; w < wp_count; w++)
+                        {
+                            nodes[node_a].active_waypoints.push_back(nodes[node_a].static_waypoints[w]);
+                        }
+                        StringPullWaypoints(nodes[node_a].centroid, nodes[node_a].active_waypoints, nav_mesh);
+                        nodes[node_a].current_active_waypoint = 0;
+                    }
+                    else if (best_other_slot == -1)
                     {
                         nodes[node_a].is_yielding = false;
                         nodes[node_a].yield_steps = 0;
@@ -1630,6 +1701,8 @@ namespace rts
                                 nodes[node_a].detour_side = chosen_side;
                                 nodes[node_a].detour_lock_steps = detour_lock_duration_steps;
                             }
+                            nodes[node_a].has_locked_detour = true;
+                            nodes[node_a].locked_detour_point = chosen_cand;
 
                             nodes[node_a].active_waypoints.clear();
                             nodes[node_a].active_waypoints.push_back(chosen_cand);
@@ -1645,8 +1718,12 @@ namespace rts
                             // Tight corridor (no valid bypass): asymmetric yielding toward right wall
                             bool other_is_yielding = nodes[node_b].is_yielding;
                             bool should_yield = false;
+                            float cur_other_dist_sqr = (nodes[node_b].centroid - nodes[node_a].centroid).length_squared();
+                            float yield_trigger_dist = nodes[node_a].effective_radius + nodes[node_b].effective_radius + 10.0f;
 
                             if (!other_is_yielding &&
+                                best_t_cpa <= 2.5f &&
+                                cur_other_dist_sqr <= yield_trigger_dist * yield_trigger_dist &&
                                 nodes[node_a].yield_steps < max_yield_steps &&
                                 nodes[node_a].yield_cooldown_steps == 0)
                             {
@@ -1691,7 +1768,7 @@ namespace rts
                                 if (nodes[node_a].yield_steps >= max_yield_steps)
                                 {
                                     nodes[node_a].yield_steps = 0;
-                                    nodes[node_a].yield_cooldown_steps = 90;
+                                    nodes[node_a].yield_cooldown_steps = 120;
                                 }
                             }
                         }
@@ -1793,7 +1870,10 @@ namespace rts
                 return false;
             }
             agent.followingPath = true;
-            agent.pathVelocity = SafeNormalize(agent.finalVelocity);
+            if (agent.pathVelocity.length_squared() <= 0.04f)
+            {
+                agent.pathVelocity = SafeNormalize(to_own_dest) * 0.5f;
+            }
             return true;
         }
 
@@ -1805,6 +1885,19 @@ namespace rts
         }
 
         Float2 base_wp = nodes[node_idx].active_waypoints[wp_idx];
+
+        // Per-agent corner lookahead so front agents smoothly turn corners without waiting for centroid
+        if (wp_idx + 1 < wp_count)
+        {
+            Float2 next_wp = nodes[node_idx].active_waypoints[wp_idx + 1];
+            float dist_to_base_sqr = (base_wp - position).length_squared();
+            if (dist_to_base_sqr <= 1.44f ||
+                (dist_to_base_sqr <= 64.0f && CanReachTargetCleanly(position, next_wp, nav_mesh)))
+            {
+                wp_idx++;
+                base_wp = next_wp;
+            }
+        }
 
         // Direct final approach when close to own destination (staggered LOS check)
         if (dist_to_dest_sqr <= 64.0f)
@@ -1846,36 +1939,33 @@ namespace rts
                     agent_individual_until_step[agent_index] = current_step + 90;
                 }
                 agent.destinationUpdateNeeded = true;
-                if ((int)agent.waypoints.size() != 2)
+                agent.followingPath = true;
+                if (agent.waypoints.size() > 0)
                 {
-                    agent.waypoints.resize(2);
+                    agent.waypoints.clear();
                 }
-                agent.waypoints[0] = base_wp;
-                agent.waypoints[1] = base_wp;
                 agent.currentWaypointIndex = 0;
                 agent.pathVelocity = SafeNormalize(base_wp - position);
                 return true;
             }
         }
 
-        // Tight-corridor yielding: shift laterally toward the wall lane, then wait cleanly
+        // Tight-corridor yielding: hug right wall lane with gentle forward creep (never full stop)
         if (nodes[node_idx].is_yielding)
         {
-            float lat = (position - nodes[node_idx].centroid).dot(nodes[node_idx].yield_right_dir);
-            if (lat < nodes[node_idx].yield_pull_offset - 0.8f)
+            Float2 fwd_dir = SafeNormalize(base_wp - position);
+            Float2 right_dir = nodes[node_idx].yield_right_dir;
+            float lat = (position - nodes[node_idx].centroid).dot(right_dir);
+            Float2 desired_yield_dir = fwd_dir * 0.55f;
+            if (lat < nodes[node_idx].yield_pull_offset - 0.5f)
             {
-                agent.pathVelocity = nodes[node_idx].yield_right_dir * 0.55f;
+                desired_yield_dir = SafeNormalize(fwd_dir * 0.35f + right_dir * 0.85f) * 0.65f;
             }
-            else
+            agent.pathVelocity = SmoothPathDirection(agent.pathVelocity, desired_yield_dir, agent.wall_contact_steps);
+            if (agent.waypoints.size() > 0)
             {
-                agent.pathVelocity = Float2(0.0f, 0.0f);
+                agent.waypoints.clear();
             }
-            if ((int)agent.waypoints.size() != 2)
-            {
-                agent.waypoints.resize(2);
-            }
-            agent.waypoints[0] = base_wp;
-            agent.waypoints[1] = base_wp;
             agent.currentWaypointIndex = 0;
             return true;
         }
@@ -1883,7 +1973,7 @@ namespace rts
         bool on_final_shared_leg =
             (wp_idx == wp_count - 1) &&
             (nodes[node_idx].destination_snapped || (agent.destination - base_wp).length_squared() <= 0.25f) &&
-            (dist_to_dest_sqr <= 40.0f * 40.0f);
+            (dist_to_dest_sqr <= 25.0f * 25.0f);
 
         int persistent_id = nodes[node_idx].persistent_id;
         int wp_cache_key = nodes[node_idx].current_static_waypoint * 256 + wp_count * 16 + wp_idx;
@@ -1912,15 +2002,13 @@ namespace rts
                 }
                 else
                 {
-                    if ((int)agent.waypoints.size() != 2)
+                    if (agent.waypoints.size() > 0)
                     {
-                        agent.waypoints.resize(2);
+                        agent.waypoints.clear();
                     }
-                    agent.waypoints[0] = cached_target;
-                    agent.waypoints[1] = cached_target;
                 }
                 agent.currentWaypointIndex = 0;
-                agent.pathVelocity = SafeNormalize(to_cached);
+                agent.pathVelocity = SmoothPathDirection(agent.pathVelocity, SafeNormalize(to_cached), agent.wall_contact_steps);
                 return true;
             }
         }
@@ -1938,7 +2026,7 @@ namespace rts
         {
             Float2 perp = Float2(-seg_dir.y, seg_dir.x);
             float raw_lat = (position - nodes[node_idx].centroid).dot(perp);
-            float max_lat = nodes[node_idx].effective_radius * 0.9f;
+            float max_lat = nodes[node_idx].effective_radius * 0.55f;
             float clamped_lat = MathUtils::clamp(raw_lat, -max_lat, max_lat);
 
             if (MathUtils::abs(clamped_lat) > 1.5f)
@@ -1995,6 +2083,7 @@ namespace rts
                     agent_individual_until_step[agent_index] = current_step + 90;
                 }
                 agent.destinationUpdateNeeded = true;
+                agent.followingPath = true;
             }
             else if (agent_index < (int)agent_cached_steer_group.size())
             {
@@ -2003,12 +2092,10 @@ namespace rts
                 agent_cached_steer_wp[agent_index] = wp_cache_key;
                 agent_cached_steer_step[agent_index] = current_step - 18;
             }
-            if ((int)agent.waypoints.size() != 2)
+            if (agent.waypoints.size() > 0)
             {
-                agent.waypoints.resize(2);
+                agent.waypoints.clear();
             }
-            agent.waypoints[0] = base_wp;
-            agent.waypoints[1] = base_wp;
             agent.currentWaypointIndex = 0;
             agent.pathVelocity = SafeNormalize(base_wp - position);
             return true;
@@ -2036,15 +2123,13 @@ namespace rts
         }
         else
         {
-            if ((int)agent.waypoints.size() != 2)
+            if (agent.waypoints.size() > 0)
             {
-                agent.waypoints.resize(2);
+                agent.waypoints.clear();
             }
-            agent.waypoints[0] = steer_target;
-            agent.waypoints[1] = steer_target;
         }
         agent.currentWaypointIndex = 0;
-        agent.pathVelocity = SafeNormalize(steer_target - position);
+        agent.pathVelocity = SmoothPathDirection(agent.pathVelocity, SafeNormalize(steer_target - position), agent.wall_contact_steps);
         return true;
     }
 }

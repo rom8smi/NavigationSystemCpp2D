@@ -20,6 +20,8 @@ namespace rts
         int agent_count;
         int detour_side;
         int detour_lock_steps;
+        bool has_locked_detour;
+        Float2 locked_detour_point;
         bool is_yielding;
         int yield_steps;
         int yield_cooldown_steps;
