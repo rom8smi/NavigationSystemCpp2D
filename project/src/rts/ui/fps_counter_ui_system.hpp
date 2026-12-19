@@ -9,9 +9,11 @@ namespace rts
     struct FPSCounterUISystem
     {
         UIRichTextLabel fps_counter_label;
+        bool is_visible;
         
         void create(GodotUIRenderer &ui_renderer);
         void update(GodotUIRenderer &ui_renderer, float delta);
+        void set_visible(GodotUIRenderer &ui_renderer, bool visible);
     };
 }
 

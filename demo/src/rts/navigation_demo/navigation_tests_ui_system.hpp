@@ -21,6 +21,9 @@ namespace rts
         static constexpr int GAME_SPEED_MIN_STEP = 0;
         static constexpr int GAME_SPEED_MAX_STEP = 14;
         static constexpr int GAME_SPEED_DEFAULT_STEP = 7;
+        static constexpr int SCENE_SCALE_MIN_STEP = 0;
+        static constexpr int SCENE_SCALE_MAX_STEP = 14;
+        static constexpr int SCENE_SCALE_DEFAULT_STEP = 7;
         static constexpr int BUTTON_PAUSE_TOGGLE = -10;
         static constexpr int BUTTON_PATHS_TOGGLE = -11;
         static constexpr int BUTTON_CONTROL_MODE_TOGGLE = -12;
@@ -32,12 +35,12 @@ namespace rts
         static constexpr int BUTTON_OBSTACLES_TOGGLE = -18;
         static constexpr int BUTTON_STEP_ONCE = -19;
         static constexpr int BUTTON_RESET_SCENE = -20;
-        static constexpr int BUTTON_LEGACY_SCENES_TOGGLE = -21;
 
         ColorRectUIDirectionalGroup button_colors;
         TextUIDirectionalGroup button_texts;
         ButtonUIDirectionalGroup buttons;
         UISlider game_speed_slider;
+        UISlider scene_scale_slider;
         UIColorRect telemetry_background;
         UIRichTextLabel telemetry_label;
         SnapshotRecorder snapshot_recorder;
@@ -47,8 +50,7 @@ namespace rts
         int slider_after_button_index;
         vector<string> button_names;
         vector<int> scene_indices;
-        vector<bool> button_is_legacy;
-        bool legacy_scenes_expanded;
+        bool scene_scale_pending_apply;
         float last_window_width;
         float last_window_height;
         int last_highlighted_scene_index;
@@ -58,7 +60,6 @@ namespace rts
         bool last_highlighted_show_nav_mesh;
         bool last_highlighted_show_obstacles;
         bool last_highlighted_recording;
-        bool last_highlighted_legacy_expanded;
         int last_highlighted_crowd_solver_mode;
         int last_highlighted_nav_mesh_builder_mode;
         bool highlights_initialized;
@@ -71,7 +72,7 @@ namespace rts
         void create(
             GodotUIRenderer &ui_renderer,
             GodotScreenSystem &godot_screen_system);
-        void add_button_definition(const string &label, int scene_index, bool is_legacy);
+        void add_button_definition(const string &label, int scene_index);
         void set_button_and_scene_references();
         void create_buttons(
             GodotUIRenderer &ui_renderer,
@@ -83,6 +84,7 @@ namespace rts
             float delta,
             bool force_refresh);
         void reset_game_speed(GodotUIRenderer &ui_renderer, float &game_speed);
+        void reset_scene_scale(GodotUIRenderer &ui_renderer);
         void update(
             GodotUIRenderer &ui_renderer,
             NavigationTestsSystem &navigation_tests_system,
@@ -96,6 +98,8 @@ namespace rts
             float delta);
         static float compute_game_speed_from_step(int step);
         static string format_game_speed_label(int step, float speed);
+        static float compute_scene_scale_from_step(int step);
+        static string format_scene_scale_label(int step, float scale);
         void update_button_visuals(
             GodotUIRenderer &ui_renderer,
             int current_scene_index,
@@ -105,7 +109,6 @@ namespace rts
             bool show_nav_mesh,
             bool show_obstacles,
             bool is_recording,
-            bool is_legacy_expanded,
             int crowd_solver_mode,
             int nav_mesh_builder_mode);
         void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);

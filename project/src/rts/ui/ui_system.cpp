@@ -47,6 +47,7 @@ namespace rts
         Scene &scene,
         GodotScreenSystem &godot_screen_system)
     {
+        fps_counter_ui_system.set_visible(ui_renderer, !scene.run_navigation_tests);
         navigation_tests_ui_system.set_visible(ui_renderer, scene.run_navigation_tests, godot_screen_system);
     }
 

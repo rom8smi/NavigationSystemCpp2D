@@ -14,7 +14,8 @@ namespace rts
         GodotUIRenderer &ui_renderer,
         GodotScreenSystem &godot_screen_system)
     {
-        legacy_scenes_expanded = false;
+        is_visible = true;
+        scene_scale_pending_apply = false;
         set_button_and_scene_references();
         create_buttons(ui_renderer, godot_screen_system);
         create_telemetry_hud(ui_renderer);
@@ -28,74 +29,69 @@ namespace rts
         last_highlighted_show_nav_mesh = true;
         last_highlighted_show_obstacles = true;
         last_highlighted_recording = false;
-        last_highlighted_legacy_expanded = false;
         last_highlighted_crowd_solver_mode = -1;
         last_highlighted_nav_mesh_builder_mode = -1;
         highlights_initialized = false;
-        is_visible = true;
         telemetry_timer = 0.0f;
         telemetry_fps_accum = 0.0f;
         telemetry_fps_frames = 0;
         telemetry_last_fps = 0;
     }
 
-    void NavigationTestsUISystem::add_button_definition(const string &label, int scene_index, bool is_legacy)
+    void NavigationTestsUISystem::add_button_definition(const string &label, int scene_index)
     {
         button_names.push_back(label);
         scene_indices.push_back(scene_index);
-        button_is_legacy.push_back(is_legacy);
     }
 
     void NavigationTestsUISystem::set_button_and_scene_references()
     {
         button_names.clear();
         scene_indices.clear();
-        button_is_legacy.clear();
 
-        // Showcase & Interactive scenes
-        add_button_definition("MultiPassBattlefield", NavigationTestsSceneIndices::MULTI_PASS_BATTLEFIELD, false);
-        add_button_definition("DynamicTownAndGates", NavigationTestsSceneIndices::DYNAMIC_TOWN_AND_GATES, false);
-        add_button_definition("MixedRadiusRally", NavigationTestsSceneIndices::MIXED_RADIUS_RALLY, false);
-        add_button_definition("StreamingTerrainWindow", NavigationTestsSceneIndices::STREAMING_TERRAIN, false);
-        add_button_definition("LargeScaleBattlefield", NavigationTestsSceneIndices::LARGE_SCALE_BATTLEFIELD, false);
-        add_button_definition("ManualAgentController", NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER, false);
-        add_button_definition("PathsRendering", NavigationTestsSceneIndices::PATHS_RENDERING, false);
+        // Legacy scenes (top of left column)
+        add_button_definition("BlockedDestination", NavigationTestsSceneIndices::BLOCKED_DESTINATION);
+        add_button_definition("BlockedDestinationWithBridge", NavigationTestsSceneIndices::BLOCKED_DESTINATION_WITH_BRIDGE);
+        add_button_definition("CentralPassage", NavigationTestsSceneIndices::CENTRAL_PASSAGE);
+        add_button_definition("ChainedObstacles", NavigationTestsSceneIndices::CHAINED_OBSTACLES);
+        add_button_definition("Circles", NavigationTestsSceneIndices::CIRCLES);
+        add_button_definition("RectangleSpawners", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS);
+        add_button_definition("RectangleSpawnersCircleObstacles", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES);
+        add_button_definition("RectangleSpawnersWithObstacles", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_WITH_OBSTACLES);
+        add_button_definition("RandomDynamicObstacles", NavigationTestsSceneIndices::RANDOM_DYNAMIC_OBSTACLES);
+        add_button_definition("RandomObstacles", NavigationTestsSceneIndices::RANDOM_OBSTACLES);
+        add_button_definition("RandomRotatedObstacles", NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES);
+        add_button_definition("Spiral", NavigationTestsSceneIndices::SPIRAL);
+        add_button_definition("ManualAgentController", NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER);
+        add_button_definition("PathsRendering", NavigationTestsSceneIndices::PATHS_RENDERING);
+        add_button_definition("HeadOnPair", NavigationTestsSceneIndices::HEAD_ON_PAIR);
+        add_button_definition("OpposingCorridor", NavigationTestsSceneIndices::OPPOSING_CORRIDOR);
+        add_button_definition("BuildingDetour", NavigationTestsSceneIndices::BUILDING_DETOUR);
+        add_button_definition("DenseCrowdCrossing", NavigationTestsSceneIndices::DENSE_CROWD_CROSSING);
 
-        // Collapsible Legacy Scenes section (hidden by default)
-        add_button_definition("Legacy Scenes [>]", BUTTON_LEGACY_SCENES_TOGGLE, false);
-        add_button_definition("BlockedDestination", NavigationTestsSceneIndices::BLOCKED_DESTINATION, true);
-        add_button_definition("BlockedDestinationWithBridge", NavigationTestsSceneIndices::BLOCKED_DESTINATION_WITH_BRIDGE, true);
-        add_button_definition("CentralPassage", NavigationTestsSceneIndices::CENTRAL_PASSAGE, true);
-        add_button_definition("ChainedObstacles", NavigationTestsSceneIndices::CHAINED_OBSTACLES, true);
-        add_button_definition("Circles", NavigationTestsSceneIndices::CIRCLES, true);
-        add_button_definition("RectangleSpawners", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS, true);
-        add_button_definition("RectangleSpawnersCircleObstacles", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES, true);
-        add_button_definition("RectangleSpawnersWithObstacles", NavigationTestsSceneIndices::RECTANGLE_SPAWNERS_WITH_OBSTACLES, true);
-        add_button_definition("RandomDynamicObstacles", NavigationTestsSceneIndices::RANDOM_DYNAMIC_OBSTACLES, true);
-        add_button_definition("RandomObstacles", NavigationTestsSceneIndices::RANDOM_OBSTACLES, true);
-        add_button_definition("RandomRotatedObstacles", NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES, true);
-        add_button_definition("Spiral", NavigationTestsSceneIndices::SPIRAL, true);
-        add_button_definition("HeadOnPair", NavigationTestsSceneIndices::HEAD_ON_PAIR, true);
-        add_button_definition("OpposingCorridor", NavigationTestsSceneIndices::OPPOSING_CORRIDOR, true);
-        add_button_definition("BuildingDetour", NavigationTestsSceneIndices::BUILDING_DETOUR, true);
-        add_button_definition("DenseCrowdCrossing", NavigationTestsSceneIndices::DENSE_CROWD_CROSSING, true);
+        // New showcase scenes (bottom of left column)
+        add_button_definition("MultiPassBattlefield", NavigationTestsSceneIndices::MULTI_PASS_BATTLEFIELD);
+        add_button_definition("DynamicTownAndGates", NavigationTestsSceneIndices::DYNAMIC_TOWN_AND_GATES);
+        add_button_definition("MixedRadiusRally", NavigationTestsSceneIndices::MIXED_RADIUS_RALLY);
+        add_button_definition("StreamingTerrainWindow", NavigationTestsSceneIndices::STREAMING_TERRAIN);
+        add_button_definition("LargeScaleBattlefield", NavigationTestsSceneIndices::LARGE_SCALE_BATTLEFIELD);
 
-        // Controls section
+        // Controls section (right column)
         controls_start_index = scene_indices.size();
-        add_button_definition("Pause", BUTTON_PAUSE_TOGGLE, false);
-        add_button_definition("Step 1 Frame", BUTTON_STEP_ONCE, false);
-        add_button_definition("Reset Scene", BUTTON_RESET_SCENE, false);
+        add_button_definition("Pause", BUTTON_PAUSE_TOGGLE);
+        add_button_definition("Step 1 Frame", BUTTON_STEP_ONCE);
+        add_button_definition("Reset Scene", BUTTON_RESET_SCENE);
         slider_after_button_index = (int)scene_indices.size() - 1;
-        add_button_definition("Control: Camera", BUTTON_CONTROL_MODE_TOGGLE, false);
-        add_button_definition("Solver: Flow", BUTTON_CROWD_SOLVER_TOGGLE, false);
-        add_button_definition("NavMesh: Tiled", BUTTON_NAVMESH_BUILDER_TOGGLE, false);
-        add_button_definition("Show Paths", BUTTON_PATHS_TOGGLE, false);
-        add_button_definition("Hide NavMesh", BUTTON_NAVMESH_TOGGLE, false);
-        add_button_definition("Hide Obstacles", BUTTON_OBSTACLES_TOGGLE, false);
-        add_button_definition("Record", BUTTON_RECORD_SNAPSHOTS_TOGGLE, false);
-        add_button_definition("Clear Recordings", BUTTON_CLEAR_RECORDINGS, false);
-        add_button_definition("FileSave", NavigationTestsSceneIndices::FILE_SAVE, false);
-        add_button_definition("FileLoad", NavigationTestsSceneIndices::FILE_LOAD, false);
+        add_button_definition("Control: Camera", BUTTON_CONTROL_MODE_TOGGLE);
+        add_button_definition("Solver: Flow", BUTTON_CROWD_SOLVER_TOGGLE);
+        add_button_definition("NavMesh: Tiled", BUTTON_NAVMESH_BUILDER_TOGGLE);
+        add_button_definition("Show Paths", BUTTON_PATHS_TOGGLE);
+        add_button_definition("Hide NavMesh", BUTTON_NAVMESH_TOGGLE);
+        add_button_definition("Hide Obstacles", BUTTON_OBSTACLES_TOGGLE);
+        add_button_definition("Record", BUTTON_RECORD_SNAPSHOTS_TOGGLE);
+        add_button_definition("Clear Recordings", BUTTON_CLEAR_RECORDINGS);
+        add_button_definition("FileSave", NavigationTestsSceneIndices::FILE_SAVE);
+        add_button_definition("FileLoad", NavigationTestsSceneIndices::FILE_LOAD);
 
         number_of_buttons = scene_indices.size();
     }
@@ -112,7 +108,7 @@ namespace rts
 
     string NavigationTestsUISystem::format_game_speed_label(int step, float speed)
     {
-        const char *labels[15] = {
+        const string labels[15] = {
             "[center]Speed: 0.1x[/center]",
             "[center]Speed: 0.15x[/center]",
             "[center]Speed: 0.2x[/center]",
@@ -129,7 +125,39 @@ namespace rts
             "[center]Speed: 7.5x[/center]",
             "[center]Speed: 10.0x[/center]"};
         int clamped_step = MathUtils::clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
-        return string(labels[clamped_step]);
+        return labels[clamped_step];
+    }
+
+    float NavigationTestsUISystem::compute_scene_scale_from_step(int step)
+    {
+        const float scales[15] = {
+            0.1f, 0.15f, 0.2f, 0.25f, 0.35f, 0.5f, 0.75f,
+            1.0f,
+            1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 7.5f, 10.0f};
+        int clamped_step = MathUtils::clamp(step, SCENE_SCALE_MIN_STEP, SCENE_SCALE_MAX_STEP);
+        return scales[clamped_step];
+    }
+
+    string NavigationTestsUISystem::format_scene_scale_label(int step, float scale)
+    {
+        const string labels[15] = {
+            "[center]Scale: 0.1x[/center]",
+            "[center]Scale: 0.15x[/center]",
+            "[center]Scale: 0.2x[/center]",
+            "[center]Scale: 0.25x[/center]",
+            "[center]Scale: 0.35x[/center]",
+            "[center]Scale: 0.5x[/center]",
+            "[center]Scale: 0.75x[/center]",
+            "[center]Scale: 1.0x[/center]",
+            "[center]Scale: 1.5x[/center]",
+            "[center]Scale: 2.0x[/center]",
+            "[center]Scale: 3.0x[/center]",
+            "[center]Scale: 4.0x[/center]",
+            "[center]Scale: 5.0x[/center]",
+            "[center]Scale: 7.5x[/center]",
+            "[center]Scale: 10.0x[/center]"};
+        int clamped_step = MathUtils::clamp(step, SCENE_SCALE_MIN_STEP, SCENE_SCALE_MAX_STEP);
+        return labels[clamped_step];
     }
 
     void NavigationTestsUISystem::create_buttons(
@@ -147,6 +175,14 @@ namespace rts
             GAME_SPEED_DEFAULT_STEP);
         float initial_speed = compute_game_speed_from_step(GAME_SPEED_DEFAULT_STEP);
         game_speed_slider.set_label(ui_renderer, format_game_speed_label(GAME_SPEED_DEFAULT_STEP, initial_speed));
+
+        scene_scale_slider.create(
+            ui_renderer,
+            SCENE_SCALE_MIN_STEP,
+            SCENE_SCALE_MAX_STEP,
+            SCENE_SCALE_DEFAULT_STEP);
+        float initial_scale = compute_scene_scale_from_step(SCENE_SCALE_DEFAULT_STEP);
+        scene_scale_slider.set_label(ui_renderer, format_scene_scale_label(SCENE_SCALE_DEFAULT_STEP, initial_scale));
 
         update_buttons_size(ui_renderer, godot_screen_system);
 
@@ -170,11 +206,11 @@ namespace rts
     void NavigationTestsUISystem::create_telemetry_hud(GodotUIRenderer &ui_renderer)
     {
         telemetry_background.create(ui_renderer);
-        telemetry_background.set_bounds(ui_renderer, Float2(8.0f, 46.0f), Float2(342.0f, 152.0f));
+        telemetry_background.set_bounds(ui_renderer, Float2(8.0f, 8.0f), Float2(342.0f, 114.0f));
         telemetry_background.set_color(ui_renderer, Rgba(0.08f, 0.10f, 0.13f, 0.78f));
 
         telemetry_label.create(ui_renderer);
-        telemetry_label.set_bounds(ui_renderer, Float2(16.0f, 52.0f), Float2(334.0f, 148.0f));
+        telemetry_label.set_bounds(ui_renderer, Float2(16.0f, 14.0f), Float2(334.0f, 110.0f));
         telemetry_label.set_use_text_bbcode(ui_renderer, false);
         telemetry_label.set_horizontal_alignment_left(ui_renderer);
         telemetry_label.set_vertical_alignment_top(ui_renderer);
@@ -290,6 +326,15 @@ namespace rts
             format_game_speed_label(GAME_SPEED_DEFAULT_STEP, game_speed));
     }
 
+    void NavigationTestsUISystem::reset_scene_scale(GodotUIRenderer &ui_renderer)
+    {
+        scene_scale_slider.set_step(ui_renderer, SCENE_SCALE_DEFAULT_STEP);
+        float default_scale = compute_scene_scale_from_step(SCENE_SCALE_DEFAULT_STEP);
+        scene_scale_slider.set_label(
+            ui_renderer,
+            format_scene_scale_label(SCENE_SCALE_DEFAULT_STEP, default_scale));
+    }
+
     void NavigationTestsUISystem::update(
         GodotUIRenderer &ui_renderer,
         NavigationTestsSystem &navigation_tests_system,
@@ -323,14 +368,38 @@ namespace rts
                 format_game_speed_label(game_speed_slider.current_step, game_speed));
         }
 
-        int press_mode = UIButtonPressMode::UNPRESSED;
-        int index = -1;
-        if (!game_speed_slider.is_dragging)
+        if (scene_scale_slider.update(ui_renderer, mouse_motion))
         {
-            buttons.update(mouse_motion, press_mode, index);
+            float preview_scale = compute_scene_scale_from_step(scene_scale_slider.current_step);
+            scene_scale_slider.set_label(
+                ui_renderer,
+                format_scene_scale_label(scene_scale_slider.current_step, preview_scale));
+            scene_scale_pending_apply = true;
         }
 
         bool force_telemetry = navigation_tests_system.scene_just_loaded || navigation_system.navMesh.last_build_changed;
+
+        if (scene_scale_pending_apply && !scene_scale_slider.is_dragging)
+        {
+            scene_scale_pending_apply = false;
+            navigation_tests_system.scene_scale = compute_scene_scale_from_step(scene_scale_slider.current_step);
+            if (navigation_tests_system.current_scene_index != -1)
+            {
+                navigation_tests_system.set_scene_to_load(
+                    navigation_tests_system.current_scene_index,
+                    navigation_system,
+                    godot_world,
+                    multimeshes_system);
+                force_telemetry = true;
+            }
+        }
+
+        int press_mode = UIButtonPressMode::UNPRESSED;
+        int index = -1;
+        if (!game_speed_slider.is_dragging && !scene_scale_slider.is_dragging)
+        {
+            buttons.update(mouse_motion, press_mode, index);
+        }
 
         if (index != -1 && press_mode == UIButtonPressMode::PRESSED_DOWN)
         {
@@ -352,11 +421,6 @@ namespace rts
             {
                 navigation_tests_system.set_scene_to_load(navigation_tests_system.current_scene_index, navigation_system, godot_world, multimeshes_system);
                 force_telemetry = true;
-            }
-            else if (scene_index == BUTTON_LEGACY_SCENES_TOGGLE)
-            {
-                legacy_scenes_expanded = !legacy_scenes_expanded;
-                update_buttons_size(ui_renderer, godot_screen_system);
             }
             else if (scene_index == BUTTON_CONTROL_MODE_TOGGLE)
             {
@@ -428,7 +492,6 @@ namespace rts
             demo_interaction_system.show_nav_mesh,
             demo_interaction_system.show_obstacles,
             snapshot_recorder.is_recording,
-            legacy_scenes_expanded,
             navigation_system.agentsMover.crowd_solver_mode,
             navigation_system.navMesh.builder_mode);
     }
@@ -442,7 +505,6 @@ namespace rts
         bool show_nav_mesh,
         bool show_obstacles,
         bool is_recording,
-        bool is_legacy_expanded,
         int crowd_solver_mode,
         int nav_mesh_builder_mode)
     {
@@ -454,7 +516,6 @@ namespace rts
             last_highlighted_show_nav_mesh == show_nav_mesh &&
             last_highlighted_show_obstacles == show_obstacles &&
             last_highlighted_recording == is_recording &&
-            last_highlighted_legacy_expanded == is_legacy_expanded &&
             last_highlighted_crowd_solver_mode == crowd_solver_mode &&
             last_highlighted_nav_mesh_builder_mode == nav_mesh_builder_mode)
         {
@@ -463,7 +524,6 @@ namespace rts
 
         Rgba default_color = Rgba(0.8f, 0.8f, 0.8f, 1.0f);
         Rgba active_scene_color = Rgba(0.65f, 0.82f, 1.0f, 1.0f);
-        Rgba legacy_header_color = Rgba(0.72f, 0.74f, 0.78f, 1.0f);
         Rgba paused_color = Rgba(0.95f, 0.72f, 0.4f, 1.0f);
         Rgba control_agents_color = Rgba(0.82f, 0.72f, 0.98f, 1.0f);
         Rgba solver_damped_color = Rgba(0.88f, 0.90f, 0.58f, 1.0f);
@@ -481,12 +541,6 @@ namespace rts
             {
                 button_colors.ui_elements[i].set_color(ui_renderer, is_paused ? paused_color : default_color);
                 string label = is_paused ? "[center]Resume[/center]" : "[center]Pause[/center]";
-                button_texts.set_text(ui_renderer, label, i);
-            }
-            else if (button_id == BUTTON_LEGACY_SCENES_TOGGLE)
-            {
-                button_colors.ui_elements[i].set_color(ui_renderer, legacy_header_color);
-                string label = is_legacy_expanded ? "[center]Legacy Scenes [v][/center]" : "[center]Legacy Scenes [>][/center]";
                 button_texts.set_text(ui_renderer, label, i);
             }
             else if (button_id == BUTTON_STEP_ONCE || button_id == BUTTON_RESET_SCENE)
@@ -581,7 +635,6 @@ namespace rts
         last_highlighted_show_nav_mesh = show_nav_mesh;
         last_highlighted_show_obstacles = show_obstacles;
         last_highlighted_recording = is_recording;
-        last_highlighted_legacy_expanded = is_legacy_expanded;
         last_highlighted_crowd_solver_mode = crowd_solver_mode;
         last_highlighted_nav_mesh_builder_mode = nav_mesh_builder_mode;
         highlights_initialized = true;
@@ -591,75 +644,104 @@ namespace rts
     {
         float window_height = godot_screen_system.to_absolute_height(1.0f);
         float button_width = godot_screen_system.to_absolute_width(0.2f);
-        float button_height = godot_screen_system.to_absolute_height(0.028f);
-        float button_gap = godot_screen_system.to_absolute_height(0.003f);
-        float section_gap = godot_screen_system.to_absolute_height(0.014f);
-        float slider_height = godot_screen_system.to_absolute_height(0.046f);
 
-        int visible_buttons_count = 0;
-        for (int i = 0; i < number_of_buttons; i++)
+        // Left column: scene scale slider + flat scenes list below telemetry HUD
+        int left_buttons_count = controls_start_index;
+        float left_top_y = 122.0f;
+        float left_bottom_margin = 8.0f;
+        float left_available_height = MathUtils::max(1.0f, window_height - left_top_y - left_bottom_margin);
+
+        float left_button_height = godot_screen_system.to_absolute_height(0.028f);
+        float left_button_gap = godot_screen_system.to_absolute_height(0.003f);
+        float left_slider_height = godot_screen_system.to_absolute_height(0.046f);
+        float left_total_height =
+            left_slider_height +
+            left_button_gap +
+            left_buttons_count * left_button_height +
+            left_buttons_count * left_button_gap;
+
+        if (left_total_height > left_available_height && left_total_height > 0.0f)
         {
-            if (!button_is_legacy[i] || legacy_scenes_expanded)
+            float scale = left_available_height / left_total_height;
+            left_button_height *= scale;
+            left_button_gap *= scale;
+            left_slider_height *= scale;
+        }
+
+        int left_font_size = MathUtils::max(9, MathUtils::round_to_int(left_button_height * 0.52f));
+        float left_begin_x = 0.0f;
+        float left_cursor_y = left_top_y;
+
+        Float2 scale_slider_begin = Float2(left_begin_x, left_cursor_y);
+        Float2 scale_slider_end = scale_slider_begin + Float2(button_width, left_slider_height);
+        scene_scale_slider.set_bounds(ui_renderer, scale_slider_begin, scale_slider_end, left_font_size);
+        left_cursor_y += left_slider_height + left_button_gap;
+
+        for (int i = 0; i < left_buttons_count; i++)
+        {
+            button_colors.set_element_visible(ui_renderer, i, is_visible);
+            button_texts.set_element_visible(ui_renderer, i, is_visible);
+            buttons.set_element_visible(i, is_visible);
+
+            Float2 elem_begin = Float2(left_begin_x, left_cursor_y);
+            Float2 elem_end = elem_begin + Float2(button_width, left_button_height);
+
+            button_colors.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
+            button_texts.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
+            button_texts.ui_elements[i].set_font_size(ui_renderer, left_font_size);
+            buttons.ui_elements[i].set_bounds(elem_begin, elem_end);
+
+            left_cursor_y += left_button_height + left_button_gap;
+        }
+
+        // Right column: controls & settings + game speed slider (vertically centered with top-right exit clearance)
+        int right_buttons_count = number_of_buttons - controls_start_index;
+        float right_button_height = godot_screen_system.to_absolute_height(0.032f);
+        float right_button_gap = godot_screen_system.to_absolute_height(0.004f);
+        float right_slider_height = godot_screen_system.to_absolute_height(0.048f);
+        float right_total_height =
+            right_buttons_count * right_button_height +
+            right_buttons_count * right_button_gap +
+            right_slider_height;
+
+        float right_max_allowed_height = window_height * 0.88f;
+        if (right_total_height > right_max_allowed_height && right_total_height > 0.0f)
+        {
+            float scale = right_max_allowed_height / right_total_height;
+            right_button_height *= scale;
+            right_button_gap *= scale;
+            right_slider_height *= scale;
+            right_total_height = right_max_allowed_height;
+        }
+
+        int right_font_size = MathUtils::max(9, MathUtils::round_to_int(right_button_height * 0.52f));
+        float right_begin_x = godot_screen_system.to_absolute_width(1.0f) - button_width;
+        float right_cursor_y = window_height * 0.5f - 0.5f * right_total_height;
+
+        for (int i = controls_start_index; i < number_of_buttons; i++)
+        {
+            button_colors.set_element_visible(ui_renderer, i, is_visible);
+            button_texts.set_element_visible(ui_renderer, i, is_visible);
+            buttons.set_element_visible(i, is_visible);
+
+            Float2 elem_begin = Float2(right_begin_x, right_cursor_y);
+            Float2 elem_end = elem_begin + Float2(button_width, right_button_height);
+
+            button_colors.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
+            button_texts.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
+            button_texts.ui_elements[i].set_font_size(ui_renderer, right_font_size);
+            buttons.ui_elements[i].set_bounds(elem_begin, elem_end);
+
+            right_cursor_y += right_button_height + right_button_gap;
+
+            if (i == slider_after_button_index)
             {
-                visible_buttons_count++;
+                Float2 slider_begin = Float2(right_begin_x, right_cursor_y);
+                Float2 slider_end = slider_begin + Float2(button_width, right_slider_height);
+                game_speed_slider.set_bounds(ui_renderer, slider_begin, slider_end, right_font_size);
+                right_cursor_y += right_slider_height + right_button_gap;
             }
         }
-
-        float total_height =
-            visible_buttons_count * button_height +
-            visible_buttons_count * button_gap +
-            section_gap +
-            slider_height;
-
-        float max_allowed_height = window_height * 0.96f;
-        if (total_height > max_allowed_height && total_height > 0.0f)
-        {
-            float scale = max_allowed_height / total_height;
-            button_height *= scale;
-            button_gap *= scale;
-            section_gap *= scale;
-            slider_height *= scale;
-            total_height = max_allowed_height;
-        }
-
-        int font_size = MathUtils::max(9, MathUtils::round_to_int(button_height * 0.52f));
-        float begin_x = godot_screen_system.to_absolute_width(1.0f) - button_width;
-        float cursor_y = window_height * 0.5f - 0.5f * total_height;
-
-        for (int i = 0; i < number_of_buttons; i++)
-        {
-            bool show_element = is_visible && (!button_is_legacy[i] || legacy_scenes_expanded);
-            button_colors.set_element_visible(ui_renderer, i, show_element);
-            button_texts.set_element_visible(ui_renderer, i, show_element);
-            buttons.set_element_visible(i, show_element);
-
-            if (!button_is_legacy[i] || legacy_scenes_expanded)
-            {
-                if (i == controls_start_index)
-                {
-                    cursor_y += section_gap;
-                }
-
-                Float2 elem_begin = Float2(begin_x, cursor_y);
-                Float2 elem_end = elem_begin + Float2(button_width, button_height);
-
-                button_colors.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
-                button_texts.ui_elements[i].set_bounds(ui_renderer, elem_begin, elem_end);
-                buttons.ui_elements[i].set_bounds(elem_begin, elem_end);
-
-                cursor_y += button_height + button_gap;
-
-                if (i == slider_after_button_index)
-                {
-                    Float2 slider_begin = Float2(begin_x, cursor_y);
-                    Float2 slider_end = slider_begin + Float2(button_width, slider_height);
-                    game_speed_slider.set_bounds(ui_renderer, slider_begin, slider_end, font_size);
-                    cursor_y += slider_height + button_gap;
-                }
-            }
-        }
-
-        button_texts.set_font_size(ui_renderer, font_size);
     }
 
     void NavigationTestsUISystem::set_visible(GodotUIRenderer &ui_renderer, bool visible, GodotScreenSystem &godot_screen_system)
@@ -669,6 +751,7 @@ namespace rts
         button_texts.set_visible(ui_renderer, visible);
         buttons.set_visible(visible);
         game_speed_slider.set_visible(ui_renderer, visible);
+        scene_scale_slider.set_visible(ui_renderer, visible);
         telemetry_background.set_visible(ui_renderer, visible);
         telemetry_label.set_visible(ui_renderer, visible);
 
@@ -677,9 +760,14 @@ namespace rts
             highlights_initialized = false;
             update_buttons_size(ui_renderer, godot_screen_system);
         }
-        else if (snapshot_recorder.is_recording)
+        else
         {
-            snapshot_recorder.stop_recording();
+            scene_scale_pending_apply = false;
+            reset_scene_scale(ui_renderer);
+            if (snapshot_recorder.is_recording)
+            {
+                snapshot_recorder.stop_recording();
+            }
         }
     }
 
@@ -691,6 +779,7 @@ namespace rts
         }
 
         return buttons.is_any_button_hovered(screen_position) ||
-               game_speed_slider.is_interacting(screen_position);
+               game_speed_slider.is_interacting(screen_position) ||
+               scene_scale_slider.is_interacting(screen_position);
     }
 }

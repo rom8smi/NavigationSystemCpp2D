@@ -34,6 +34,7 @@ namespace rts
         int current_scene_index;
         int number_of_agents;
         int agent_type_offset;
+        float scene_scale;
         bool scene_just_loaded;
         bool had_agent_removals;
         vector<int> last_agent_removals_new_indices;

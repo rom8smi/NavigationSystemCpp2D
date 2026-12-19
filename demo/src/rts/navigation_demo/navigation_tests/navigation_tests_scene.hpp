@@ -52,6 +52,7 @@ namespace rts
 
         NavigationTestsScene();
         void create_scene_properties(int current_scene_index);
+        void apply_scene_scale(float scene_scale);
         void create_blocked_destination_scene();
         void create_blocked_destination_with_bridge_scene();
         void create_central_passage_scene();

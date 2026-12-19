@@ -1,6 +1,7 @@
 #include "navigation_tests_scene.hpp"
 #include "navigation_tests_scene_indices.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
+#include "rts/navigation/obstacle_utils.hpp"
 #include "rts/math/random.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/debug/debug.hpp"
@@ -151,6 +152,146 @@ namespace rts
         else
         {
             create_blocked_destination_scene();
+        }
+    }
+
+    void NavigationTestsScene::apply_scene_scale(float scene_scale)
+    {
+        float area_scale = MathUtils::clamp(scene_scale, 0.1f, 10.0f);
+        if (MathUtils::abs(area_scale - 1.0f) <= 0.0001f)
+        {
+            return;
+        }
+
+        float linear_scale = MathUtils::sqrt(area_scale);
+
+        if (!has_manual_world_bounds)
+        {
+            has_manual_world_bounds = true;
+            manual_world_bounds = Aabb{
+                .minX = -50.0f * linear_scale,
+                .maxX = 50.0f * linear_scale,
+                .minY = -50.0f * linear_scale,
+                .maxY = 50.0f * linear_scale};
+        }
+        else
+        {
+            manual_world_bounds.minX *= linear_scale;
+            manual_world_bounds.maxX *= linear_scale;
+            manual_world_bounds.minY *= linear_scale;
+            manual_world_bounds.maxY *= linear_scale;
+        }
+
+        int manual_obstacle_spawners_count = manual_obstacle_spawners.size();
+        for (int i = 0; i < manual_obstacle_spawners_count; i++)
+        {
+            manual_obstacle_spawners[i].center = manual_obstacle_spawners[i].center * linear_scale;
+            manual_obstacle_spawners[i].size.x *= linear_scale;
+            manual_obstacle_spawners[i].size.z *= linear_scale;
+        }
+
+        int dynamic_gate_spawners_count = dynamic_gate_spawners.size();
+        for (int i = 0; i < dynamic_gate_spawners_count; i++)
+        {
+            dynamic_gate_spawners[i].center = dynamic_gate_spawners[i].center * linear_scale;
+            dynamic_gate_spawners[i].size.x *= linear_scale;
+            dynamic_gate_spawners[i].size.z *= linear_scale;
+        }
+
+        int chained_obstacle_spawners_count = chained_obstacle_spawners.size();
+        for (int i = 0; i < chained_obstacle_spawners_count; i++)
+        {
+            chained_obstacle_spawners[i].start = chained_obstacle_spawners[i].start * linear_scale;
+            chained_obstacle_spawners[i].obstacle_size *= linear_scale;
+        }
+
+        int random_obstacle_spawners_count = random_obstacle_spawners.size();
+        for (int i = 0; i < random_obstacle_spawners_count; i++)
+        {
+            random_obstacle_spawners[i].min = random_obstacle_spawners[i].min * linear_scale;
+            random_obstacle_spawners[i].max = random_obstacle_spawners[i].max * linear_scale;
+            random_obstacle_spawners[i].min_size = random_obstacle_spawners[i].min_size * linear_scale;
+            random_obstacle_spawners[i].max_size = random_obstacle_spawners[i].max_size * linear_scale;
+        }
+
+        int random_dynamic_obstacle_spawners_count = random_dynamic_obstacle_spawners.size();
+        for (int i = 0; i < random_dynamic_obstacle_spawners_count; i++)
+        {
+            random_dynamic_obstacle_spawners[i].min = random_dynamic_obstacle_spawners[i].min * linear_scale;
+            random_dynamic_obstacle_spawners[i].max = random_dynamic_obstacle_spawners[i].max * linear_scale;
+            random_dynamic_obstacle_spawners[i].min_size = random_dynamic_obstacle_spawners[i].min_size * linear_scale;
+            random_dynamic_obstacle_spawners[i].max_size = random_dynamic_obstacle_spawners[i].max_size * linear_scale;
+        }
+
+        int manual_obstacles_count = manual_obstacles.size();
+        for (int i = 0; i < manual_obstacles_count; i++)
+        {
+            int corners_count = manual_obstacles[i].obstacleCorners.size();
+            vector<Float2> scaled_corners;
+            scaled_corners.resize(corners_count);
+            for (int j = 0; j < corners_count; j++)
+            {
+                scaled_corners[j] = manual_obstacles[i].obstacleCorners[j] * linear_scale;
+            }
+            manual_obstacles[i] = ObstacleUtils::Create(scaled_corners, manual_obstacles[i].isWalkable);
+        }
+
+        int manual_agent_spawners_count = manual_agent_spawners.size();
+        for (int i = 0; i < manual_agent_spawners_count; i++)
+        {
+            manual_agent_spawners[i].position = manual_agent_spawners[i].position * linear_scale;
+            manual_agent_spawners[i].destination = manual_agent_spawners[i].destination * linear_scale;
+        }
+
+        int manual_agent_rectangular_spawners_count = manual_agent_rectangular_spawners.size();
+        for (int i = 0; i < manual_agent_rectangular_spawners_count; i++)
+        {
+            manual_agent_rectangular_spawners[i].center = manual_agent_rectangular_spawners[i].center * linear_scale;
+            manual_agent_rectangular_spawners[i].size = manual_agent_rectangular_spawners[i].size * linear_scale;
+            manual_agent_rectangular_spawners[i].destination = manual_agent_rectangular_spawners[i].destination * linear_scale;
+            manual_agent_rectangular_spawners[i].number_to_spawn = MathUtils::max(
+                1,
+                MathUtils::round_to_int((float)manual_agent_rectangular_spawners[i].number_to_spawn * area_scale));
+        }
+
+        int manual_agent_circular_spawners_count = manual_agent_circular_spawners.size();
+        for (int i = 0; i < manual_agent_circular_spawners_count; i++)
+        {
+            manual_agent_circular_spawners[i].center = manual_agent_circular_spawners[i].center * linear_scale;
+            manual_agent_circular_spawners[i].radius *= linear_scale;
+            manual_agent_circular_spawners[i].number_to_spawn = MathUtils::max(
+                1,
+                MathUtils::round_to_int((float)manual_agent_circular_spawners[i].number_to_spawn * area_scale));
+        }
+
+        int random_dynamic_agent_spawners_count = random_dynamic_agent_spawners.size();
+        for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
+        {
+            int inner_count = random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
+            for (int j = 0; j < inner_count; j++)
+            {
+                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].center =
+                    random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].center * linear_scale;
+                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].size =
+                    random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].size * linear_scale;
+                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].destination =
+                    random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].destination * linear_scale;
+                random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn = MathUtils::max(
+                    1,
+                    MathUtils::round_to_int((float)random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn * area_scale));
+            }
+        }
+
+        if (has_manual_target)
+        {
+            manual_target_position = manual_target_position * linear_scale;
+        }
+
+        if (streaming_enabled)
+        {
+            streaming_tile_size *= linear_scale;
+            streaming_initial_center = streaming_initial_center * linear_scale;
+            streaming_pan_velocity = streaming_pan_velocity * linear_scale;
         }
     }
 

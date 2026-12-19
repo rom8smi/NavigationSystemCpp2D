@@ -21,6 +21,7 @@ namespace rts
         current_scene_index = -1;
         number_of_agents = 0;
         agent_type_offset = p_agent_type_offset;
+        scene_scale = 1.0f;
         scene_just_loaded = false;
         had_agent_removals = false;
         static_obstacles_offset = 0;
@@ -469,7 +470,8 @@ namespace rts
 
         if (run_navigation_tests)
         {
-            current_scene_index = NavigationTestsSceneIndices::MULTI_PASS_BATTLEFIELD;
+            scene_scale = 1.0f;
+            current_scene_index = NavigationTestsSceneIndices::BLOCKED_DESTINATION;
             create_all(navigation_system, godot_world, multimeshes_system);
             scene_just_loaded = true;
         }
@@ -482,6 +484,7 @@ namespace rts
     {
         dynamic_gates.clear();
         navigation_tests_scene.create_scene_properties(current_scene_index);
+        navigation_tests_scene.apply_scene_scale(scene_scale);
         if (navigation_tests_scene.streaming_enabled)
         {
             streaming_camera_center = navigation_tests_scene.streaming_initial_center;
@@ -515,8 +518,8 @@ namespace rts
             godot_world.destroy_mesh_instance(plane_mesh_instance_index);
         }
 
-        float size_x = MathUtils::max(100.0f, world_bounds.maxX - world_bounds.minX);
-        float size_z = MathUtils::max(100.0f, world_bounds.maxY - world_bounds.minY);
+        float size_x = MathUtils::max(1.0f, world_bounds.maxX - world_bounds.minX);
+        float size_z = MathUtils::max(1.0f, world_bounds.maxY - world_bounds.minY);
         float center_x = 0.5f * (world_bounds.minX + world_bounds.maxX);
         float center_z = 0.5f * (world_bounds.minY + world_bounds.maxY);
 
@@ -796,12 +799,17 @@ namespace rts
             rotation,
             corners);
 
+        float max_abs_bound = MathUtils::max(
+            MathUtils::max(MathUtils::abs(navigation_system.worldBounds.minX), MathUtils::abs(navigation_system.worldBounds.maxX)),
+            MathUtils::max(MathUtils::abs(navigation_system.worldBounds.minY), MathUtils::abs(navigation_system.worldBounds.maxY)));
+        float clip_line_length = 2.0f * MathUtils::max(100.0f, max_abs_bound);
+
         Obstacle obstacle = navigation_tests_scene.streaming_enabled
             ? ObstacleUtils::Create(corners, is_walkable)
             : ObstacleUtils::Create(
                 corners,
                 navigation_system.worldBounds,
-                2.0f * 100.0f,
+                clip_line_length,
                 is_walkable);
 
         if (consider_intersection && navigation_system.obstacles.size() > 0)
@@ -822,7 +830,7 @@ namespace rts
             : ObstacleUtils::Create(
                 corners,
                 navigation_system.worldBounds,
-                2.0f * 100.0f,
+                clip_line_length,
                 is_walkable);
         navigation_system.unextended_obstacles.push_back(unextended_obstacle);
 
@@ -868,7 +876,7 @@ namespace rts
     {
         float span_x = navigation_system.worldBounds.maxX - navigation_system.worldBounds.minX;
         float span_y = navigation_system.worldBounds.maxY - navigation_system.worldBounds.minY;
-        float world_span = MathUtils::max(100.0f, MathUtils::max(span_x, span_y));
+        float world_span = MathUtils::max(1.0f, MathUtils::max(span_x, span_y));
         int resolution = 20;
 
         plane_nav_mesh_drawer.create_nav_mesh_drawers = true;
@@ -877,7 +885,7 @@ namespace rts
         plane_nav_mesh_drawer.walkable_mesh_color = Rgba(0.0f, 0.4f, 0.8f, 1.0f);
         plane_nav_mesh_drawer.unwalkable_mesh_color = Rgba(0.8f, 0.4f, 0.0f, 1.0f);
 
-        plane_nav_mesh_drawer.line_width = MathUtils::max(0.2f, world_span * 0.002f);
+        plane_nav_mesh_drawer.line_width = MathUtils::max(0.05f, world_span * 0.002f);
 
         plane_nav_mesh_drawer.create_walkable_mesh_drawer(world_span, resolution, navigation_system.navMesh, godot_world);
         plane_nav_mesh_drawer.create_tile_state_drawers(navigation_system.navMesh, world_span, godot_world);

@@ -6,8 +6,8 @@ namespace rts
     DemoCameraController::DemoCameraController()
     {
         camera_size = 100.0f;
-        min_camera_size = 10.0f;
-        max_camera_size = 1500.0f;
+        min_camera_size = 5.0f;
+        max_camera_size = 5000.0f;
         pan_drag_threshold_px = 6.0f;
 
         prev_middle_pressed = false;
