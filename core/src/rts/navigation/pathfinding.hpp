@@ -26,6 +26,9 @@ namespace rts
         vector<Float2> edge_node_point_a;
         vector<Float2> edge_node_point_b;
         vector<Float2> node_entry_points;
+        vector<PathfindingNode> edge_search_nodes;
+        vector<Float2> edge_search_entries;
+        vector<int> edge_search_touched_states;
         vector<float> additionalCosts;
         vector<bool> additionalCostsModified;
         vector<int> addedAdditionalCosts;
@@ -52,6 +55,7 @@ namespace rts
         void CreateNodes(NavMesh &navMesh);
         void CreateNodesCorners(NavMesh &navMesh);
         void CreateNodesEdges(NavMesh &navMesh);
+        void EnsureEdgeSearchBuffers();
         void AddEdgeNodeNeighbour(int node_a, int node_b);
         void RemoveEdgeNodeNeighbour(int node_a, int node_b);
         int AllocateEdgeNodeSlot();
@@ -70,6 +74,13 @@ namespace rts
             vector<int> &waypointIndices,
             int startNode,
             int endNode);
+        void RetraceEdgeStatePath(
+            vector<Float2> &waypoints,
+            vector<int> &waypointIndices,
+            int startState,
+            int endState,
+            int startNode,
+            int targetNode);
         void SimplifyPathEdges(
             vector<Float2> &waypoints,
             vector<int> &waypointIndices,

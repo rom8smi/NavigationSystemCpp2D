@@ -343,6 +343,18 @@ namespace rts
             out_raw_length = raw_len;
         }
 
+        int raw_closed_count = scratch_pathfinding.closedSet.size();
+        for (int i = 0; i < raw_closed_count; i++)
+        {
+            int node_idx = scratch_pathfinding.closedSet[i];
+            scratch_pathfinding.nodes[node_idx].gCost = 0.0f;
+            scratch_pathfinding.nodes[node_idx].hCost = 0.0f;
+            scratch_pathfinding.nodes[node_idx].parent = -1;
+            scratch_pathfinding.nodes[node_idx].heapIndex = -1;
+            scratch_pathfinding.nodes[node_idx].isInClosedSet = false;
+        }
+        scratch_pathfinding.openSet.Clear(scratch_pathfinding.nodes);
+        scratch_pathfinding.closedSet.clear();
         scratch_pathfinding.ClearPathSearch();
         return found;
     }

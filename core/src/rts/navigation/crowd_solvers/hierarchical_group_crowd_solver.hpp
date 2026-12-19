@@ -112,6 +112,23 @@ namespace rts
             const Float2 &candidate,
             const Float2 &next_static_wp,
             NavMesh &nav_mesh);
+        static bool ValidateDetourWaypoint(
+            const Float2 &origin,
+            const Float2 &candidate,
+            const Float2 &next_static_wp,
+            bool has_after_wp,
+            const Float2 &after_static_wp,
+            NavMesh &nav_mesh);
+        static bool TryFindDetourCandidate(
+            const Float2 &origin,
+            const Float2 &encounter_center,
+            const Float2 &side_dir,
+            float full_offset,
+            const Float2 &next_static_wp,
+            bool has_after_wp,
+            const Float2 &after_static_wp,
+            NavMesh &nav_mesh,
+            Float2 &out_candidate);
         static int GetWalkableRegionForPoint(const Float2 &point, NavMesh &nav_mesh);
         static int GetWalkableRegionForAgent(const Agent &agent, const Float2 &point, NavMesh &nav_mesh);
         static float ComputeEffectiveRadius(int agent_count, float bounding_radius, float agent_radius);
