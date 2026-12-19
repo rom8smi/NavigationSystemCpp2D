@@ -13,6 +13,16 @@ namespace rts
         pbd_last_delta_time = 0.0f;
     }
 
+    void PbdCrowdSolver::OnAgentsRemoved()
+    {
+        pbd_crowd_arrive_time.clear();
+        pbd_blocked_by_arrived.clear();
+        pbd_block_strength.clear();
+        pbd_block_nx.clear();
+        pbd_block_ny.clear();
+        pbd_last_overlap_count.clear();
+    }
+
     void PbdCrowdSolver::ComputePredictedPosition(
         const Float2 &agent_position,
         const Float2 &path_dir,

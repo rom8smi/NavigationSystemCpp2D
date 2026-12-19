@@ -419,6 +419,7 @@ namespace rts
                     agent_group_ids.begin() + i_new,
                     agent_group_ids.end());
 
+                navigation_system.on_agents_removed();
                 number_of_agents = i_new;
             }
         }
@@ -868,6 +869,7 @@ namespace rts
             agent_colors.erase(agent_colors.begin() + i_new, agent_colors.end());
             agent_group_ids.erase(agent_group_ids.begin() + i_new, agent_group_ids.end());
 
+            navigation_system.on_agents_removed();
             number_of_agents = i_new;
         }
 

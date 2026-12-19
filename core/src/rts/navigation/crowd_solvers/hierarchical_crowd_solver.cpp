@@ -23,6 +23,17 @@ namespace rts
         pbd_block_strength.clear();
     }
 
+    void HierarchicalCrowdSolver::OnAgentsRemoved()
+    {
+        flow_field_manager.OnAgentsRemoved();
+        pbd_crowd_arrive_time.clear();
+        pbd_blocked_by_arrived.clear();
+        pbd_block_strength.clear();
+        pbd_block_nx.clear();
+        pbd_block_ny.clear();
+        pbd_last_overlap_count.clear();
+    }
+
     void HierarchicalCrowdSolver::PrepareMacroFlowFields(
         vector<Agent> &agents,
         vector<Float2> &agent_positions,

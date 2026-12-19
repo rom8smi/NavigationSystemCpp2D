@@ -148,6 +148,7 @@ namespace rts
 
         NavMeshFlowFieldManager();
         void Reset();
+        void OnAgentsRemoved();
         void RebaseStepCounters();
         void SyncWithNavMesh(NavMesh &nav_mesh);
         bool IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const;

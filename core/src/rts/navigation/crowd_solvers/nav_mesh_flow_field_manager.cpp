@@ -200,6 +200,19 @@ namespace rts
         fast_detach_needs_repath.clear();
     }
 
+    void NavMeshFlowFieldManager::OnAgentsRemoved()
+    {
+        last_prepared_agents_count = -1;
+        goal_slot_by_agent.clear();
+        agent_goal_triangle.clear();
+        agent_own_goal_triangle.clear();
+        agent_resolved_goal.clear();
+        agent_goal_clamped.clear();
+        agent_cached_goal_valid.clear();
+        agent_was_flow_field.clear();
+        agent_meso_cache_valid.clear();
+    }
+
     void NavMeshFlowFieldManager::BuildMacroRegionGraph(NavMesh &nav_mesh)
     {
         int triangles_count = nav_mesh.trianglesWalkability.size();

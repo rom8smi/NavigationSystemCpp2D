@@ -29,6 +29,7 @@ namespace rts
         int last_rebuild_step;
         int next_persistent_id;
         bool has_synced_nav_mesh;
+        bool agents_reindexed;
         int last_agents_count;
         int last_moving_agents_count;
         int active_groups_count;
@@ -77,6 +78,7 @@ namespace rts
 
         HierarchicalGroupCrowdSolver();
         void Reset();
+        void OnAgentsRemoved();
         bool IsGroupSteeredAgent(int agent_index) const;
         int GetActiveGroupsCount() const;
         void SnapshotPreviousActiveGroups();

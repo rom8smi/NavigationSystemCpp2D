@@ -60,6 +60,7 @@ namespace rts
         add_button_definition("RandomObstacles", NavigationTestsSceneIndices::RANDOM_OBSTACLES);
         add_button_definition("RandomRotatedObstacles", NavigationTestsSceneIndices::RANDOM_ROTATED_OBSTACLES);
         add_button_definition("Spiral", NavigationTestsSceneIndices::SPIRAL);
+        add_button_definition("Maze", NavigationTestsSceneIndices::MAZE);
         add_button_definition("ManualAgentController", NavigationTestsSceneIndices::MANUAL_AGENT_CONTROLLER);
         add_button_definition("PathsRendering", NavigationTestsSceneIndices::PATHS_RENDERING);
         add_button_definition("HeadOnPair", NavigationTestsSceneIndices::HEAD_ON_PAIR);
@@ -73,7 +74,6 @@ namespace rts
         add_button_definition("MixedRadiusRally", NavigationTestsSceneIndices::MIXED_RADIUS_RALLY);
         add_button_definition("StreamingTerrainWindow", NavigationTestsSceneIndices::STREAMING_TERRAIN);
         add_button_definition("LargeScaleBattlefield", NavigationTestsSceneIndices::LARGE_SCALE_BATTLEFIELD);
-        add_button_definition("Maze", NavigationTestsSceneIndices::MAZE);
 
         // Controls section (right column)
         controls_start_index = scene_indices.size();

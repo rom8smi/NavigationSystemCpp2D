@@ -439,7 +439,22 @@ namespace rts
         }
 
         int waypointsCount = agent.waypoints.size();
-        if (waypointsCount == 0 || agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= waypointsCount)
+        if (waypointsCount == 0)
+        {
+            if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
+            {
+                if ((agent.destination - position).length_squared() > 2.25f)
+                {
+                    agent.destinationUpdateNeeded = true;
+                }
+                else
+                {
+                    agent.followingPath = false;
+                }
+            }
+            return Float2(0.0f, 0.0f);
+        }
+        if (agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= waypointsCount)
         {
             if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
             {

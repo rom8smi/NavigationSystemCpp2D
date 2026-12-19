@@ -46,6 +46,7 @@ namespace rts
         vector<unsigned char> pbd_wall_contact;
 
         PbdCrowdSolver();
+        void OnAgentsRemoved();
         static void ComputePredictedPosition(
             const Float2 &agent_position,
             const Float2 &path_dir,

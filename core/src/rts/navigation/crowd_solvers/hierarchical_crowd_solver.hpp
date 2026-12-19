@@ -50,6 +50,7 @@ namespace rts
 
         HierarchicalCrowdSolver();
         void Reset();
+        void OnAgentsRemoved();
         void PrepareMacroFlowFields(
             vector<Agent> &agents,
             vector<Float2> &agent_positions,

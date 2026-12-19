@@ -1,5 +1,6 @@
 #include "navigation_tests_scene.hpp"
 #include "navigation_tests_scene_indices.hpp"
+#include "rts/navigation_demo/maze/maze_generator.hpp"
 #include "rts/navigation/navigation_file_export.hpp"
 #include "rts/navigation/obstacle_utils.hpp"
 #include "rts/math/random.hpp"
@@ -1830,233 +1831,39 @@ namespace rts
 
         int cols = maze_cols;
         int rows = maze_rows;
-        int vertical_count = (cols + 1) * rows;
-        int horizontal_count = cols * (rows + 1);
-        int cell_count = cols * rows;
-
-        vector<unsigned char> vertical_walls;
-        vertical_walls.resize(vertical_count);
-        for (int i = 0; i < vertical_count; i++)
-        {
-            vertical_walls[i] = 1;
-        }
-
-        vector<unsigned char> horizontal_walls;
-        horizontal_walls.resize(horizontal_count);
-        for (int i = 0; i < horizontal_count; i++)
-        {
-            horizontal_walls[i] = 1;
-        }
-
-        vector<unsigned char> visited;
-        visited.resize(cell_count);
-        for (int i = 0; i < cell_count; i++)
-        {
-            visited[i] = 0;
-        }
-
-        // Iterative randomized DFS (recursive backtracker) starting from center cell
-        Random maze_random;
-        maze_random.set_seed(maze_seed);
-
-        vector<int> stack_col;
-        vector<int> stack_row;
-        int start_col = cols / 2;
-        int start_row = rows / 2;
-        visited[start_row * cols + start_col] = 1;
-        stack_col.push_back(start_col);
-        stack_row.push_back(start_row);
-
-        int dfs_steps = 0;
-        int max_dfs_steps = cols * rows * 4 + 64;
-        while (stack_col.size() > 0 && dfs_steps < max_dfs_steps)
-        {
-            dfs_steps++;
-            int top_idx = (int)stack_col.size() - 1;
-            int c = stack_col[top_idx];
-            int r = stack_row[top_idx];
-
-            int neighbor_col[4];
-            int neighbor_row[4];
-            int neighbor_dir[4];
-            int neighbor_count = 0;
-
-            if (c > 0 && visited[r * cols + (c - 1)] == 0)
-            {
-                neighbor_col[neighbor_count] = c - 1;
-                neighbor_row[neighbor_count] = r;
-                neighbor_dir[neighbor_count] = 0;
-                neighbor_count++;
-            }
-            if (c + 1 < cols && visited[r * cols + (c + 1)] == 0)
-            {
-                neighbor_col[neighbor_count] = c + 1;
-                neighbor_row[neighbor_count] = r;
-                neighbor_dir[neighbor_count] = 1;
-                neighbor_count++;
-            }
-            if (r > 0 && visited[(r - 1) * cols + c] == 0)
-            {
-                neighbor_col[neighbor_count] = c;
-                neighbor_row[neighbor_count] = r - 1;
-                neighbor_dir[neighbor_count] = 2;
-                neighbor_count++;
-            }
-            if (r + 1 < rows && visited[(r + 1) * cols + c] == 0)
-            {
-                neighbor_col[neighbor_count] = c;
-                neighbor_row[neighbor_count] = r + 1;
-                neighbor_dir[neighbor_count] = 3;
-                neighbor_count++;
-            }
-
-            if (neighbor_count > 0)
-            {
-                int pick = maze_random.next_int(0, neighbor_count - 1);
-                int nc = neighbor_col[pick];
-                int nr = neighbor_row[pick];
-                int dir = neighbor_dir[pick];
-
-                if (dir == 0)
-                {
-                    vertical_walls[r * (cols + 1) + c] = 0;
-                }
-                else if (dir == 1)
-                {
-                    vertical_walls[r * (cols + 1) + (c + 1)] = 0;
-                }
-                else if (dir == 2)
-                {
-                    horizontal_walls[r * cols + c] = 0;
-                }
-                else
-                {
-                    horizontal_walls[(r + 1) * cols + c] = 0;
-                }
-
-                visited[nr * cols + nc] = 1;
-                stack_col.push_back(nc);
-                stack_row.push_back(nr);
-            }
-            else
-            {
-                stack_col.pop_back();
-                stack_row.pop_back();
-            }
-        }
-        if (dfs_steps >= max_dfs_steps)
-        {
-            Debug::log("NavigationTestsScene::create_maze_scene DFS step limit reached");
-        }
+        MazeGrid maze_grid;
+        MazeGenerator::generate_randomized_dfs(
+            cols,
+            rows,
+            maze_seed,
+            cols / 2,
+            rows / 2,
+            maze_grid);
 
         // Carve 4 perimeter exits: two on the left side and two on the right side
-        vertical_walls[2 * (cols + 1) + 0] = 0;
-        vertical_walls[8 * (cols + 1) + 0] = 0;
-        vertical_walls[2 * (cols + 1) + cols] = 0;
-        vertical_walls[8 * (cols + 1) + cols] = 0;
+        MazeGenerator::open_perimeter_exit(maze_grid, MazeGenerator::SIDE_LEFT, 2);
+        MazeGenerator::open_perimeter_exit(maze_grid, MazeGenerator::SIDE_LEFT, 8);
+        MazeGenerator::open_perimeter_exit(maze_grid, MazeGenerator::SIDE_RIGHT, 2);
+        MazeGenerator::open_perimeter_exit(maze_grid, MazeGenerator::SIDE_RIGHT, 8);
 
-        float origin_x = maze_bounds.minX;
-        float origin_y = maze_bounds.minY;
+        Float2 origin = Float2(maze_bounds.minX, maze_bounds.minY);
+        vector<MazeWallRectangle> wall_rectangles;
+        MazeGenerator::build_merged_wall_rectangles(
+            maze_grid,
+            origin,
+            maze_cell_pitch,
+            maze_wall_thickness,
+            wall_rectangles);
+
         float wall_height = 4.0f;
-
-        // Merge contiguous horizontal wall runs
-        for (int r = 0; r <= rows; r++)
+        int wall_count = wall_rectangles.size();
+        for (int i = 0; i < wall_count; i++)
         {
-            int c = 0;
-            int h_steps = 0;
-            int max_h_steps = cols * 2 + 16;
-            while (c < cols && h_steps < max_h_steps)
-            {
-                h_steps++;
-                if (horizontal_walls[r * cols + c] == 0)
-                {
-                    c++;
-                }
-                else
-                {
-                    int run_start = c;
-                    int run_steps = 0;
-                    while (c < cols && horizontal_walls[r * cols + c] != 0 && run_steps < max_h_steps)
-                    {
-                        c++;
-                        run_steps++;
-                    }
-                    if (run_steps >= max_h_steps)
-                    {
-                        Debug::log("NavigationTestsScene::create_maze_scene horizontal wall run step limit reached");
-                    }
-                    int run_end = c;
-                    float x0 = origin_x + (float)run_start * maze_cell_pitch - 0.5f * maze_wall_thickness;
-                    float x1 = origin_x + (float)run_end * maze_cell_pitch + 0.5f * maze_wall_thickness;
-                    float y = origin_y + (float)r * maze_cell_pitch;
-                    manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-                        .center = Float2(0.5f * (x0 + x1), y),
-                        .size = Float3(x1 - x0, wall_height, maze_wall_thickness),
-                        .is_visible = true,
-                        .is_walkable = false});
-                }
-            }
-            if (h_steps >= max_h_steps)
-            {
-                Debug::log("NavigationTestsScene::create_maze_scene horizontal wall scan step limit reached");
-            }
-        }
-
-        // Merge contiguous vertical wall runs, trimming ends that meet a horizontal wall to avoid Z-fighting
-        for (int c = 0; c <= cols; c++)
-        {
-            int r = 0;
-            int v_steps = 0;
-            int max_v_steps = rows * 2 + 16;
-            while (r < rows && v_steps < max_v_steps)
-            {
-                v_steps++;
-                if (vertical_walls[r * (cols + 1) + c] == 0)
-                {
-                    r++;
-                }
-                else
-                {
-                    int run_start = r;
-                    int run_steps = 0;
-                    while (r < rows && vertical_walls[r * (cols + 1) + c] != 0 && run_steps < max_v_steps)
-                    {
-                        r++;
-                        run_steps++;
-                    }
-                    if (run_steps >= max_v_steps)
-                    {
-                        Debug::log("NavigationTestsScene::create_maze_scene vertical wall run step limit reached");
-                    }
-                    int run_end = r;
-
-                    bool top_has_horizontal =
-                        (c > 0 && horizontal_walls[run_start * cols + (c - 1)] != 0) ||
-                        (c < cols && horizontal_walls[run_start * cols + c] != 0);
-                    bool bottom_has_horizontal =
-                        (c > 0 && horizontal_walls[run_end * cols + (c - 1)] != 0) ||
-                        (c < cols && horizontal_walls[run_end * cols + c] != 0);
-
-                    float y0 = origin_y + (float)run_start * maze_cell_pitch +
-                               (top_has_horizontal ? 0.5f * maze_wall_thickness : -0.5f * maze_wall_thickness);
-                    float y1 = origin_y + (float)run_end * maze_cell_pitch -
-                               (bottom_has_horizontal ? 0.5f * maze_wall_thickness : -0.5f * maze_wall_thickness);
-
-                    if (y1 > y0 + 0.05f)
-                    {
-                        float x = origin_x + (float)c * maze_cell_pitch;
-                        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-                            .center = Float2(x, 0.5f * (y0 + y1)),
-                            .size = Float3(maze_wall_thickness, wall_height, y1 - y0),
-                            .is_visible = true,
-                            .is_walkable = false});
-                    }
-                }
-            }
-            if (v_steps >= max_v_steps)
-            {
-                Debug::log("NavigationTestsScene::create_maze_scene vertical wall scan step limit reached");
-            }
+            manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                .center = wall_rectangles[i].center,
+                .size = Float3(wall_rectangles[i].size.x, wall_height, wall_rectangles[i].size.y),
+                .is_visible = true,
+                .is_walkable = false});
         }
 
         // 6 mixed-radius agent groups: 3 escaping left (cool tones), 3 escaping right (warm tones)

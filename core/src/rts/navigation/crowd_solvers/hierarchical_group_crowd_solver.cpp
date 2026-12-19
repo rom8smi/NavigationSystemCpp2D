@@ -20,6 +20,7 @@ namespace rts
         last_rebuild_step = -1000;
         next_persistent_id = 1;
         has_synced_nav_mesh = false;
+        agents_reindexed = false;
         last_agents_count = 0;
         last_moving_agents_count = 0;
         active_groups_count = 0;
@@ -32,6 +33,7 @@ namespace rts
         last_rebuild_step = -1000;
         next_persistent_id = 1;
         has_synced_nav_mesh = false;
+        agents_reindexed = false;
         last_agents_count = 0;
         last_moving_agents_count = 0;
         active_groups_count = 0;
@@ -68,6 +70,26 @@ namespace rts
         temp_group_planned_speed.clear();
         ungrouped_moving_indices.clear();
         ungrouped_sync_full_needed = true;
+        agent_cached_steer_target.clear();
+        agent_cached_steer_group.clear();
+        agent_cached_steer_wp.clear();
+        agent_cached_steer_step.clear();
+        agent_cached_los_blocked_count.clear();
+        agent_cached_steer_mode.clear();
+        agent_individual_until_step.clear();
+    }
+
+    void HierarchicalGroupCrowdSolver::OnAgentsRemoved()
+    {
+        agents_reindexed = true;
+        ungrouped_sync_full_needed = true;
+        active_groups_count = 0;
+        nodes.clear();
+        active_group_indices.clear();
+        sorted_agent_indices.clear();
+        agent_to_active_group.clear();
+        previous_groups.clear();
+        ungrouped_moving_indices.clear();
         agent_cached_steer_target.clear();
         agent_cached_steer_group.clear();
         agent_cached_steer_wp.clear();
@@ -1207,17 +1229,20 @@ namespace rts
         SelectActiveSteeringGroups(nav_mesh, nav_mesh_changed);
         MatchTemporalPersistence(nav_mesh, nav_mesh_changed);
 
-        // Preserve static waypoints when a group shrinks below min_group_size to avoid individual A* spikes
-        if (!nav_mesh_changed && previous_groups.size() > 0)
+        // Preserve static waypoints when a group shrinks below min_group_size to avoid individual A* spikes;
+        // otherwise ensure ungrouped moving agents with empty waypoints request an individual A* path.
+        bool can_inherit_prev_group = (!nav_mesh_changed && previous_groups.size() > 0);
+        int prev_count = previous_groups.size();
+        for (int m = 0; m < moving_count; m++)
         {
-            int prev_count = previous_groups.size();
-            for (int m = 0; m < moving_count; m++)
+            int a = temp_moving_indices[m];
+            if (agent_to_active_group[a] == -1 &&
+                agents[a].followingPath &&
+                !agents[a].destinationUpdateNeeded &&
+                agents[a].waypoints.size() == 0)
             {
-                int a = temp_moving_indices[m];
-                if (agent_to_active_group[a] == -1 &&
-                    agents[a].followingPath &&
-                    !agents[a].destinationUpdateNeeded &&
-                    agents[a].waypoints.size() == 0)
+                bool inherited_waypoints = false;
+                if (can_inherit_prev_group)
                 {
                     int best_p = -1;
                     float best_d_sqr = MathUtils::FLOAT_MAX_VALUE;
@@ -1265,8 +1290,14 @@ namespace rts
                             }
                             agents[a].currentWaypointIndex = 0;
                             agents[a].remainingPathDistance = ComputeRemainingPathLength(a_pos, agents[a].waypoints, 0);
+                            inherited_waypoints = true;
                         }
                     }
+                }
+
+                if (!inherited_waypoints && !agents[a].searchPathLater)
+                {
+                    agents[a].destinationUpdateNeeded = true;
                 }
             }
         }
@@ -1886,6 +1917,10 @@ namespace rts
                             ((path_end - nodes[node_idx].destination).length_squared() > 1.0f);
                         nodes[node_idx].static_waypoints = path.waypoints;
                         nodes[node_idx].current_static_waypoint = 0;
+                        nodes[node_idx].active_waypoints.clear();
+                        nodes[node_idx].current_active_waypoint = 0;
+                        nodes[node_idx].active_wp_triangle = -1;
+                        nodes[node_idx].active_next_wp_triangle = -1;
                         nodes[node_idx].has_valid_path = true;
                         nodes[node_idx].path_failed = false;
 
@@ -3008,9 +3043,10 @@ namespace rts
         bool agent_count_grew = (agents_count > last_agents_count);
         bool interval_due = (current_step - last_rebuild_step >= rebuild_interval_steps);
 
-        if (nav_mesh_changed || agent_count_shrunk || interval_due || last_agents_count == 0)
+        if (nav_mesh_changed || agents_reindexed || agent_count_shrunk || interval_due || last_agents_count == 0)
         {
             RebuildHierarchy(agents, agent_positions, agent_types, nav_mesh, nav_mesh_changed);
+            agents_reindexed = false;
             last_agents_count = agents_count;
         }
         else
@@ -3098,6 +3134,14 @@ namespace rts
         {
             if (nodes[node_idx].path_failed)
             {
+                if (agent.followingPath &&
+                    !agent.searchPathLater &&
+                    (agent.waypoints.size() == 0 ||
+                     agent.currentWaypointIndex < 0 ||
+                     agent.currentWaypointIndex >= (int)agent.waypoints.size()))
+                {
+                    agent.destinationUpdateNeeded = true;
+                }
                 return false;
             }
             agent.followingPath = true;
@@ -3112,6 +3156,14 @@ namespace rts
         int wp_idx = nodes[node_idx].current_active_waypoint;
         if (wp_count == 0 || wp_idx < 0 || wp_idx >= wp_count)
         {
+            if (agent.followingPath &&
+                !agent.searchPathLater &&
+                (agent.waypoints.size() == 0 ||
+                 agent.currentWaypointIndex < 0 ||
+                 agent.currentWaypointIndex >= (int)agent.waypoints.size()))
+            {
+                agent.destinationUpdateNeeded = true;
+            }
             return false;
         }
 

@@ -52,6 +52,7 @@ namespace rts
         void rebuild_nav_mesh_if_needed();
         void update(float delta);
         void AddAgent(Float2 position, int agentTypeIndex, int unitIndex, float speed);
+        void on_agents_removed();
         bool HasPath(int agentIndex);
         void SetDestination(int agentIndex, Float2 destination);
         void SetDestinationInstant(int agentIndex, Float2 destination);
