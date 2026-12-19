@@ -1,8 +1,6 @@
 #include <godot_cpp/classes/display_server.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 #include <godot_cpp/classes/viewport.hpp>
-#include <godot_cpp/classes/viewport_texture.hpp>
-#include <godot_cpp/classes/image.hpp>
 #include "godot_screen_system.hpp"
 #include "rts/godot_wrapper/godot_utils.hpp"
 
@@ -85,34 +83,5 @@ namespace rts
         }
 
         return false;
-    }
-
-    bool GodotScreenSystem::save_screenshot(GodotWorld &godot_world, const string &file_path)
-    {
-        if (godot_world.main_component.node == nullptr)
-        {
-            return false;
-        }
-
-        Viewport *viewport = godot_world.main_component.node->get_viewport();
-        if (viewport == nullptr)
-        {
-            return false;
-        }
-
-        Ref<ViewportTexture> texture = viewport->get_texture();
-        if (!texture.is_valid())
-        {
-            return false;
-        }
-
-        Ref<Image> image = texture->get_image();
-        if (!image.is_valid())
-        {
-            return false;
-        }
-
-        Error save_error = image->save_png(String(file_path.c_str()));
-        return save_error == Error::OK;
     }
 }

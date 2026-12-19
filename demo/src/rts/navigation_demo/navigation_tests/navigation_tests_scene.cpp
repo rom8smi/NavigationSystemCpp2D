@@ -23,6 +23,27 @@ namespace rts
         streaming_tile_rows = 5;
         streaming_pan_velocity = Float2(0.0f, 0.0f);
         streaming_initial_center = Float2(0.0f, 0.0f);
+        streaming_obstacle_seed = 99001ULL;
+        streaming_obstacles_per_tile = 16;
+        streaming_obstacle_min_size = 12.0f;
+        streaming_obstacle_max_size = 36.0f;
+        streaming_spawn_keepout_center = Float2(0.0f, 0.0f);
+        streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
+        streaming_target_keepout_center = Float2(0.0f, 0.0f);
+        streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
+        maze_enabled = false;
+        maze_seed = 424242ULL;
+        maze_cols = 11;
+        maze_rows = 11;
+        maze_cell_pitch = 14.0f;
+        maze_wall_thickness = 2.0f;
+        maze_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_left_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_right_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_wait_min_seconds = 2.5f;
+        maze_wait_max_seconds = 5.0f;
+        maze_respawn_delay_min_seconds = 0.4f;
+        maze_respawn_delay_max_seconds = 1.2f;
     }
 
     void NavigationTestsScene::create_scene_properties(int current_scene_index)
@@ -39,6 +60,28 @@ namespace rts
         streaming_tile_rows = 5;
         streaming_pan_velocity = Float2(0.0f, 0.0f);
         streaming_initial_center = Float2(0.0f, 0.0f);
+        streaming_obstacle_seed = 99001ULL;
+        streaming_obstacles_per_tile = 16;
+        streaming_obstacle_min_size = 12.0f;
+        streaming_obstacle_max_size = 36.0f;
+        streaming_spawn_keepout_center = Float2(0.0f, 0.0f);
+        streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
+        streaming_target_keepout_center = Float2(0.0f, 0.0f);
+        streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
+        maze_enabled = false;
+        maze_seed = 424242ULL;
+        maze_cols = 11;
+        maze_rows = 11;
+        maze_cell_pitch = 14.0f;
+        maze_wall_thickness = 2.0f;
+        maze_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_left_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_right_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_wait_min_seconds = 2.5f;
+        maze_wait_max_seconds = 5.0f;
+        maze_respawn_delay_min_seconds = 0.4f;
+        maze_respawn_delay_max_seconds = 1.2f;
+        maze_agent_groups.clear();
         Debug::clear();
 
         if (current_scene_index == NavigationTestsSceneIndices::BLOCKED_DESTINATION)
@@ -148,6 +191,10 @@ namespace rts
         else if (current_scene_index == NavigationTestsSceneIndices::LARGE_SCALE_BATTLEFIELD)
         {
             create_interactive_large_scale_battlefield_scene();
+        }
+        else if (current_scene_index == NavigationTestsSceneIndices::MAZE)
+        {
+            create_maze_scene();
         }
         else
         {
@@ -292,6 +339,38 @@ namespace rts
             streaming_tile_size *= linear_scale;
             streaming_initial_center = streaming_initial_center * linear_scale;
             streaming_pan_velocity = streaming_pan_velocity * linear_scale;
+            streaming_obstacle_min_size *= linear_scale;
+            streaming_obstacle_max_size *= linear_scale;
+            streaming_spawn_keepout_center = streaming_spawn_keepout_center * linear_scale;
+            streaming_spawn_keepout_half_size = streaming_spawn_keepout_half_size * linear_scale;
+            streaming_target_keepout_center = streaming_target_keepout_center * linear_scale;
+            streaming_target_keepout_half_size = streaming_target_keepout_half_size * linear_scale;
+        }
+
+        if (maze_enabled)
+        {
+            maze_cell_pitch *= linear_scale;
+            maze_wall_thickness *= linear_scale;
+            maze_bounds.minX *= linear_scale;
+            maze_bounds.maxX *= linear_scale;
+            maze_bounds.minY *= linear_scale;
+            maze_bounds.maxY *= linear_scale;
+            maze_left_escape_bounds.minX *= linear_scale;
+            maze_left_escape_bounds.maxX *= linear_scale;
+            maze_left_escape_bounds.minY *= linear_scale;
+            maze_left_escape_bounds.maxY *= linear_scale;
+            maze_right_escape_bounds.minX *= linear_scale;
+            maze_right_escape_bounds.maxX *= linear_scale;
+            maze_right_escape_bounds.minY *= linear_scale;
+            maze_right_escape_bounds.maxY *= linear_scale;
+
+            int maze_groups_count = maze_agent_groups.size();
+            for (int i = 0; i < maze_groups_count; i++)
+            {
+                maze_agent_groups[i].number_to_spawn = MathUtils::max(
+                    1,
+                    MathUtils::round_to_int((float)maze_agent_groups[i].number_to_spawn * area_scale));
+            }
         }
     }
 
@@ -1275,48 +1354,22 @@ namespace rts
         streaming_tile_rows = 5;
         streaming_initial_center = Float2(0.0f, 0.0f);
         streaming_pan_velocity = Float2(60.0f, 35.0f);
-
-        Random obstacle_random;
-        obstacle_random.set_seed(99001ULL);
-
-        Float2 spawn_center = Float2(150.0f, 60.0f);
-        Float2 target_center = Float2(460.0f, 260.0f);
-        int placed = 0;
-        int attempts = 0;
-        int max_attempts = 1600;
-        while (placed < 400 && attempts < max_attempts)
-        {
-            attempts++;
-            float ox = obstacle_random.next_float(-750.0f, 1350.0f);
-            float oy = obstacle_random.next_float(-750.0f, 1150.0f);
-            float ow = obstacle_random.next_float(12.0f, 36.0f);
-            float oh = obstacle_random.next_float(12.0f, 36.0f);
-            Float2 cand_center = Float2(ox, oy);
-            float cand_half_w = ow * 0.5f;
-            float cand_half_h = oh * 0.5f;
-
-            bool blocked =
-                does_rect_overlap_with_margin(cand_center, cand_half_w, cand_half_h, spawn_center, 50.0f, 50.0f, 4.0f) ||
-                does_rect_overlap_with_margin(cand_center, cand_half_w, cand_half_h, target_center, 40.0f, 40.0f, 4.0f);
-
-            if (!blocked)
-            {
-                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-                    .center = cand_center,
-                    .size = Float3(ow, 4.0f, oh),
-                    .is_visible = true,
-                    .is_walkable = false});
-                placed++;
-            }
-        }
+        streaming_obstacle_seed = 99001ULL;
+        streaming_obstacles_per_tile = 16;
+        streaming_obstacle_min_size = 12.0f;
+        streaming_obstacle_max_size = 36.0f;
+        streaming_spawn_keepout_center = Float2(150.0f, 60.0f);
+        streaming_spawn_keepout_half_size = Float2(50.0f, 50.0f);
+        streaming_target_keepout_center = Float2(460.0f, 260.0f);
+        streaming_target_keepout_half_size = Float2(40.0f, 40.0f);
 
         manual_agent_rectangular_spawners.push_back(
             ManualAgentRectangularSpawner{
                 .color = Rgba(0.0f, 0.0f, 1.0f, 1.0f),
-                .center = spawn_center,
+                .center = streaming_spawn_keepout_center,
                 .size = Float2(60.0f, 60.0f),
                 .number_to_spawn = 200,
-                .destination = target_center,
+                .destination = streaming_target_keepout_center,
                 .agent_type = 0,
                 .seed = 42});
     }
@@ -1550,7 +1603,494 @@ namespace rts
 
     void NavigationTestsScene::create_interactive_large_scale_battlefield_scene()
     {
-        create_large_scale_battlefield_scene(250.0f, 2, 2, 300, 60, 7701ULL);
+        float world_half_extent = 100.0f;
+        int zone_grid_cols = 2;
+        int zone_grid_rows = 2;
+        int agents_per_army = 250;
+        int scattered_obstacle_count = 30;
+        uint64_t obstacle_seed = 7701ULL;
+
+        has_manual_world_bounds = true;
+        manual_world_bounds = Aabb{
+            .minX = -world_half_extent,
+            .maxX = world_half_extent,
+            .minY = -world_half_extent,
+            .maxY = world_half_extent};
+
+        vector<Float2> army_keepout_centers;
+        vector<float> army_keepout_half_w;
+        vector<float> army_keepout_half_h;
+
+        vector<Float2> wall_keepout_centers;
+        vector<float> wall_keepout_half_w;
+        vector<float> wall_keepout_half_h;
+
+        float usable_span = 180.0f;
+        float step_x = usable_span / static_cast<float>(zone_grid_cols);
+        float step_y = usable_span / static_cast<float>(zone_grid_rows);
+        float origin_x = -0.5f * usable_span;
+        float origin_y = -0.5f * usable_span;
+
+        int zone_index = 0;
+        for (int row = 0; row < zone_grid_rows; row++)
+        {
+            for (int col = 0; col < zone_grid_cols; col++)
+            {
+                float cx = origin_x + (static_cast<float>(col) + 0.5f) * step_x;
+                float cy = origin_y + (static_cast<float>(row) + 0.5f) * step_y;
+                bool horizontal = ((col + row) % 2) == 0;
+
+                Float2 army_a_center = horizontal ? Float2(cx - 24.0f, cy) : Float2(cx, cy - 24.0f);
+                Float2 army_b_center = horizontal ? Float2(cx + 24.0f, cy) : Float2(cx, cy + 24.0f);
+                Float2 army_a_dest = horizontal ? Float2(cx + 40.0f, cy) : Float2(cx, cy + 40.0f);
+                Float2 army_b_dest = horizontal ? Float2(cx - 40.0f, cy) : Float2(cx, cy - 40.0f);
+                Float2 spawn_size = horizontal ? Float2(28.0f, 36.0f) : Float2(36.0f, 28.0f);
+
+                Rgba army_a_color = horizontal ? Rgba(1.0f, 0.0f, 0.0f, 1.0f) : Rgba(0.0f, 0.8f, 0.0f, 1.0f);
+                Rgba army_b_color = horizontal ? Rgba(0.0f, 0.0f, 1.0f, 1.0f) : Rgba(1.0f, 0.8f, 0.0f, 1.0f);
+
+                manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+                    .color = army_a_color,
+                    .center = army_a_center,
+                    .size = spawn_size,
+                    .number_to_spawn = agents_per_army,
+                    .destination = army_a_dest,
+                    .agent_type = 1,
+                    .seed = 1000 + zone_index * 2});
+
+                manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
+                    .color = army_b_color,
+                    .center = army_b_center,
+                    .size = spawn_size,
+                    .number_to_spawn = agents_per_army,
+                    .destination = army_b_dest,
+                    .agent_type = 1,
+                    .seed = 1000 + zone_index * 2 + 1});
+
+                army_keepout_centers.push_back(army_a_center);
+                army_keepout_half_w.push_back(spawn_size.x * 0.5f);
+                army_keepout_half_h.push_back(spawn_size.y * 0.5f);
+
+                army_keepout_centers.push_back(army_b_center);
+                army_keepout_half_w.push_back(spawn_size.x * 0.5f);
+                army_keepout_half_h.push_back(spawn_size.y * 0.5f);
+
+                army_keepout_centers.push_back(army_a_dest);
+                army_keepout_half_w.push_back(6.0f);
+                army_keepout_half_h.push_back(6.0f);
+
+                army_keepout_centers.push_back(army_b_dest);
+                army_keepout_half_w.push_back(6.0f);
+                army_keepout_half_h.push_back(6.0f);
+
+                Float3 center_bastion_size = horizontal ? Float3(5.0f, 4.0f, 12.0f) : Float3(12.0f, 4.0f, 5.0f);
+                Float3 wing_size = horizontal ? Float3(5.0f, 4.0f, 12.0f) : Float3(12.0f, 4.0f, 5.0f);
+
+                Float2 wing_pos_offset = horizontal ? Float2(0.0f, 21.0f) : Float2(21.0f, 0.0f);
+                Float2 center_bastion_pos = Float2(cx, cy);
+                Float2 wing_a_pos = center_bastion_pos - wing_pos_offset;
+                Float2 wing_b_pos = center_bastion_pos + wing_pos_offset;
+
+                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                    .center = center_bastion_pos,
+                    .size = center_bastion_size,
+                    .is_visible = true,
+                    .is_walkable = false});
+                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                    .center = wing_a_pos,
+                    .size = wing_size,
+                    .is_visible = true,
+                    .is_walkable = false});
+                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                    .center = wing_b_pos,
+                    .size = wing_size,
+                    .is_visible = true,
+                    .is_walkable = false});
+
+                wall_keepout_centers.push_back(center_bastion_pos);
+                wall_keepout_half_w.push_back(center_bastion_size.x * 0.5f);
+                wall_keepout_half_h.push_back(center_bastion_size.z * 0.5f);
+
+                wall_keepout_centers.push_back(wing_a_pos);
+                wall_keepout_half_w.push_back(wing_size.x * 0.5f);
+                wall_keepout_half_h.push_back(wing_size.z * 0.5f);
+
+                wall_keepout_centers.push_back(wing_b_pos);
+                wall_keepout_half_w.push_back(wing_size.x * 0.5f);
+                wall_keepout_half_h.push_back(wing_size.z * 0.5f);
+
+                zone_index++;
+            }
+        }
+
+        Random obstacle_random;
+        obstacle_random.set_seed(obstacle_seed);
+
+        float scatter_bound = 90.0f;
+        int max_attempts = scattered_obstacle_count * 4;
+        int placed = 0;
+        int army_keepouts_count = army_keepout_centers.size();
+        int wall_keepouts_count = wall_keepout_centers.size();
+
+        for (int attempt = 0; attempt < max_attempts; attempt++)
+        {
+            if (placed < scattered_obstacle_count)
+            {
+                float ox = obstacle_random.next_float(-scatter_bound, scatter_bound);
+                float oy = obstacle_random.next_float(-scatter_bound, scatter_bound);
+                float ow = obstacle_random.next_float(6.0f, 12.0f);
+                float oh = obstacle_random.next_float(6.0f, 12.0f);
+                Float2 cand_center = Float2(ox, oy);
+                float cand_half_w = ow * 0.5f;
+                float cand_half_h = oh * 0.5f;
+
+                bool blocked = false;
+                for (int k = 0; k < army_keepouts_count; k++)
+                {
+                    if (!blocked && does_rect_overlap_with_margin(
+                                        cand_center,
+                                        cand_half_w,
+                                        cand_half_h,
+                                        army_keepout_centers[k],
+                                        army_keepout_half_w[k],
+                                        army_keepout_half_h[k],
+                                        4.0f))
+                    {
+                        blocked = true;
+                    }
+                }
+
+                for (int k = 0; k < wall_keepouts_count; k++)
+                {
+                    if (!blocked && does_rect_overlap_with_margin(
+                                        cand_center,
+                                        cand_half_w,
+                                        cand_half_h,
+                                        wall_keepout_centers[k],
+                                        wall_keepout_half_w[k],
+                                        wall_keepout_half_h[k],
+                                        3.0f))
+                    {
+                        blocked = true;
+                    }
+                }
+
+                if (!blocked)
+                {
+                    manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                        .center = cand_center,
+                        .size = Float3(ow, 4.0f, oh),
+                        .is_visible = true,
+                        .is_walkable = false});
+                    placed++;
+                }
+            }
+        }
+    }
+
+    void NavigationTestsScene::create_maze_scene()
+    {
+        maze_enabled = true;
+        maze_seed = 424242ULL;
+        maze_cols = 11;
+        maze_rows = 11;
+        maze_cell_pitch = 14.0f;
+        maze_wall_thickness = 2.0f;
+
+        float maze_half_w = 0.5f * (float)maze_cols * maze_cell_pitch;
+        float maze_half_h = 0.5f * (float)maze_rows * maze_cell_pitch;
+        maze_bounds = Aabb{
+            .minX = -maze_half_w,
+            .maxX = maze_half_w,
+            .minY = -maze_half_h,
+            .maxY = maze_half_h};
+
+        has_manual_world_bounds = true;
+        manual_world_bounds = Aabb{
+            .minX = -115.0f,
+            .maxX = 115.0f,
+            .minY = -115.0f,
+            .maxY = 115.0f};
+
+        maze_left_escape_bounds = Aabb{
+            .minX = -109.0f,
+            .maxX = -85.0f,
+            .minY = -70.0f,
+            .maxY = 70.0f};
+        maze_right_escape_bounds = Aabb{
+            .minX = 85.0f,
+            .maxX = 109.0f,
+            .minY = -70.0f,
+            .maxY = 70.0f};
+
+        maze_wait_min_seconds = 2.5f;
+        maze_wait_max_seconds = 5.0f;
+        maze_respawn_delay_min_seconds = 0.4f;
+        maze_respawn_delay_max_seconds = 1.2f;
+
+        int cols = maze_cols;
+        int rows = maze_rows;
+        int vertical_count = (cols + 1) * rows;
+        int horizontal_count = cols * (rows + 1);
+        int cell_count = cols * rows;
+
+        vector<unsigned char> vertical_walls;
+        vertical_walls.resize(vertical_count);
+        for (int i = 0; i < vertical_count; i++)
+        {
+            vertical_walls[i] = 1;
+        }
+
+        vector<unsigned char> horizontal_walls;
+        horizontal_walls.resize(horizontal_count);
+        for (int i = 0; i < horizontal_count; i++)
+        {
+            horizontal_walls[i] = 1;
+        }
+
+        vector<unsigned char> visited;
+        visited.resize(cell_count);
+        for (int i = 0; i < cell_count; i++)
+        {
+            visited[i] = 0;
+        }
+
+        // Iterative randomized DFS (recursive backtracker) starting from center cell
+        Random maze_random;
+        maze_random.set_seed(maze_seed);
+
+        vector<int> stack_col;
+        vector<int> stack_row;
+        int start_col = cols / 2;
+        int start_row = rows / 2;
+        visited[start_row * cols + start_col] = 1;
+        stack_col.push_back(start_col);
+        stack_row.push_back(start_row);
+
+        int dfs_steps = 0;
+        int max_dfs_steps = cols * rows * 4 + 64;
+        while (stack_col.size() > 0 && dfs_steps < max_dfs_steps)
+        {
+            dfs_steps++;
+            int top_idx = (int)stack_col.size() - 1;
+            int c = stack_col[top_idx];
+            int r = stack_row[top_idx];
+
+            int neighbor_col[4];
+            int neighbor_row[4];
+            int neighbor_dir[4];
+            int neighbor_count = 0;
+
+            if (c > 0 && visited[r * cols + (c - 1)] == 0)
+            {
+                neighbor_col[neighbor_count] = c - 1;
+                neighbor_row[neighbor_count] = r;
+                neighbor_dir[neighbor_count] = 0;
+                neighbor_count++;
+            }
+            if (c + 1 < cols && visited[r * cols + (c + 1)] == 0)
+            {
+                neighbor_col[neighbor_count] = c + 1;
+                neighbor_row[neighbor_count] = r;
+                neighbor_dir[neighbor_count] = 1;
+                neighbor_count++;
+            }
+            if (r > 0 && visited[(r - 1) * cols + c] == 0)
+            {
+                neighbor_col[neighbor_count] = c;
+                neighbor_row[neighbor_count] = r - 1;
+                neighbor_dir[neighbor_count] = 2;
+                neighbor_count++;
+            }
+            if (r + 1 < rows && visited[(r + 1) * cols + c] == 0)
+            {
+                neighbor_col[neighbor_count] = c;
+                neighbor_row[neighbor_count] = r + 1;
+                neighbor_dir[neighbor_count] = 3;
+                neighbor_count++;
+            }
+
+            if (neighbor_count > 0)
+            {
+                int pick = maze_random.next_int(0, neighbor_count - 1);
+                int nc = neighbor_col[pick];
+                int nr = neighbor_row[pick];
+                int dir = neighbor_dir[pick];
+
+                if (dir == 0)
+                {
+                    vertical_walls[r * (cols + 1) + c] = 0;
+                }
+                else if (dir == 1)
+                {
+                    vertical_walls[r * (cols + 1) + (c + 1)] = 0;
+                }
+                else if (dir == 2)
+                {
+                    horizontal_walls[r * cols + c] = 0;
+                }
+                else
+                {
+                    horizontal_walls[(r + 1) * cols + c] = 0;
+                }
+
+                visited[nr * cols + nc] = 1;
+                stack_col.push_back(nc);
+                stack_row.push_back(nr);
+            }
+            else
+            {
+                stack_col.pop_back();
+                stack_row.pop_back();
+            }
+        }
+        if (dfs_steps >= max_dfs_steps)
+        {
+            Debug::log("NavigationTestsScene::create_maze_scene DFS step limit reached");
+        }
+
+        // Carve 4 perimeter exits: two on the left side and two on the right side
+        vertical_walls[2 * (cols + 1) + 0] = 0;
+        vertical_walls[8 * (cols + 1) + 0] = 0;
+        vertical_walls[2 * (cols + 1) + cols] = 0;
+        vertical_walls[8 * (cols + 1) + cols] = 0;
+
+        float origin_x = maze_bounds.minX;
+        float origin_y = maze_bounds.minY;
+        float wall_height = 4.0f;
+
+        // Merge contiguous horizontal wall runs
+        for (int r = 0; r <= rows; r++)
+        {
+            int c = 0;
+            int h_steps = 0;
+            int max_h_steps = cols * 2 + 16;
+            while (c < cols && h_steps < max_h_steps)
+            {
+                h_steps++;
+                if (horizontal_walls[r * cols + c] == 0)
+                {
+                    c++;
+                }
+                else
+                {
+                    int run_start = c;
+                    int run_steps = 0;
+                    while (c < cols && horizontal_walls[r * cols + c] != 0 && run_steps < max_h_steps)
+                    {
+                        c++;
+                        run_steps++;
+                    }
+                    if (run_steps >= max_h_steps)
+                    {
+                        Debug::log("NavigationTestsScene::create_maze_scene horizontal wall run step limit reached");
+                    }
+                    int run_end = c;
+                    float x0 = origin_x + (float)run_start * maze_cell_pitch - 0.5f * maze_wall_thickness;
+                    float x1 = origin_x + (float)run_end * maze_cell_pitch + 0.5f * maze_wall_thickness;
+                    float y = origin_y + (float)r * maze_cell_pitch;
+                    manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                        .center = Float2(0.5f * (x0 + x1), y),
+                        .size = Float3(x1 - x0, wall_height, maze_wall_thickness),
+                        .is_visible = true,
+                        .is_walkable = false});
+                }
+            }
+            if (h_steps >= max_h_steps)
+            {
+                Debug::log("NavigationTestsScene::create_maze_scene horizontal wall scan step limit reached");
+            }
+        }
+
+        // Merge contiguous vertical wall runs, trimming ends that meet a horizontal wall to avoid Z-fighting
+        for (int c = 0; c <= cols; c++)
+        {
+            int r = 0;
+            int v_steps = 0;
+            int max_v_steps = rows * 2 + 16;
+            while (r < rows && v_steps < max_v_steps)
+            {
+                v_steps++;
+                if (vertical_walls[r * (cols + 1) + c] == 0)
+                {
+                    r++;
+                }
+                else
+                {
+                    int run_start = r;
+                    int run_steps = 0;
+                    while (r < rows && vertical_walls[r * (cols + 1) + c] != 0 && run_steps < max_v_steps)
+                    {
+                        r++;
+                        run_steps++;
+                    }
+                    if (run_steps >= max_v_steps)
+                    {
+                        Debug::log("NavigationTestsScene::create_maze_scene vertical wall run step limit reached");
+                    }
+                    int run_end = r;
+
+                    bool top_has_horizontal =
+                        (c > 0 && horizontal_walls[run_start * cols + (c - 1)] != 0) ||
+                        (c < cols && horizontal_walls[run_start * cols + c] != 0);
+                    bool bottom_has_horizontal =
+                        (c > 0 && horizontal_walls[run_end * cols + (c - 1)] != 0) ||
+                        (c < cols && horizontal_walls[run_end * cols + c] != 0);
+
+                    float y0 = origin_y + (float)run_start * maze_cell_pitch +
+                               (top_has_horizontal ? 0.5f * maze_wall_thickness : -0.5f * maze_wall_thickness);
+                    float y1 = origin_y + (float)run_end * maze_cell_pitch -
+                               (bottom_has_horizontal ? 0.5f * maze_wall_thickness : -0.5f * maze_wall_thickness);
+
+                    if (y1 > y0 + 0.05f)
+                    {
+                        float x = origin_x + (float)c * maze_cell_pitch;
+                        manual_obstacle_spawners.push_back(ManualObstacleSpawner{
+                            .center = Float2(x, 0.5f * (y0 + y1)),
+                            .size = Float3(maze_wall_thickness, wall_height, y1 - y0),
+                            .is_visible = true,
+                            .is_walkable = false});
+                    }
+                }
+            }
+            if (v_steps >= max_v_steps)
+            {
+                Debug::log("NavigationTestsScene::create_maze_scene vertical wall scan step limit reached");
+            }
+        }
+
+        // 6 mixed-radius agent groups: 3 escaping left (cool tones), 3 escaping right (warm tones)
+        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .color = Rgba(0.15f, 0.45f, 1.0f, 1.0f),
+            .agent_type = 0,
+            .escape_side = 0,
+            .number_to_spawn = 30});
+        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .color = Rgba(0.12f, 0.78f, 0.85f, 1.0f),
+            .agent_type = 2,
+            .escape_side = 0,
+            .number_to_spawn = 25});
+        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .color = Rgba(0.32f, 0.30f, 0.92f, 1.0f),
+            .agent_type = 1,
+            .escape_side = 0,
+            .number_to_spawn = 25});
+
+        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .color = Rgba(1.0f, 0.50f, 0.12f, 1.0f),
+            .agent_type = 0,
+            .escape_side = 1,
+            .number_to_spawn = 30});
+        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .color = Rgba(0.95f, 0.80f, 0.15f, 1.0f),
+            .agent_type = 2,
+            .escape_side = 1,
+            .number_to_spawn = 25});
+        maze_agent_groups.push_back(MazeAgentGroupDefinition{
+            .color = Rgba(0.92f, 0.22f, 0.18f, 1.0f),
+            .agent_type = 1,
+            .escape_side = 1,
+            .number_to_spawn = 25});
     }
 
     void NavigationTestsScene::reset()
@@ -1579,5 +2119,27 @@ namespace rts
         streaming_tile_rows = 5;
         streaming_pan_velocity = Float2(0.0f, 0.0f);
         streaming_initial_center = Float2(0.0f, 0.0f);
+        streaming_obstacle_seed = 99001ULL;
+        streaming_obstacles_per_tile = 16;
+        streaming_obstacle_min_size = 12.0f;
+        streaming_obstacle_max_size = 36.0f;
+        streaming_spawn_keepout_center = Float2(0.0f, 0.0f);
+        streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
+        streaming_target_keepout_center = Float2(0.0f, 0.0f);
+        streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
+        maze_enabled = false;
+        maze_seed = 424242ULL;
+        maze_cols = 11;
+        maze_rows = 11;
+        maze_cell_pitch = 14.0f;
+        maze_wall_thickness = 2.0f;
+        maze_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_left_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_right_escape_bounds = Aabb{.minX = 0.0f, .maxX = 0.0f, .minY = 0.0f, .maxY = 0.0f};
+        maze_wait_min_seconds = 2.5f;
+        maze_wait_max_seconds = 5.0f;
+        maze_respawn_delay_min_seconds = 0.4f;
+        maze_respawn_delay_max_seconds = 1.2f;
+        maze_agent_groups.clear();
     }
 }

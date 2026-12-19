@@ -6,6 +6,8 @@
 #include "manual_agent_rectangular_spawner.hpp"
 #include "navigation_tests_scene.hpp"
 #include "dynamic_gate_state.hpp"
+#include "maze_agent_state.hpp"
+#include "maze_pending_respawn.hpp"
 #include "rts/navigation_demo/plane_nav_mesh_drawer.hpp"
 #include "rts/scene/scene.hpp"
 #include "rts/godot_wrapper/godot_world.hpp"
@@ -28,9 +30,14 @@ namespace rts
         Rgba gate_closed_color;
         Rgba gate_open_color;
         vector<DynamicGateState> dynamic_gates;
+        Random maze_runtime_random;
+        vector<MazeAgentState> maze_agents;
+        vector<MazePendingRespawn> maze_pending_respawns;
         NavigationTestsScene navigation_tests_scene;
         int plane_mesh_instance_index;
 
+        bool is_nav_mesh_visible;
+        bool is_obstacles_visible;
         int current_scene_index;
         int number_of_agents;
         int agent_type_offset;
@@ -90,6 +97,28 @@ namespace rts
         void update_gate_mesh(
             MultimeshesSystem &multimeshes_system,
             const DynamicGateState &gate);
+        static uint64_t hash_streaming_tile_seed(
+            int world_tile_x,
+            int world_tile_y,
+            uint64_t base_seed);
+        void sync_streaming_tile_obstacles(
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system);
+        Float2 sample_maze_spawn_position(
+            float agent_radius,
+            NavMesh &nav_mesh);
+        Float2 sample_maze_escape_destination(int escape_side);
+        void spawn_maze_agent(
+            int group_index,
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system);
+        void create_maze_agents(
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system);
+        void update_maze_agents(
+            NavigationSystem &navigation_system,
+            MultimeshesSystem &multimeshes_system,
+            float delta);
         void apply_scene(
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,

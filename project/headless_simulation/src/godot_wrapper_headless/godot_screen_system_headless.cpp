@@ -64,9 +64,4 @@ namespace rts
 
         return false;
     }
-
-    bool GodotScreenSystem::save_screenshot(GodotWorld &godot_world, const string &file_path)
-    {
-        return false;
-    }
 }

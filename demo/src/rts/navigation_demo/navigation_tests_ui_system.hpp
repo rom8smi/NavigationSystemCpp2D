@@ -3,7 +3,6 @@
 
 #include "rts/navigation_demo/navigation_tests/navigation_tests_system.hpp"
 #include "rts/navigation_demo/demo_interaction_system.hpp"
-#include "rts/navigation_demo/snapshot_recorder.hpp"
 #include "rts/godot_wrapper/godot_screen_system.hpp"
 #include "rts/math/float2.hpp"
 #include "rts/math/rgba.hpp"
@@ -28,8 +27,6 @@ namespace rts
         static constexpr int BUTTON_PATHS_TOGGLE = -11;
         static constexpr int BUTTON_CONTROL_MODE_TOGGLE = -12;
         static constexpr int BUTTON_NAVMESH_TOGGLE = -13;
-        static constexpr int BUTTON_RECORD_SNAPSHOTS_TOGGLE = -14;
-        static constexpr int BUTTON_CLEAR_RECORDINGS = -15;
         static constexpr int BUTTON_CROWD_SOLVER_TOGGLE = -16;
         static constexpr int BUTTON_NAVMESH_BUILDER_TOGGLE = -17;
         static constexpr int BUTTON_OBSTACLES_TOGGLE = -18;
@@ -43,7 +40,6 @@ namespace rts
         UISlider scene_scale_slider;
         UIColorRect telemetry_background;
         UIRichTextLabel telemetry_label;
-        SnapshotRecorder snapshot_recorder;
 
         int number_of_buttons;
         int controls_start_index;
@@ -58,7 +54,6 @@ namespace rts
         bool last_highlighted_show_paths;
         bool last_highlighted_show_nav_mesh;
         bool last_highlighted_show_obstacles;
-        bool last_highlighted_recording;
         int last_highlighted_crowd_solver_mode;
         int last_highlighted_nav_mesh_builder_mode;
         bool highlights_initialized;
@@ -107,7 +102,6 @@ namespace rts
             bool show_paths,
             bool show_nav_mesh,
             bool show_obstacles,
-            bool is_recording,
             int crowd_solver_mode,
             int nav_mesh_builder_mode);
         void update_buttons_size(GodotUIRenderer &ui_renderer, GodotScreenSystem &godot_screen_system);

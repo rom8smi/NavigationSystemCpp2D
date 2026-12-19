@@ -93,6 +93,7 @@ namespace rts
             "dynamic_town_and_gates",
             "mixed_radius_rally",
             "large_scale_battlefield",
+            "maze",
         };
 
         const int entry_indices[] = {
@@ -122,6 +123,7 @@ namespace rts
             NavigationTestsSceneIndices::DYNAMIC_TOWN_AND_GATES,
             NavigationTestsSceneIndices::MIXED_RADIUS_RALLY,
             NavigationTestsSceneIndices::LARGE_SCALE_BATTLEFIELD,
+            NavigationTestsSceneIndices::MAZE,
         };
 
         int entry_count = sizeof(entry_names) / sizeof(entry_names[0]);

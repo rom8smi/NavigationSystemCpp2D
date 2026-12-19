@@ -33,6 +33,7 @@ namespace rts
         static constexpr int DYNAMIC_TOWN_AND_GATES = 25;
         static constexpr int MIXED_RADIUS_RALLY = 26;
         static constexpr int LARGE_SCALE_BATTLEFIELD = 27;
+        static constexpr int MAZE = 28;
     };
 }
 

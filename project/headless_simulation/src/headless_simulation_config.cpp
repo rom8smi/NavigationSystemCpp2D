@@ -521,7 +521,7 @@ namespace rts
         printf("  --config <path>                   Load JSON settings file first\n");
         printf("  --output-dir <path>               Directory where .dat and debug.log are written\n");
         printf("  --scene <name>                    Scene name or group (default: random_dynamic_obstacles)\n");
-        printf("                                    Groups: all (12 benchmark), diagnostics (4), all_with_diagnostics (16), stress (2)\n");
+        printf("                                    Groups: all (12 benchmark), diagnostics (4), all_with_diagnostics (16), stress (2), showcase (6)\n");
         printf("                                    Benchmark: blocked_destination, blocked_destination_with_bridge,\n");
         printf("                                      central_passage, chained_obstacles, circles,\n");
         printf("                                      rectangle_spawners, rectangle_spawners_circle_obstacles,\n");
@@ -529,6 +529,9 @@ namespace rts
         printf("                                      random_obstacles, random_rotated_obstacles, spiral\n");
         printf("                                    Diagnostics: head_on_pair, opposing_corridor,\n");
         printf("                                      building_detour, dense_crowd_crossing\n");
+        printf("                                    Showcase: streaming_terrain, multi_pass_battlefield,\n");
+        printf("                                      dynamic_town_and_gates, mixed_radius_rally,\n");
+        printf("                                      large_scale_battlefield, maze\n");
         printf("                                    Stress: large_scale_10k, large_scale_20k\n");
         printf("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)\n");
         printf("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd | hierarchical | hierarchical_groups (default: hierarchical_groups)\n");

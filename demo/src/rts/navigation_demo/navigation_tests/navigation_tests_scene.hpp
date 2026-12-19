@@ -12,6 +12,7 @@
 #include "random_dynamic_agents_spawner.hpp"
 #include "random_dynamic_obstacle.hpp"
 #include "random_dynamic_agent.hpp"
+#include "maze_agent_group_definition.hpp"
 #include "rts/navigation/obstacle.hpp"
 #include "rts/navigation/aabb.hpp"
 #include <cstdint>
@@ -49,6 +50,28 @@ namespace rts
         int streaming_tile_rows;
         Float2 streaming_pan_velocity;
         Float2 streaming_initial_center;
+        uint64_t streaming_obstacle_seed;
+        int streaming_obstacles_per_tile;
+        float streaming_obstacle_min_size;
+        float streaming_obstacle_max_size;
+        Float2 streaming_spawn_keepout_center;
+        Float2 streaming_spawn_keepout_half_size;
+        Float2 streaming_target_keepout_center;
+        Float2 streaming_target_keepout_half_size;
+        bool maze_enabled;
+        uint64_t maze_seed;
+        int maze_cols;
+        int maze_rows;
+        float maze_cell_pitch;
+        float maze_wall_thickness;
+        Aabb maze_bounds;
+        Aabb maze_left_escape_bounds;
+        Aabb maze_right_escape_bounds;
+        float maze_wait_min_seconds;
+        float maze_wait_max_seconds;
+        float maze_respawn_delay_min_seconds;
+        float maze_respawn_delay_max_seconds;
+        vector<MazeAgentGroupDefinition> maze_agent_groups;
 
         NavigationTestsScene();
         void create_scene_properties(int current_scene_index);
@@ -80,6 +103,7 @@ namespace rts
         void create_dynamic_town_and_gates_scene();
         void create_mixed_radius_rally_scene();
         void create_interactive_large_scale_battlefield_scene();
+        void create_maze_scene();
         void create_large_scale_battlefield_scene(
             float world_half_extent,
             int zone_grid_cols,

@@ -27,7 +27,6 @@ namespace rts
         last_highlighted_show_paths = false;
         last_highlighted_show_nav_mesh = true;
         last_highlighted_show_obstacles = true;
-        last_highlighted_recording = false;
         last_highlighted_crowd_solver_mode = -1;
         last_highlighted_nav_mesh_builder_mode = -1;
         highlights_initialized = false;
@@ -74,6 +73,7 @@ namespace rts
         add_button_definition("MixedRadiusRally", NavigationTestsSceneIndices::MIXED_RADIUS_RALLY);
         add_button_definition("StreamingTerrainWindow", NavigationTestsSceneIndices::STREAMING_TERRAIN);
         add_button_definition("LargeScaleBattlefield", NavigationTestsSceneIndices::LARGE_SCALE_BATTLEFIELD);
+        add_button_definition("Maze", NavigationTestsSceneIndices::MAZE);
 
         // Controls section (right column)
         controls_start_index = scene_indices.size();
@@ -87,8 +87,6 @@ namespace rts
         add_button_definition("Show Paths", BUTTON_PATHS_TOGGLE);
         add_button_definition("Hide NavMesh", BUTTON_NAVMESH_TOGGLE);
         add_button_definition("Hide Obstacles", BUTTON_OBSTACLES_TOGGLE);
-        add_button_definition("Record", BUTTON_RECORD_SNAPSHOTS_TOGGLE);
-        add_button_definition("Clear Recordings", BUTTON_CLEAR_RECORDINGS);
         add_button_definition("FileSave", NavigationTestsSceneIndices::FILE_SAVE);
         add_button_definition("FileLoad", NavigationTestsSceneIndices::FILE_LOAD);
 
@@ -451,24 +449,6 @@ namespace rts
                 demo_interaction_system.show_obstacles = !demo_interaction_system.show_obstacles;
                 navigation_tests_system.set_obstacles_visible(multimeshes_system, demo_interaction_system.show_obstacles);
             }
-            else if (scene_index == BUTTON_RECORD_SNAPSHOTS_TOGGLE)
-            {
-                string scene_label = "scene";
-                int names_count = scene_indices.size();
-                for (int b = 0; b < names_count; b++)
-                {
-                    if (scene_indices[b] == navigation_tests_system.current_scene_index)
-                    {
-                        scene_label = button_names[b];
-                        break;
-                    }
-                }
-                snapshot_recorder.toggle_recording(scene_label);
-            }
-            else if (scene_index == BUTTON_CLEAR_RECORDINGS)
-            {
-                snapshot_recorder.clear_recordings();
-            }
             else
             {
                 navigation_tests_system.set_scene_to_load(scene_index, navigation_system, godot_world, multimeshes_system);
@@ -476,7 +456,6 @@ namespace rts
             }
         }
 
-        snapshot_recorder.update(godot_screen_system, godot_world);
         update_telemetry(ui_renderer, navigation_system, delta, force_telemetry);
 
         update_button_visuals(
@@ -487,7 +466,6 @@ namespace rts
             demo_interaction_system.show_paths,
             demo_interaction_system.show_nav_mesh,
             demo_interaction_system.show_obstacles,
-            snapshot_recorder.is_recording,
             navigation_system.agentsMover.crowd_solver_mode,
             navigation_system.navMesh.builder_mode);
     }
@@ -500,7 +478,6 @@ namespace rts
         bool show_paths,
         bool show_nav_mesh,
         bool show_obstacles,
-        bool is_recording,
         int crowd_solver_mode,
         int nav_mesh_builder_mode)
     {
@@ -511,7 +488,6 @@ namespace rts
             last_highlighted_show_paths == show_paths &&
             last_highlighted_show_nav_mesh == show_nav_mesh &&
             last_highlighted_show_obstacles == show_obstacles &&
-            last_highlighted_recording == is_recording &&
             last_highlighted_crowd_solver_mode == crowd_solver_mode &&
             last_highlighted_nav_mesh_builder_mode == nav_mesh_builder_mode)
         {
@@ -529,7 +505,6 @@ namespace rts
         Rgba paths_on_color = Rgba(0.62f, 0.9f, 0.72f, 1.0f);
         Rgba navmesh_on_color = Rgba(0.62f, 0.88f, 0.92f, 1.0f);
         Rgba obstacles_on_color = Rgba(0.88f, 0.78f, 0.62f, 1.0f);
-        Rgba recording_on_color = Rgba(0.96f, 0.52f, 0.52f, 1.0f);
 
         for (int i = 0; i < number_of_buttons; i++)
         {
@@ -614,12 +589,6 @@ namespace rts
                 string label = show_obstacles ? "[center]Hide Obstacles[/center]" : "[center]Show Obstacles[/center]";
                 button_texts.set_text(ui_renderer, label, i);
             }
-            else if (button_id == BUTTON_RECORD_SNAPSHOTS_TOGGLE)
-            {
-                button_colors.ui_elements[i].set_color(ui_renderer, is_recording ? recording_on_color : default_color);
-                string label = is_recording ? "[center]Stop Recording[/center]" : "[center]Record[/center]";
-                button_texts.set_text(ui_renderer, label, i);
-            }
             else if (button_id == current_scene_index)
             {
                 button_colors.ui_elements[i].set_color(ui_renderer, active_scene_color);
@@ -636,7 +605,6 @@ namespace rts
         last_highlighted_show_paths = show_paths;
         last_highlighted_show_nav_mesh = show_nav_mesh;
         last_highlighted_show_obstacles = show_obstacles;
-        last_highlighted_recording = is_recording;
         last_highlighted_crowd_solver_mode = crowd_solver_mode;
         last_highlighted_nav_mesh_builder_mode = nav_mesh_builder_mode;
         highlights_initialized = true;
@@ -765,10 +733,6 @@ namespace rts
         else
         {
             reset_scene_scale(ui_renderer);
-            if (snapshot_recorder.is_recording)
-            {
-                snapshot_recorder.stop_recording();
-            }
         }
     }
 
