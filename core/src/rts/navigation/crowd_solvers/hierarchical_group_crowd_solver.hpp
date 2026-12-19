@@ -93,6 +93,7 @@ namespace rts
             Agent &agent,
             NavMesh &nav_mesh);
         static Float2 SafeNormalize(const Float2 &v);
+        static Float2 GetPlannedGroupVelocity(const HierarchicalGroupNode &node);
         static Float2 ProjectPointOnSegmentClamped(
             const Float2 &origin,
             const Float2 &end,
