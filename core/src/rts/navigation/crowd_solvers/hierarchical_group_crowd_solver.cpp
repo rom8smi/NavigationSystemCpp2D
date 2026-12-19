@@ -218,7 +218,8 @@ namespace rts
             Float2 p0 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[tri_base]];
             Float2 p1 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[tri_base + 1]];
             Float2 p2 = nav_mesh.allPoints[nav_mesh.delaunator.triangles[tri_base + 2]];
-            if (VectorUtils::PointInTriangle(point, p0, p1, p2))
+            Float2 point_copy = point;
+            if (VectorUtils::PointInTriangle(point_copy, p0, p1, p2))
             {
                 return hint_triangle;
             }
