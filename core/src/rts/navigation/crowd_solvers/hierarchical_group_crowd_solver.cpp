@@ -229,22 +229,30 @@ namespace rts
 
     Float2 HierarchicalGroupCrowdSolver::SnapPointToWalkableAgentPosition(
         const Float2 &point,
+        const vector<Agent> &agents,
         const vector<Float2> &agent_positions,
         const vector<int> &sorted_indices,
         int start,
         int count,
-        NavMesh &nav_mesh)
+        int hint_triangle,
+        NavMesh &nav_mesh,
+        int &out_triangle)
     {
-        if (nav_mesh.FindWalkableTriangleForPoint(point) != -1)
+        int direct_tri = FindWalkableTriangleWithHint(point, hint_triangle, nav_mesh);
+        if (direct_tri != -1)
         {
+            out_triangle = direct_tri;
             return point;
         }
 
+        int agents_count = agents.size();
         int positions_count = agent_positions.size();
         int indices_count = sorted_indices.size();
+        int walk_count = nav_mesh.trianglesWalkability.size();
         int end = start + count;
         float best_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
         Float2 best_point = point;
+        int best_tri = -1;
         bool found = false;
 
         for (int k = start; k < end; k++)
@@ -252,15 +260,31 @@ namespace rts
             if (k >= 0 && k < indices_count)
             {
                 int a = sorted_indices[k];
-                if (a >= 0 && a < positions_count)
+                if (a >= 0 && a < positions_count && a < agents_count)
                 {
                     Float2 cand = agent_positions[a];
                     float dist_sqr = (cand - point).length_squared();
-                    if (dist_sqr < best_dist_sqr && nav_mesh.FindWalkableTriangleForPoint(cand) != -1)
+                    if (dist_sqr < best_dist_sqr)
                     {
-                        best_dist_sqr = dist_sqr;
-                        best_point = cand;
-                        found = true;
+                        int a_tri = agents[a].current_triangle;
+                        if (a_tri >= 0 && a_tri < walk_count && nav_mesh.trianglesWalkability[a_tri] == -1)
+                        {
+                            best_dist_sqr = dist_sqr;
+                            best_point = cand;
+                            best_tri = a_tri;
+                            found = true;
+                        }
+                        else
+                        {
+                            int found_tri = nav_mesh.FindWalkableTriangleForPoint(cand);
+                            if (found_tri != -1)
+                            {
+                                best_dist_sqr = dist_sqr;
+                                best_point = cand;
+                                best_tri = found_tri;
+                                found = true;
+                            }
+                        }
                     }
                 }
             }
@@ -268,9 +292,12 @@ namespace rts
 
         if (found)
         {
+            out_triangle = best_tri;
             return best_point;
         }
-        return nav_mesh.TryMoveToWalkableArea(point).position;
+        Float2 moved = nav_mesh.TryMoveToWalkableArea(point).position;
+        out_triangle = nav_mesh.FindWalkableTriangleForPoint(moved);
+        return moved;
     }
 
     Float2 HierarchicalGroupCrowdSolver::SnapPointToWalkableAgentDestination(
@@ -279,22 +306,30 @@ namespace rts
         const vector<int> &sorted_indices,
         int start,
         int count,
-        NavMesh &nav_mesh)
+        NavMesh &nav_mesh,
+        bool &out_snapped)
     {
         if (nav_mesh.FindWalkableTriangleForPoint(point) != -1)
         {
+            out_snapped = false;
             return point;
         }
 
+        out_snapped = true;
         int agents_count = agents.size();
         int indices_count = sorted_indices.size();
         int end = start + count;
         float best_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
         Float2 best_point = point;
         bool found = false;
+        int probes_used = 0;
 
         for (int k = start; k < end; k++)
         {
+            if (probes_used >= 4)
+            {
+                break;
+            }
             if (k >= 0 && k < indices_count)
             {
                 int a = sorted_indices[k];
@@ -302,11 +337,15 @@ namespace rts
                 {
                     Float2 cand = agents[a].destination;
                     float dist_sqr = (cand - point).length_squared();
-                    if (dist_sqr < best_dist_sqr && nav_mesh.FindWalkableTriangleForPoint(cand) != -1)
+                    if (dist_sqr > 0.25f && dist_sqr < best_dist_sqr)
                     {
-                        best_dist_sqr = dist_sqr;
-                        best_point = cand;
-                        found = true;
+                        probes_used++;
+                        if (nav_mesh.FindWalkableTriangleForPoint(cand) != -1)
+                        {
+                            best_dist_sqr = dist_sqr;
+                            best_point = cand;
+                            found = true;
+                        }
                     }
                 }
             }
@@ -802,22 +841,28 @@ namespace rts
                 }
 
                 float inv_count = 1.0f / (float)group_count;
+                int snapped_centroid_tri = -1;
                 Float2 centroid = SnapPointToWalkableAgentPosition(
                     sum_pos * inv_count,
+                    agents,
                     agent_positions,
                     sorted_agent_indices,
                     sub_start,
                     group_count,
-                    nav_mesh);
+                    agents[seed_agent].current_triangle,
+                    nav_mesh,
+                    snapped_centroid_tri);
                 Float2 avg_vel = sum_vel * inv_count;
                 Float2 avg_head = SafeNormalize(sum_head);
+                bool dest_snapped = false;
                 Float2 avg_dest = SnapPointToWalkableAgentDestination(
                     sum_dest * inv_count,
                     agents,
                     sorted_agent_indices,
                     sub_start,
                     group_count,
-                    nav_mesh);
+                    nav_mesh,
+                    dest_snapped);
                 float group_agent_radius = group_radius_sum * inv_count;
                 float max_dist_sqr = 0.0f;
                 for (int k = 0; k < group_count; k++)
@@ -846,7 +891,7 @@ namespace rts
                 node.desired_heading = avg_head;
                 node.destination = avg_dest;
                 node.resolved_destination = avg_dest;
-                node.destination_snapped = false;
+                node.destination_snapped = dest_snapped;
                 node.walkable_region_id = seed_region;
                 node.is_active_steering_group = false;
                 node.has_valid_path = false;
@@ -868,7 +913,7 @@ namespace rts
                 node.yield_pull_offset = 0.0f;
                 node.last_path_build_step = -1000;
                 node.inherited_from_persistent_id = -1;
-                node.centroid_triangle = nav_mesh.FindWalkableTriangleForPoint(centroid);
+                node.centroid_triangle = snapped_centroid_tri;
                 node.active_wp_triangle = -1;
                 node.active_next_wp_triangle = -1;
                 node.last_string_pull_detour = centroid;
@@ -1005,22 +1050,28 @@ namespace rts
                     }
 
                     float inv_total = total_agents > 0 ? (1.0f / (float)total_agents) : 0.0f;
+                    int snapped_parent_tri = -1;
                     Float2 centroid = SnapPointToWalkableAgentPosition(
                         sum_pos * inv_total,
+                        agents,
                         agent_positions,
                         temp_next_sorted_agents,
                         new_agent_start,
                         total_agents,
-                        nav_mesh);
+                        nodes[seed_node].centroid_triangle,
+                        nav_mesh,
+                        snapped_parent_tri);
                     Float2 avg_vel = sum_vel * inv_total;
                     Float2 avg_head = SafeNormalize(sum_head);
+                    bool parent_dest_snapped = false;
                     Float2 avg_dest = SnapPointToWalkableAgentDestination(
                         sum_dest * inv_total,
                         agents,
                         temp_next_sorted_agents,
                         new_agent_start,
                         total_agents,
-                        nav_mesh);
+                        nav_mesh,
+                        parent_dest_snapped);
                     float max_dist_sqr = 0.0f;
                     for (int k = 0; k < group_children_count; k++)
                     {
@@ -1049,7 +1100,7 @@ namespace rts
                     parent_node.desired_heading = avg_head;
                     parent_node.destination = avg_dest;
                     parent_node.resolved_destination = avg_dest;
-                    parent_node.destination_snapped = false;
+                    parent_node.destination_snapped = parent_dest_snapped;
                     parent_node.walkable_region_id = seed_region;
                     parent_node.is_active_steering_group = false;
                     parent_node.has_valid_path = false;
@@ -1071,7 +1122,7 @@ namespace rts
                     parent_node.yield_pull_offset = 0.0f;
                     parent_node.last_path_build_step = -1000;
                     parent_node.inherited_from_persistent_id = -1;
-                    parent_node.centroid_triangle = nav_mesh.FindWalkableTriangleForPoint(centroid);
+                    parent_node.centroid_triangle = snapped_parent_tri;
                     parent_node.active_wp_triangle = -1;
                     parent_node.active_next_wp_triangle = -1;
                     parent_node.last_string_pull_detour = centroid;
@@ -1155,6 +1206,71 @@ namespace rts
 
         SelectActiveSteeringGroups(nav_mesh, nav_mesh_changed);
         MatchTemporalPersistence(nav_mesh, nav_mesh_changed);
+
+        // Preserve static waypoints when a group shrinks below min_group_size to avoid individual A* spikes
+        if (!nav_mesh_changed && previous_groups.size() > 0)
+        {
+            int prev_count = previous_groups.size();
+            for (int m = 0; m < moving_count; m++)
+            {
+                int a = temp_moving_indices[m];
+                if (agent_to_active_group[a] == -1 &&
+                    agents[a].followingPath &&
+                    !agents[a].destinationUpdateNeeded &&
+                    agents[a].waypoints.size() == 0)
+                {
+                    int best_p = -1;
+                    float best_d_sqr = MathUtils::FLOAT_MAX_VALUE;
+                    Float2 a_pos = agent_positions[a];
+                    Float2 a_dest = agents[a].destination;
+                    for (int p = 0; p < prev_count; p++)
+                    {
+                        int p_wp_count = previous_groups[p].static_waypoints.size();
+                        int p_cur_wp = previous_groups[p].current_static_waypoint;
+                        if (previous_groups[p].has_valid_path &&
+                            p_wp_count > 0 &&
+                            p_cur_wp >= 0 &&
+                            p_cur_wp < p_wp_count)
+                        {
+                            float max_r = previous_groups[p].effective_radius + 8.0f;
+                            float pos_d_sqr = (previous_groups[p].centroid - a_pos).length_squared();
+                            if (pos_d_sqr <= max_r * max_r && pos_d_sqr < best_d_sqr)
+                            {
+                                float dest_d_sqr = (previous_groups[p].destination - a_dest).length_squared();
+                                if (dest_d_sqr <= 14.0f * 14.0f)
+                                {
+                                    best_d_sqr = pos_d_sqr;
+                                    best_p = p;
+                                }
+                            }
+                        }
+                    }
+
+                    if (best_p != -1)
+                    {
+                        int cur_wp = previous_groups[best_p].current_static_waypoint;
+                        if (CanReachTargetCleanly(
+                                a_pos,
+                                previous_groups[best_p].static_waypoints[cur_wp],
+                                agents[a].current_triangle,
+                                -1,
+                                nav_mesh))
+                        {
+                            int wp_count = previous_groups[best_p].static_waypoints.size();
+                            agents[a].waypoints.clear();
+                            agents[a].waypoints.reserve(wp_count - cur_wp);
+                            for (int w = cur_wp; w < wp_count; w++)
+                            {
+                                agents[a].waypoints.push_back(previous_groups[best_p].static_waypoints[w]);
+                            }
+                            agents[a].currentWaypointIndex = 0;
+                            agents[a].remainingPathDistance = ComputeRemainingPathLength(a_pos, agents[a].waypoints, 0);
+                        }
+                    }
+                }
+            }
+        }
+
         ungrouped_sync_full_needed = true;
         last_rebuild_step = current_step;
     }
@@ -1457,7 +1573,12 @@ namespace rts
                 bool detour_inactive =
                     (!previous_groups[best_prev].has_locked_detour && previous_groups[best_prev].detour_blend <= 0.01f);
                 if (detour_inactive ||
-                    CanReachTargetCleanly(nodes[node_idx].centroid, previous_groups[best_prev].active_detour_point, nav_mesh))
+                    CanReachTargetCleanly(
+                        nodes[node_idx].centroid,
+                        previous_groups[best_prev].active_detour_point,
+                        nodes[node_idx].centroid_triangle,
+                        -1,
+                        nav_mesh))
                 {
                     nodes[node_idx].has_locked_detour = previous_groups[best_prev].has_locked_detour;
                     nodes[node_idx].locked_detour_point = previous_groups[best_prev].locked_detour_point;
@@ -1474,6 +1595,9 @@ namespace rts
                 float max_reuse_shift = MathUtils::max(8.0f, nodes[node_idx].effective_radius * 0.85f);
                 int prev_wp_count = previous_groups[best_prev].static_waypoints.size();
                 int prev_cur_wp = previous_groups[best_prev].current_static_waypoint;
+                bool dest_close_enough =
+                    ((previous_groups[best_prev].destination - nodes[node_idx].destination).length_squared() <= 8.0f * 8.0f) ||
+                    ((previous_groups[best_prev].resolved_destination - nodes[node_idx].destination).length_squared() <= 8.0f * 8.0f);
                 bool can_reuse_path =
                     !nav_mesh_changed &&
                     previous_groups[best_prev].has_valid_path &&
@@ -1481,8 +1605,13 @@ namespace rts
                     prev_cur_wp >= 0 &&
                     prev_cur_wp < prev_wp_count &&
                     best_dist_sqr <= max_reuse_shift * max_reuse_shift &&
-                    (previous_groups[best_prev].destination - nodes[node_idx].destination).length_squared() <= 4.0f * 4.0f &&
-                    CanReachTargetCleanly(nodes[node_idx].centroid, previous_groups[best_prev].static_waypoints[prev_cur_wp], nav_mesh);
+                    dest_close_enough &&
+                    CanReachTargetCleanly(
+                        nodes[node_idx].centroid,
+                        previous_groups[best_prev].static_waypoints[prev_cur_wp],
+                        nodes[node_idx].centroid_triangle,
+                        -1,
+                        nav_mesh);
                 if (can_reuse_path)
                 {
                     nodes[node_idx].has_valid_path = true;
@@ -1527,7 +1656,12 @@ namespace rts
                                 float dest_dist_sqr = (previous_groups[p].destination - nodes[node_idx].destination).length_squared();
                                 if (head_dot > 0.15f &&
                                     dest_dist_sqr <= 18.0f * 18.0f &&
-                                    CanReachTargetCleanly(nodes[node_idx].centroid, previous_groups[p].static_waypoints[prev_cur_wp], nav_mesh))
+                                    CanReachTargetCleanly(
+                                        nodes[node_idx].centroid,
+                                        previous_groups[p].static_waypoints[prev_cur_wp],
+                                        nodes[node_idx].centroid_triangle,
+                                        -1,
+                                        nav_mesh))
                                 {
                                     best_inherit_dist_sqr = dist_sqr;
                                     best_inherit = p;
@@ -1546,9 +1680,19 @@ namespace rts
                         nodes[node_idx].detour_replan_cooldown = previous_groups[best_inherit].detour_replan_cooldown;
                         bool can_inherit_detour =
                             previous_groups[best_inherit].has_locked_detour &&
-                            CanReachTargetCleanly(nodes[node_idx].centroid, previous_groups[best_inherit].locked_detour_point, nav_mesh) &&
+                            CanReachTargetCleanly(
+                                nodes[node_idx].centroid,
+                                previous_groups[best_inherit].locked_detour_point,
+                                nodes[node_idx].centroid_triangle,
+                                -1,
+                                nav_mesh) &&
                             (previous_groups[best_inherit].locked_detour_point - nodes[node_idx].centroid).dot(nodes[node_idx].desired_heading) > 1.0f &&
-                            CanReachTargetCleanly(nodes[node_idx].centroid, previous_groups[best_inherit].active_detour_point, nav_mesh);
+                            CanReachTargetCleanly(
+                                nodes[node_idx].centroid,
+                                previous_groups[best_inherit].active_detour_point,
+                                nodes[node_idx].centroid_triangle,
+                                -1,
+                                nav_mesh);
                         if (can_inherit_detour)
                         {
                             nodes[node_idx].has_locked_detour = true;
@@ -1714,7 +1858,12 @@ namespace rts
                     int wp_count = nodes[node_idx].static_waypoints.size();
                     int cur_wp = nodes[node_idx].current_static_waypoint;
                     if (cur_wp < 0 || cur_wp >= wp_count ||
-                        !CanReachTargetCleanly(nodes[node_idx].centroid, nodes[node_idx].static_waypoints[cur_wp], nav_mesh))
+                        !CanReachTargetCleanly(
+                            nodes[node_idx].centroid,
+                            nodes[node_idx].static_waypoints[cur_wp],
+                            nodes[node_idx].centroid_triangle,
+                            -1,
+                            nav_mesh))
                     {
                         nodes[node_idx].has_valid_path = false;
                         nodes[node_idx].last_path_build_step = current_step - 30;
@@ -1732,7 +1881,9 @@ namespace rts
                     {
                         Float2 path_end = path.waypoints[path.waypoints.size() - 1];
                         nodes[node_idx].resolved_destination = path_end;
-                        nodes[node_idx].destination_snapped = ((path_end - nodes[node_idx].destination).length_squared() > 1.0f);
+                        nodes[node_idx].destination_snapped =
+                            nodes[node_idx].destination_snapped ||
+                            ((path_end - nodes[node_idx].destination).length_squared() > 1.0f);
                         nodes[node_idx].static_waypoints = path.waypoints;
                         nodes[node_idx].current_static_waypoint = 0;
                         nodes[node_idx].has_valid_path = true;
@@ -1785,6 +1936,10 @@ namespace rts
                                 else
                                 {
                                     agents[a].destinationUpdateNeeded = true;
+                                    if (a < (int)agent_individual_until_step.size())
+                                    {
+                                        agent_individual_until_step[a] = current_step + 90;
+                                    }
                                 }
                             }
                         }
@@ -2849,16 +3004,47 @@ namespace rts
         }
 
         int agents_count = agents.size();
-        bool agent_count_changed = (agents_count != last_agents_count);
+        bool agent_count_shrunk = (agents_count < last_agents_count);
+        bool agent_count_grew = (agents_count > last_agents_count);
         bool interval_due = (current_step - last_rebuild_step >= rebuild_interval_steps);
 
-        if (nav_mesh_changed || agent_count_changed || interval_due)
+        if (nav_mesh_changed || agent_count_shrunk || interval_due || last_agents_count == 0)
         {
             RebuildHierarchy(agents, agent_positions, agent_types, nav_mesh, nav_mesh_changed);
             last_agents_count = agents_count;
         }
         else
         {
+            if (agent_count_grew)
+            {
+                int old_size = agent_to_active_group.size();
+                agent_to_active_group.resize(agents_count);
+                agent_cached_steer_target.resize(agents_count);
+                agent_cached_steer_group.resize(agents_count);
+                agent_cached_steer_wp.resize(agents_count);
+                agent_cached_steer_step.resize(agents_count);
+                agent_cached_los_blocked_count.resize(agents_count);
+                agent_cached_steer_mode.resize(agents_count);
+                agent_individual_until_step.resize(agents_count);
+                int agent_types_count = agent_types.size();
+                for (int i = old_size; i < agents_count; i++)
+                {
+                    agent_to_active_group[i] = -1;
+                    agent_cached_steer_group[i] = -1;
+                    agent_cached_steer_wp[i] = -1;
+                    agent_cached_steer_step[i] = -1000;
+                    agent_cached_los_blocked_count[i] = 0;
+                    agent_cached_steer_mode[i] = 0;
+                    agent_individual_until_step[i] = 0;
+                    int type_idx = agents[i].agentTypeIndex;
+                    bool is_static = (type_idx < 0 || type_idx >= agent_types_count || agent_types[type_idx].isStatic);
+                    if (!is_static && (agents[i].followingPath || agents[i].destinationUpdateNeeded))
+                    {
+                        ungrouped_moving_indices.push_back(i);
+                    }
+                }
+                last_agents_count = agents_count;
+            }
             UpdateActiveGroupsLive(agents, agent_positions, agent_types, nav_mesh);
         }
 
@@ -3147,7 +3333,7 @@ namespace rts
                 }
                 return true;
             }
-            else
+            else if (nav_mesh.FindWalkableTriangleForPoint(agent.destination) != -1)
             {
                 agent_to_active_group[agent_index] = -1;
                 ungrouped_moving_indices.push_back(agent_index);

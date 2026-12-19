@@ -169,18 +169,22 @@ namespace rts
         static int FindWalkableTriangleWithHint(const Float2 &point, int hint_triangle, NavMesh &nav_mesh);
         static Float2 SnapPointToWalkableAgentPosition(
             const Float2 &point,
+            const vector<Agent> &agents,
             const vector<Float2> &agent_positions,
             const vector<int> &sorted_indices,
             int start,
             int count,
-            NavMesh &nav_mesh);
+            int hint_triangle,
+            NavMesh &nav_mesh,
+            int &out_triangle);
         static Float2 SnapPointToWalkableAgentDestination(
             const Float2 &point,
             const vector<Agent> &agents,
             const vector<int> &sorted_indices,
             int start,
             int count,
-            NavMesh &nav_mesh);
+            NavMesh &nav_mesh,
+            bool &out_snapped);
     };
 }
 
