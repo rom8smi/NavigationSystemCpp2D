@@ -50,7 +50,6 @@ namespace rts
         int slider_after_button_index;
         vector<string> button_names;
         vector<int> scene_indices;
-        bool scene_scale_pending_apply;
         float last_window_width;
         float last_window_height;
         int last_highlighted_scene_index;

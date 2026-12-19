@@ -146,6 +146,31 @@ namespace rts
         }
     }
 
+    void DemoInteractionSystem::on_scene_rescaled(
+        float linear_ratio,
+        const NavigationSystem &navigation_system,
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system)
+    {
+        cached_path_points.clear();
+        cached_path_starts.clear();
+        cached_path_counts.clear();
+        cached_path_destinations.clear();
+
+        if (has_manual_target)
+        {
+            manual_target_position = manual_target_position * linear_ratio;
+            if (target_mesh_instance_index != -1)
+            {
+                godot_world.set_mesh_instance_position(
+                    target_mesh_instance_index,
+                    Float3(manual_target_position.x, 1.0f, manual_target_position.y));
+            }
+        }
+
+        update_visuals(navigation_system, godot_world, multimeshes_system);
+    }
+
     void DemoInteractionSystem::reset(
         GodotWorld &godot_world,
         MultimeshesSystem &multimeshes_system,

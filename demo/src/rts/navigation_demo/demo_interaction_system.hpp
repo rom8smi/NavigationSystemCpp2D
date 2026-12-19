@@ -65,6 +65,11 @@ namespace rts
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,
             GodotUIRenderer &ui_renderer);
+        void on_scene_rescaled(
+            float linear_ratio,
+            const NavigationSystem &navigation_system,
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system);
         void reset(
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,

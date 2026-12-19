@@ -30,6 +30,7 @@ namespace rts
         DemoCameraController();
         void reset(GodotWorld &godot_world, const Scene &scene);
         void frame_world_bounds(GodotWorld &godot_world, const Scene &scene, const Aabb &world_bounds);
+        void scale_view(GodotWorld &godot_world, float linear_ratio);
         void apply_streaming_follow(GodotWorld &godot_world, const Float2 &delta_xz);
         void clear_pan_state();
         void update(

@@ -189,6 +189,18 @@ namespace rts
             demo_interaction_system.update_visuals(navigation_system, godot_world, multimeshes_system);
             navigation_tests_system.scene_just_loaded = false;
         }
+        if (navigation_tests_system.scene_just_rescaled)
+        {
+            demo_camera_controller.scale_view(godot_world, navigation_tests_system.last_rescale_linear_ratio);
+            demo_interaction_system.on_scene_rescaled(
+                navigation_tests_system.last_rescale_linear_ratio,
+                navigation_system,
+                godot_world,
+                multimeshes_system);
+            navigation_tests_system.set_nav_mesh_visible(godot_world, demo_interaction_system.show_nav_mesh);
+            navigation_tests_system.set_obstacles_visible(multimeshes_system, demo_interaction_system.show_obstacles);
+            navigation_tests_system.scene_just_rescaled = false;
+        }
 
         mouse_motion.clear_wheel_delta();
     }

@@ -2,6 +2,7 @@
 #include "navigation_tests_scene_indices.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/math/math_utils.hpp"
+#include "rts/math/heap_sort.hpp"
 #include "rts/navigation/obstacle_utils.hpp"
 #include "rts/navigation/obstacles_kd_tree.hpp"
 #include "rts/math/angle_utils.hpp"
@@ -23,6 +24,8 @@ namespace rts
         agent_type_offset = p_agent_type_offset;
         scene_scale = 1.0f;
         scene_just_loaded = false;
+        scene_just_rescaled = false;
+        last_rescale_linear_ratio = 1.0f;
         had_agent_removals = false;
         static_obstacles_offset = 0;
         static_obstacle_meshes_offset = 0;
@@ -128,6 +131,9 @@ namespace rts
                 if (navigation_tests_scene.random_dynamic_obstacle_spawners[i].creation_time_passed >
                     creation_time_interval)
                 {
+                    Float2 obs_center = Float2(0.0f, 0.0f);
+                    Float3 obs_size = Float3(0.0f, 0.0f, 0.0f);
+                    float obs_rotation = 0.0f;
                     if (try_create_random_obstacle(
                             navigation_tests_scene.random_dynamic_obstacle_spawners[i].min,
                             navigation_tests_scene.random_dynamic_obstacle_spawners[i].max,
@@ -137,14 +143,20 @@ namespace rts
                             true,
                             navigation_system,
                             godot_world,
-                            multimeshes_system))
+                            multimeshes_system,
+                            obs_center,
+                            obs_size,
+                            obs_rotation))
                     {
                         navigation_tests_scene.random_dynamic_obstacle_spawners[i].creation_time_passed = 0.0f;
 
                         navigation_tests_scene.random_dynamic_obstacles.push_back(RandomDynamicObstacle{
                             .remaining_time = random.next_float(
                                 navigation_tests_scene.random_dynamic_obstacle_spawners[i].remaining_time_min,
-                                navigation_tests_scene.random_dynamic_obstacle_spawners[i].remaining_time_max)});
+                                navigation_tests_scene.random_dynamic_obstacle_spawners[i].remaining_time_max),
+                            .center = obs_center,
+                            .size = obs_size,
+                            .rotation = obs_rotation});
                     }
                 }
             }
@@ -233,7 +245,10 @@ namespace rts
         bool consider_indersection,
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
-        MultimeshesSystem &multimeshes_system)
+        MultimeshesSystem &multimeshes_system,
+        Float2 &out_center,
+        Float3 &out_size,
+        float &out_rotation)
     {
         float x = random.next_float(min.x, max.x);
         float y = random.next_float(min.y, max.y);
@@ -268,6 +283,9 @@ namespace rts
 
             refresh_navmesh(navigation_system, godot_world);
 
+            out_center = center;
+            out_size = scale;
+            out_rotation = rotation;
             return true;
         }
 
@@ -305,6 +323,9 @@ namespace rts
                 agent_counts_by_spawner_type[agent_type]++;
             }
 
+            int dynamic_group_base =
+                (int)navigation_tests_scene.manual_agent_rectangular_spawners.size() +
+                (int)navigation_tests_scene.manual_agent_circular_spawners.size();
             int spawner_index = 0;
             for (int i = 0; i < random_dynamic_agent_spawners_count; i++)
             {
@@ -320,7 +341,8 @@ namespace rts
                         multimeshes_system,
                         number_to_spawn,
                         spawner_index,
-                        true);
+                        true,
+                        dynamic_group_base + spawner_index);
                     spawner_index++;
                 }
             }
@@ -365,6 +387,8 @@ namespace rts
                         navigation_tests_scene.random_dynamic_agents[new_index] = navigation_tests_scene.random_dynamic_agents[i];
                         navigation_system.agents[new_index] = navigation_system.agents[i];
                         navigation_system.agentPositions[new_index] = navigation_system.agentPositions[i];
+                        agent_colors[new_index] = agent_colors[i];
+                        agent_group_ids[new_index] = agent_group_ids[i];
                     }
                 }
 
@@ -379,6 +403,14 @@ namespace rts
                 navigation_system.agentPositions.erase(
                     navigation_system.agentPositions.begin() + i_new,
                     navigation_system.agentPositions.end());
+
+                agent_colors.erase(
+                    agent_colors.begin() + i_new,
+                    agent_colors.end());
+
+                agent_group_ids.erase(
+                    agent_group_ids.begin() + i_new,
+                    agent_group_ids.end());
 
                 number_of_agents = i_new;
             }
@@ -484,6 +516,7 @@ namespace rts
     {
         dynamic_gates.clear();
         navigation_tests_scene.create_scene_properties(current_scene_index);
+        record_group_base_counts();
         navigation_tests_scene.apply_scene_scale(scene_scale);
         if (navigation_tests_scene.streaming_enabled)
         {
@@ -763,6 +796,9 @@ namespace rts
             int spawner_number_to_spawn = navigation_tests_scene.random_obstacle_spawners[i].number_to_spawn;
             for (int j = 0; j < spawner_number_to_spawn; j++)
             {
+                Float2 obs_center = Float2(0.0f, 0.0f);
+                Float3 obs_size = Float3(0.0f, 0.0f, 0.0f);
+                float obs_rotation = 0.0f;
                 try_create_random_obstacle(
                     navigation_tests_scene.random_obstacle_spawners[i].min,
                     navigation_tests_scene.random_obstacle_spawners[i].max,
@@ -772,7 +808,10 @@ namespace rts
                     false,
                     navigation_system,
                     godot_world,
-                    multimeshes_system);
+                    multimeshes_system,
+                    obs_center,
+                    obs_size,
+                    obs_rotation);
             }
         }
     }
@@ -911,9 +950,39 @@ namespace rts
         multimeshes_system.set_visible(obstacles_multimesh_index, visible);
     }
 
+    void NavigationTestsSystem::record_group_base_counts()
+    {
+        group_base_counts.clear();
+
+        int rect_count = navigation_tests_scene.manual_agent_rectangular_spawners.size();
+        for (int i = 0; i < rect_count; i++)
+        {
+            group_base_counts.push_back(navigation_tests_scene.manual_agent_rectangular_spawners[i].number_to_spawn);
+        }
+
+        int circle_count = navigation_tests_scene.manual_agent_circular_spawners.size();
+        for (int i = 0; i < circle_count; i++)
+        {
+            group_base_counts.push_back(navigation_tests_scene.manual_agent_circular_spawners[i].number_to_spawn);
+        }
+
+        int random_dynamic_count = navigation_tests_scene.random_dynamic_agent_spawners.size();
+        for (int i = 0; i < random_dynamic_count; i++)
+        {
+            int inner_count = navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners.size();
+            for (int j = 0; j < inner_count; j++)
+            {
+                group_base_counts.push_back(
+                    navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn);
+            }
+        }
+    }
+
     void NavigationTestsSystem::create_all_agents(NavigationSystem &navigation_system, MultimeshesSystem &multimeshes_system)
     {
         number_of_agents = 0;
+        agent_colors.clear();
+        agent_group_ids.clear();
 
         int manual_agent_spawners_count = navigation_tests_scene.manual_agent_spawners.size();
         for (int i = 0; i < manual_agent_spawners_count; i++)
@@ -931,6 +1000,7 @@ namespace rts
                 navigation_tests_scene.manual_agent_spawners[i].color,
                 agent_type,
                 navigation_system.agentTypes[agent_type].speed,
+                -1,
                 navigation_system,
                 multimeshes_system);
 
@@ -943,6 +1013,7 @@ namespace rts
         }
         multimeshes_system.set_buffer(agents_multimesh_index);
 
+        int next_group_id = 0;
         int manual_agent_rectangular_spawners_count = navigation_tests_scene.manual_agent_rectangular_spawners.size();
         for (int i = 0; i < manual_agent_rectangular_spawners_count; i++)
         {
@@ -953,7 +1024,9 @@ namespace rts
                 multimeshes_system,
                 navigation_tests_scene.manual_agent_rectangular_spawners[i].number_to_spawn,
                 i,
-                false);
+                false,
+                next_group_id);
+            next_group_id++;
         }
 
         int manual_agent_circular_spawners_count = navigation_tests_scene.manual_agent_circular_spawners.size();
@@ -963,7 +1036,9 @@ namespace rts
             create_circular_spawner_agents(
                 navigation_tests_scene.manual_agent_circular_spawners[i],
                 navigation_system,
-                multimeshes_system);
+                multimeshes_system,
+                next_group_id);
+            next_group_id++;
         }
 
         int agent_type_index = 0;
@@ -980,8 +1055,10 @@ namespace rts
                     multimeshes_system,
                     navigation_tests_scene.random_dynamic_agent_spawners[i].manual_agent_rectangular_spawners[j].number_to_spawn,
                     agent_type_index,
-                    true);
+                    true,
+                    next_group_id);
                 agent_type_index++;
+                next_group_id++;
             }
         }
     }
@@ -992,7 +1069,8 @@ namespace rts
         MultimeshesSystem &multimeshes_system,
         int number_to_spawn,
         int agent_type,
-        bool add_random_dynamic_agent)
+        bool add_random_dynamic_agent,
+        int group_id)
     {
         int nav_agent_type = agent_type_offset + manual_agent_rectangular_spawner.agent_type;
         float diameter = 2.0f * navigation_system.agentTypes[nav_agent_type].radius;
@@ -1018,6 +1096,7 @@ namespace rts
                 manual_agent_rectangular_spawner.color,
                 nav_agent_type,
                 5.0f,
+                group_id,
                 navigation_system,
                 multimeshes_system);
 
@@ -1036,7 +1115,8 @@ namespace rts
     void NavigationTestsSystem::create_circular_spawner_agents(
         ManualAgentCircularSpawner &manual_agent_circular_spawner,
         NavigationSystem &navigation_system,
-        MultimeshesSystem &multimeshes_system)
+        MultimeshesSystem &multimeshes_system,
+        int group_id)
     {
         int nav_agent_type = agent_type_offset + manual_agent_circular_spawner.agent_type;
         float diameter = 2.0f * navigation_system.agentTypes[nav_agent_type].radius;
@@ -1057,6 +1137,7 @@ namespace rts
                 manual_agent_circular_spawner.color,
                 nav_agent_type,
                 5.0f,
+                group_id,
                 navigation_system,
                 multimeshes_system);
 
@@ -1076,6 +1157,7 @@ namespace rts
         Rgba &color,
         int agent_type,
         float speed,
+        int group_id,
         NavigationSystem &navigation_system,
         MultimeshesSystem &multimeshes_system)
     {
@@ -1091,8 +1173,604 @@ namespace rts
         multimeshes_system.multimeshes[agents_multimesh_index].update_instance_color(index_on_multimesh, color);
 
         navigation_system.AddAgent(position_xz, agent_type, -1, speed);
+        agent_colors.push_back(color);
+        agent_group_ids.push_back(group_id);
 
         number_of_agents++;
+    }
+
+    uint32_t NavigationTestsSystem::spread_bits_16(uint32_t v)
+    {
+        v = v & 0x0000ffffu;
+        v = (v | (v << 8)) & 0x00ff00ffu;
+        v = (v | (v << 4)) & 0x0f0f0f0fu;
+        v = (v | (v << 2)) & 0x33333333u;
+        v = (v | (v << 1)) & 0x55555555u;
+        return v;
+    }
+
+    uint32_t NavigationTestsSystem::compute_morton_code_2d(uint32_t x, uint32_t y)
+    {
+        return spread_bits_16(x) | (spread_bits_16(y) << 1);
+    }
+
+    Float2 NavigationTestsSystem::clamp_point_to_bounds(const Float2 &point, const Aabb &bounds, float margin)
+    {
+        float min_x = bounds.minX + margin;
+        float max_x = bounds.maxX - margin;
+        float min_y = bounds.minY + margin;
+        float max_y = bounds.maxY - margin;
+        if (min_x > max_x)
+        {
+            min_x = 0.5f * (bounds.minX + bounds.maxX);
+            max_x = min_x;
+        }
+        if (min_y > max_y)
+        {
+            min_y = 0.5f * (bounds.minY + bounds.maxY);
+            max_y = min_y;
+        }
+        return Float2(
+            MathUtils::clamp(point.x, min_x, max_x),
+            MathUtils::clamp(point.y, min_y, max_y));
+    }
+
+    Float2 NavigationTestsSystem::pick_walkable_offset_position(
+        const Float2 &base_pos,
+        const Float2 &offset,
+        bool parent_walkable,
+        const Aabb &bounds,
+        float margin,
+        NavMesh &nav_mesh)
+    {
+        if (!parent_walkable)
+        {
+            return clamp_point_to_bounds(base_pos + offset, bounds, margin);
+        }
+
+        Float2 candidate = clamp_point_to_bounds(base_pos + offset, bounds, margin);
+        if (nav_mesh.FindWalkableTriangleForPoint(candidate) != -1)
+        {
+            return candidate;
+        }
+
+        candidate = clamp_point_to_bounds(base_pos + offset * 0.5f, bounds, margin);
+        if (nav_mesh.FindWalkableTriangleForPoint(candidate) != -1)
+        {
+            return candidate;
+        }
+
+        candidate = clamp_point_to_bounds(base_pos - offset * 0.5f, bounds, margin);
+        if (nav_mesh.FindWalkableTriangleForPoint(candidate) != -1)
+        {
+            return candidate;
+        }
+
+        return base_pos;
+    }
+
+    void NavigationTestsSystem::rescale_current_scene(
+        float new_scale,
+        NavigationSystem &navigation_system,
+        GodotWorld &godot_world,
+        MultimeshesSystem &multimeshes_system,
+        vector<int> &selected_agents)
+    {
+        float clamped_new_scale = MathUtils::clamp(new_scale, 0.1f, 10.0f);
+        if (!run_navigation_tests || current_scene_index == -1)
+        {
+            scene_scale = clamped_new_scale;
+            return;
+        }
+
+        float old_scale = MathUtils::clamp(scene_scale, 0.1f, 10.0f);
+        if (MathUtils::abs(clamped_new_scale - old_scale) <= 0.0001f)
+        {
+            return;
+        }
+
+        float linear_ratio = MathUtils::sqrt(clamped_new_scale) / MathUtils::sqrt(old_scale);
+
+        // Snapshot live state
+        vector<Agent> old_agents = navigation_system.agents;
+        vector<Float2> old_positions = navigation_system.agentPositions;
+        vector<Rgba> old_colors = agent_colors;
+        vector<int> old_group_ids = agent_group_ids;
+        vector<RandomDynamicAgent> old_random_dynamic_agents = navigation_tests_scene.random_dynamic_agents;
+        int old_agents_count = old_agents.size();
+
+        vector<bool> old_selected;
+        old_selected.resize(old_agents_count);
+        for (int i = 0; i < old_agents_count; i++)
+        {
+            old_selected[i] = false;
+        }
+        int selected_count = selected_agents.size();
+        for (int i = 0; i < selected_count; i++)
+        {
+            int idx = selected_agents[i];
+            if (idx >= 0 && idx < old_agents_count)
+            {
+                old_selected[idx] = true;
+            }
+        }
+
+        vector<DynamicGateState> saved_gates = dynamic_gates;
+
+        vector<RandomDynamicObstacle> saved_dynamic_obstacles = navigation_tests_scene.random_dynamic_obstacles;
+        int saved_dynamic_obstacles_count = saved_dynamic_obstacles.size();
+        for (int i = 0; i < saved_dynamic_obstacles_count; i++)
+        {
+            saved_dynamic_obstacles[i].center = saved_dynamic_obstacles[i].center * linear_ratio;
+            saved_dynamic_obstacles[i].size.x *= linear_ratio;
+            saved_dynamic_obstacles[i].size.z *= linear_ratio;
+        }
+
+        int old_obs_spawners_count = navigation_tests_scene.random_dynamic_obstacle_spawners.size();
+        vector<float> saved_obstacle_timers;
+        saved_obstacle_timers.resize(old_obs_spawners_count);
+        for (int i = 0; i < old_obs_spawners_count; i++)
+        {
+            saved_obstacle_timers[i] = navigation_tests_scene.random_dynamic_obstacle_spawners[i].creation_time_passed;
+        }
+
+        Float2 saved_streaming_center = streaming_camera_center * linear_ratio;
+        vector<int> saved_group_base_counts = group_base_counts;
+
+        // Rebuild scaled world & obstacles cleanly from base scene properties
+        scene_scale = clamped_new_scale;
+        navigation_system.reset();
+        multimeshes_system.reset(agents_multimesh_index);
+        multimeshes_system.reset(obstacles_multimesh_index);
+        dynamic_gates.clear();
+        navigation_tests_scene.reset();
+        navigation_tests_scene.create_scene_properties(current_scene_index);
+        group_base_counts = saved_group_base_counts;
+        if (group_base_counts.size() == 0)
+        {
+            record_group_base_counts();
+        }
+        navigation_tests_scene.apply_scene_scale(scene_scale);
+
+        int new_obs_spawners_count = navigation_tests_scene.random_dynamic_obstacle_spawners.size();
+        for (int i = 0; i < new_obs_spawners_count; i++)
+        {
+            if (i < old_obs_spawners_count)
+            {
+                navigation_tests_scene.random_dynamic_obstacle_spawners[i].creation_time_passed = saved_obstacle_timers[i];
+            }
+        }
+
+        if (navigation_tests_scene.streaming_enabled)
+        {
+            streaming_camera_center = saved_streaming_center;
+            navigation_system.configure_streaming_tile_grid(
+                navigation_tests_scene.streaming_tile_size,
+                navigation_tests_scene.streaming_tile_cols,
+                navigation_tests_scene.streaming_tile_rows,
+                streaming_camera_center);
+            navigation_tests_scene.has_manual_world_bounds = true;
+            navigation_tests_scene.manual_world_bounds = navigation_system.worldBounds;
+        }
+        else
+        {
+            navigation_system.disable_streaming_tile_grid();
+        }
+
+        create_obstacle_meshes(multimeshes_system);
+        create_navmesh_obstacles(navigation_system, godot_world);
+
+        int new_gates_count = dynamic_gates.size();
+        int saved_gates_count = saved_gates.size();
+        int obstacles_count = navigation_system.obstacles.size();
+        int unextended_count = navigation_system.unextended_obstacles.size();
+        bool gates_restored = false;
+        for (int i = 0; i < new_gates_count; i++)
+        {
+            if (i < saved_gates_count)
+            {
+                dynamic_gates[i].is_open = saved_gates[i].is_open;
+                dynamic_gates[i].time_passed = saved_gates[i].time_passed;
+                int obs_idx = dynamic_gates[i].obstacle_index;
+                if (obs_idx >= 0 && obs_idx < obstacles_count)
+                {
+                    navigation_system.obstacles[obs_idx].is_walkability_enabled = !dynamic_gates[i].is_open;
+                }
+                if (obs_idx >= 0 && obs_idx < unextended_count)
+                {
+                    navigation_system.unextended_obstacles[obs_idx].is_walkability_enabled = !dynamic_gates[i].is_open;
+                }
+                update_gate_mesh(multimeshes_system, dynamic_gates[i]);
+                gates_restored = true;
+            }
+        }
+        if (gates_restored)
+        {
+            multimeshes_system.set_buffer(obstacles_multimesh_index);
+        }
+
+        create_plane_mesh(godot_world, navigation_system.worldBounds);
+        create_random_obstacles(navigation_system, godot_world, multimeshes_system);
+        static_obstacles_offset = navigation_system.obstacles.size();
+        static_obstacle_meshes_offset = multimeshes_system.multimeshes[obstacles_multimesh_index].get_used_instance_count();
+        navigation_system.set_static_obstacles_count(static_obstacles_offset);
+
+        bool any_dynamic_obs_added = false;
+        for (int i = 0; i < saved_dynamic_obstacles_count; i++)
+        {
+            Float2 obs_center = saved_dynamic_obstacles[i].center;
+            Float3 obs_size = saved_dynamic_obstacles[i].size;
+            float obs_rotation = saved_dynamic_obstacles[i].rotation;
+            if (try_add_obstacle(
+                    obs_center,
+                    obs_size,
+                    0.5f,
+                    -obs_rotation,
+                    false,
+                    false,
+                    navigation_system))
+            {
+                add_visible_obstacle(
+                    multimeshes_system,
+                    obs_center,
+                    obs_rotation,
+                    obs_size);
+                navigation_tests_scene.random_dynamic_obstacles.push_back(saved_dynamic_obstacles[i]);
+                any_dynamic_obs_added = true;
+            }
+        }
+        if (any_dynamic_obs_added)
+        {
+            multimeshes_system.set_buffer(obstacles_multimesh_index);
+        }
+
+        refresh_navmesh(navigation_system, godot_world);
+
+        // Rebuild agents in-place
+        number_of_agents = 0;
+        agent_colors.clear();
+        agent_group_ids.clear();
+        selected_agents.clear();
+        bool has_random_dynamic_agents =
+            (old_random_dynamic_agents.size() == (size_t)old_agents_count && old_agents_count > 0);
+        int old_colors_count = old_colors.size();
+        int old_group_ids_count = old_group_ids.size();
+        int agent_types_count = navigation_system.agentTypes.size();
+        float bounds_w = MathUtils::max(0.01f, navigation_system.paddedWorldBounds.maxX - navigation_system.paddedWorldBounds.minX);
+        float bounds_h = MathUtils::max(0.01f, navigation_system.paddedWorldBounds.maxY - navigation_system.paddedWorldBounds.minY);
+        float golden_angle = 2.39996323f;
+
+        // 1. Non-scalable manual agents (group_id == -1)
+        for (int i = 0; i < old_agents_count; i++)
+        {
+            int g_id = i < old_group_ids_count ? old_group_ids[i] : -1;
+            if (g_id == -1)
+            {
+                int type_idx = old_agents[i].agentTypeIndex;
+                if (type_idx >= 0 && type_idx < agent_types_count)
+                {
+                    bool is_static = navigation_system.agentTypes[type_idx].isStatic;
+                    float diameter = 2.0f * navigation_system.agentTypes[type_idx].radius;
+                    Float3 scale = is_static
+                        ? Float3(diameter, diameter, diameter)
+                        : Float3(diameter, 1.0f, diameter);
+                    Rgba color = i < old_colors_count ? old_colors[i] : Rgba(1.0f, 1.0f, 1.0f, 1.0f);
+                    Float2 new_pos = old_positions[i] * linear_ratio;
+                    Float2 new_dest = old_agents[i].destination * linear_ratio;
+                    bool was_moving =
+                        old_agents[i].followingPath ||
+                        old_agents[i].searchPathLater ||
+                        old_agents[i].destinationUpdateNeeded;
+
+                    int new_idx = number_of_agents;
+                    create_agent(
+                        new_pos,
+                        scale,
+                        color,
+                        type_idx,
+                        old_agents[i].speed,
+                        -1,
+                        navigation_system,
+                        multimeshes_system);
+                    navigation_system.agents[new_idx].finalVelocity = old_agents[i].finalVelocity;
+                    if (!is_static && was_moving)
+                    {
+                        navigation_system.SetDestinationInstant(new_idx, new_dest);
+                    }
+                    if (has_random_dynamic_agents)
+                    {
+                        navigation_tests_scene.random_dynamic_agents.push_back(old_random_dynamic_agents[i]);
+                    }
+                    if (old_selected[i])
+                    {
+                        selected_agents.push_back(new_idx);
+                    }
+                }
+            }
+        }
+
+        // 2. Scalable crowd groups (group_id >= 0)
+        int groups_count = group_base_counts.size();
+        for (int g = 0; g < groups_count; g++)
+        {
+            vector<int> group_indices;
+            for (int i = 0; i < old_agents_count; i++)
+            {
+                if (i < old_group_ids_count && old_group_ids[i] == g)
+                {
+                    group_indices.push_back(i);
+                }
+            }
+
+            int current_count = group_indices.size();
+            if (current_count > 0)
+            {
+                int target_count = MathUtils::max(1, MathUtils::round_to_int((float)group_base_counts[g] * clamped_new_scale));
+                int first_old = group_indices[0];
+                int rep_type_idx = old_agents[first_old].agentTypeIndex;
+                if (rep_type_idx >= 0 && rep_type_idx < agent_types_count)
+                {
+                    float rep_radius = navigation_system.agentTypes[rep_type_idx].radius;
+                    float clamp_margin = MathUtils::min(rep_radius, 0.25f * MathUtils::min(bounds_w, bounds_h));
+
+                    if (target_count >= current_count)
+                    {
+                        // Subdivide (or 1-to-1 copy)
+                        int base_copies = target_count / current_count;
+                        int extra_copies = target_count % current_count;
+                        int extra_accum = 0;
+
+                        for (int k = 0; k < current_count; k++)
+                        {
+                            int old_i = group_indices[k];
+                            int copies = base_copies;
+                            extra_accum += extra_copies;
+                            if (extra_accum >= current_count)
+                            {
+                                copies++;
+                                extra_accum -= current_count;
+                            }
+
+                            int type_idx = old_agents[old_i].agentTypeIndex;
+                            bool is_static = navigation_system.agentTypes[type_idx].isStatic;
+                            float agent_radius = navigation_system.agentTypes[type_idx].radius;
+                            float diameter = 2.0f * agent_radius;
+                            Float3 scale = is_static
+                                ? Float3(diameter, diameter, diameter)
+                                : Float3(diameter, 1.0f, diameter);
+                            Rgba color = old_i < old_colors_count ? old_colors[old_i] : Rgba(1.0f, 1.0f, 1.0f, 1.0f);
+                            Float2 base_pos = clamp_point_to_bounds(
+                                old_positions[old_i] * linear_ratio,
+                                navigation_system.paddedWorldBounds,
+                                clamp_margin);
+                            Float2 base_dest = old_agents[old_i].destination * linear_ratio;
+                            bool was_moving =
+                                old_agents[old_i].followingPath ||
+                                old_agents[old_i].searchPathLater ||
+                                old_agents[old_i].destinationUpdateNeeded;
+                            bool parent_walkable =
+                                (navigation_system.navMesh.FindWalkableTriangleForPoint(base_pos) != -1);
+                            float base_angle = (float)k * golden_angle;
+
+                            for (int c = 0; c < copies; c++)
+                            {
+                                Float2 spawn_pos = base_pos;
+                                if (copies == 2)
+                                {
+                                    float sign = (c == 0) ? 1.0f : -1.0f;
+                                    Float2 offset = Float2(
+                                        MathUtils::cos(base_angle),
+                                        MathUtils::sin(base_angle)) * (agent_radius * 0.85f * sign);
+                                    spawn_pos = pick_walkable_offset_position(
+                                        base_pos,
+                                        offset,
+                                        parent_walkable,
+                                        navigation_system.paddedWorldBounds,
+                                        clamp_margin,
+                                        navigation_system.navMesh);
+                                }
+                                else if (copies > 2 && c > 0)
+                                {
+                                    float angle = base_angle + (float)c * golden_angle;
+                                    float dist = agent_radius * 1.1f * MathUtils::sqrt((float)c);
+                                    Float2 offset = Float2(
+                                        MathUtils::cos(angle),
+                                        MathUtils::sin(angle)) * dist;
+                                    spawn_pos = pick_walkable_offset_position(
+                                        base_pos,
+                                        offset,
+                                        parent_walkable,
+                                        navigation_system.paddedWorldBounds,
+                                        clamp_margin,
+                                        navigation_system.navMesh);
+                                }
+
+                                int new_idx = number_of_agents;
+                                create_agent(
+                                    spawn_pos,
+                                    scale,
+                                    color,
+                                    type_idx,
+                                    old_agents[old_i].speed,
+                                    g,
+                                    navigation_system,
+                                    multimeshes_system);
+                                navigation_system.agents[new_idx].finalVelocity = old_agents[old_i].finalVelocity;
+                                if (!is_static && was_moving)
+                                {
+                                    navigation_system.SetDestination(new_idx, base_dest);
+                                }
+                                if (has_random_dynamic_agents)
+                                {
+                                    navigation_tests_scene.random_dynamic_agents.push_back(old_random_dynamic_agents[old_i]);
+                                }
+                                if (old_selected[old_i])
+                                {
+                                    selected_agents.push_back(new_idx);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Spatial merge via 2D Morton sort
+                        float min_x = old_positions[group_indices[0]].x;
+                        float max_x = min_x;
+                        float min_y = old_positions[group_indices[0]].y;
+                        float max_y = min_y;
+                        for (int k = 1; k < current_count; k++)
+                        {
+                            Float2 pos = old_positions[group_indices[k]];
+                            min_x = MathUtils::min(min_x, pos.x);
+                            max_x = MathUtils::max(max_x, pos.x);
+                            min_y = MathUtils::min(min_y, pos.y);
+                            max_y = MathUtils::max(max_y, pos.y);
+                        }
+                        float span_x = MathUtils::max(0.0001f, max_x - min_x);
+                        float span_y = MathUtils::max(0.0001f, max_y - min_y);
+
+                        vector<double> morton_keys;
+                        morton_keys.resize(current_count);
+                        for (int k = 0; k < current_count; k++)
+                        {
+                            Float2 pos = old_positions[group_indices[k]];
+                            float nx = MathUtils::clamp01((pos.x - min_x) / span_x);
+                            float ny = MathUtils::clamp01((pos.y - min_y) / span_y);
+                            uint32_t qx = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(nx * 65535.0f), 0, 65535);
+                            uint32_t qy = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(ny * 65535.0f), 0, 65535);
+                            morton_keys[k] = (double)compute_morton_code_2d(qx, qy);
+                        }
+
+                        HeapSort::Sort(group_indices, morton_keys);
+
+                        int base_chunk = current_count / target_count;
+                        int extra_chunk = current_count % target_count;
+                        int extra_accum = 0;
+                        int cursor = 0;
+
+                        for (int m = 0; m < target_count; m++)
+                        {
+                            int chunk_size = base_chunk;
+                            extra_accum += extra_chunk;
+                            if (extra_accum >= target_count)
+                            {
+                                chunk_size++;
+                                extra_accum -= target_count;
+                            }
+                            if (cursor + chunk_size > current_count)
+                            {
+                                chunk_size = current_count - cursor;
+                            }
+
+                            if (chunk_size > 0)
+                            {
+                                Float2 sum_pos = Float2(0.0f, 0.0f);
+                                Float2 sum_dest = Float2(0.0f, 0.0f);
+                                Float2 sum_vel = Float2(0.0f, 0.0f);
+                                int moving_count = 0;
+                                bool any_selected = false;
+
+                                for (int c = 0; c < chunk_size; c++)
+                                {
+                                    int old_i = group_indices[cursor + c];
+                                    sum_pos = sum_pos + (old_positions[old_i] * linear_ratio);
+                                    sum_dest = sum_dest + (old_agents[old_i].destination * linear_ratio);
+                                    sum_vel = sum_vel + old_agents[old_i].finalVelocity;
+                                    bool was_moving =
+                                        old_agents[old_i].followingPath ||
+                                        old_agents[old_i].searchPathLater ||
+                                        old_agents[old_i].destinationUpdateNeeded;
+                                    if (was_moving)
+                                    {
+                                        moving_count++;
+                                    }
+                                    if (old_selected[old_i])
+                                    {
+                                        any_selected = true;
+                                    }
+                                }
+
+                                float inv_chunk = 1.0f / (float)chunk_size;
+                                Float2 merged_pos = clamp_point_to_bounds(
+                                    sum_pos * inv_chunk,
+                                    navigation_system.paddedWorldBounds,
+                                    clamp_margin);
+                                Float2 merged_dest = sum_dest * inv_chunk;
+                                Float2 merged_vel = sum_vel * inv_chunk;
+                                int rep_idx = group_indices[cursor + chunk_size / 2];
+
+                                if (navigation_system.navMesh.FindWalkableTriangleForPoint(merged_pos) == -1)
+                                {
+                                    bool found_walkable = false;
+                                    float best_dist_sqr = MathUtils::FLOAT_MAX_VALUE;
+                                    Float2 best_pos = clamp_point_to_bounds(
+                                        old_positions[rep_idx] * linear_ratio,
+                                        navigation_system.paddedWorldBounds,
+                                        clamp_margin);
+                                    for (int c = 0; c < chunk_size; c++)
+                                    {
+                                        int old_i = group_indices[cursor + c];
+                                        Float2 cand = clamp_point_to_bounds(
+                                            old_positions[old_i] * linear_ratio,
+                                            navigation_system.paddedWorldBounds,
+                                            clamp_margin);
+                                        if (navigation_system.navMesh.FindWalkableTriangleForPoint(cand) != -1)
+                                        {
+                                            float d_sqr = (cand - merged_pos).length_squared();
+                                            if (!found_walkable || d_sqr < best_dist_sqr)
+                                            {
+                                                found_walkable = true;
+                                                best_dist_sqr = d_sqr;
+                                                best_pos = cand;
+                                            }
+                                        }
+                                    }
+                                    merged_pos = best_pos;
+                                }
+
+                                int type_idx = old_agents[rep_idx].agentTypeIndex;
+                                bool is_static = navigation_system.agentTypes[type_idx].isStatic;
+                                float diameter = 2.0f * navigation_system.agentTypes[type_idx].radius;
+                                Float3 scale = is_static
+                                    ? Float3(diameter, diameter, diameter)
+                                    : Float3(diameter, 1.0f, diameter);
+                                Rgba color = rep_idx < old_colors_count ? old_colors[rep_idx] : Rgba(1.0f, 1.0f, 1.0f, 1.0f);
+
+                                int new_idx = number_of_agents;
+                                create_agent(
+                                    merged_pos,
+                                    scale,
+                                    color,
+                                    type_idx,
+                                    old_agents[rep_idx].speed,
+                                    g,
+                                    navigation_system,
+                                    multimeshes_system);
+                                navigation_system.agents[new_idx].finalVelocity = merged_vel;
+                                if (!is_static && moving_count * 2 >= chunk_size)
+                                {
+                                    navigation_system.SetDestination(new_idx, merged_dest);
+                                }
+                                if (has_random_dynamic_agents)
+                                {
+                                    navigation_tests_scene.random_dynamic_agents.push_back(old_random_dynamic_agents[rep_idx]);
+                                }
+                                if (any_selected)
+                                {
+                                    selected_agents.push_back(new_idx);
+                                }
+
+                                cursor += chunk_size;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        multimeshes_system.set_buffer(agents_multimesh_index);
+        scene_just_rescaled = true;
+        last_rescale_linear_ratio = linear_ratio;
     }
 
     void NavigationTestsSystem::set_scene_to_load(
@@ -1141,6 +1819,11 @@ namespace rts
             streaming_camera_center = Float2(0.0f, 0.0f);
             had_agent_removals = false;
             last_agent_removals_new_indices.clear();
+            agent_colors.clear();
+            agent_group_ids.clear();
+            group_base_counts.clear();
+            scene_just_rescaled = false;
+            last_rescale_linear_ratio = 1.0f;
         }
 
         run_navigation_tests = false;

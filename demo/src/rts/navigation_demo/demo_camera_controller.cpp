@@ -48,6 +48,16 @@ namespace rts
         godot_world.set_camera_size(camera_size);
     }
 
+    void DemoCameraController::scale_view(GodotWorld &godot_world, float linear_ratio)
+    {
+        camera_size = MathUtils::clamp(camera_size * linear_ratio, min_camera_size, max_camera_size);
+        Float3 cam_pos = godot_world.camera_position;
+        cam_pos.x *= linear_ratio;
+        cam_pos.z *= linear_ratio;
+        godot_world.set_camera_position(cam_pos);
+        godot_world.set_camera_size(camera_size);
+    }
+
     void DemoCameraController::apply_streaming_follow(GodotWorld &godot_world, const Float2 &delta_xz)
     {
         if (!is_middle_panning && !is_right_panning)

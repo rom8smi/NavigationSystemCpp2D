@@ -15,7 +15,6 @@ namespace rts
         GodotScreenSystem &godot_screen_system)
     {
         is_visible = true;
-        scene_scale_pending_apply = false;
         set_button_and_scene_references();
         create_buttons(ui_renderer, godot_screen_system);
         create_telemetry_hud(ui_renderer);
@@ -368,30 +367,21 @@ namespace rts
                 format_game_speed_label(game_speed_slider.current_step, game_speed));
         }
 
-        if (scene_scale_slider.update(ui_renderer, mouse_motion))
-        {
-            float preview_scale = compute_scene_scale_from_step(scene_scale_slider.current_step);
-            scene_scale_slider.set_label(
-                ui_renderer,
-                format_scene_scale_label(scene_scale_slider.current_step, preview_scale));
-            scene_scale_pending_apply = true;
-        }
-
         bool force_telemetry = navigation_tests_system.scene_just_loaded || navigation_system.navMesh.last_build_changed;
 
-        if (scene_scale_pending_apply && !scene_scale_slider.is_dragging)
+        if (scene_scale_slider.update(ui_renderer, mouse_motion))
         {
-            scene_scale_pending_apply = false;
-            navigation_tests_system.scene_scale = compute_scene_scale_from_step(scene_scale_slider.current_step);
-            if (navigation_tests_system.current_scene_index != -1)
-            {
-                navigation_tests_system.set_scene_to_load(
-                    navigation_tests_system.current_scene_index,
-                    navigation_system,
-                    godot_world,
-                    multimeshes_system);
-                force_telemetry = true;
-            }
+            float new_scale = compute_scene_scale_from_step(scene_scale_slider.current_step);
+            scene_scale_slider.set_label(
+                ui_renderer,
+                format_scene_scale_label(scene_scale_slider.current_step, new_scale));
+            navigation_tests_system.rescale_current_scene(
+                new_scale,
+                navigation_system,
+                godot_world,
+                multimeshes_system,
+                demo_interaction_system.selected_agents);
+            force_telemetry = true;
         }
 
         int press_mode = UIButtonPressMode::UNPRESSED;
@@ -762,7 +752,6 @@ namespace rts
         }
         else
         {
-            scene_scale_pending_apply = false;
             reset_scene_scale(ui_renderer);
             if (snapshot_recorder.is_recording)
             {

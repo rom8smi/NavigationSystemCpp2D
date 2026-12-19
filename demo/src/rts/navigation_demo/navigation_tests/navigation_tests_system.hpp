@@ -10,6 +10,7 @@
 #include "rts/scene/scene.hpp"
 #include "rts/godot_wrapper/godot_world.hpp"
 #include "rts/rendering/multimeshes_system.hpp"
+#include <cstdint>
 
 using namespace std;
 
@@ -36,8 +37,13 @@ namespace rts
         int agent_type_offset;
         float scene_scale;
         bool scene_just_loaded;
+        bool scene_just_rescaled;
+        float last_rescale_linear_ratio;
         bool had_agent_removals;
         vector<int> last_agent_removals_new_indices;
+        vector<Rgba> agent_colors;
+        vector<int> agent_group_ids;
+        vector<int> group_base_counts;
         int static_obstacles_offset;
         int static_obstacle_meshes_offset;
         Float2 streaming_camera_center;
@@ -69,7 +75,10 @@ namespace rts
             bool consider_indersection,
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
-            MultimeshesSystem &multimeshes_system);
+            MultimeshesSystem &multimeshes_system,
+            Float2 &out_center,
+            Float3 &out_size,
+            float &out_rotation);
         void update_random_dynamic_agents(
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system,
@@ -128,6 +137,7 @@ namespace rts
         void create_all_nav_mesh_drawers(NavigationSystem &navigation_system, GodotWorld &godot_world);
         void set_nav_mesh_visible(GodotWorld &godot_world, bool visible);
         void set_obstacles_visible(MultimeshesSystem &multimeshes_system, bool visible);
+        void record_group_base_counts();
         void create_all_agents(NavigationSystem &navigation_system, MultimeshesSystem &multimeshes_system);
         void create_rectangular_spawner_agents(
             ManualAgentRectangularSpawner &manual_agent_rectangular_spawner,
@@ -135,19 +145,38 @@ namespace rts
             MultimeshesSystem &multimeshes_system,
             int number_to_spawn,
             int agent_type,
-            bool add_random_dynamic_agent);
+            bool add_random_dynamic_agent,
+            int group_id);
         void create_circular_spawner_agents(
             ManualAgentCircularSpawner &manual_agent_circular_spawner,
             NavigationSystem &navigation_system,
-            MultimeshesSystem &multimeshes_system);
+            MultimeshesSystem &multimeshes_system,
+            int group_id);
         void create_agent(
             Float2 &position_xz,
             Float3 &scale,
             Rgba &color,
             int agent_type,
             float speed,
+            int group_id,
             NavigationSystem &navigation_system,
             MultimeshesSystem &multimeshes_system);
+        void rescale_current_scene(
+            float new_scale,
+            NavigationSystem &navigation_system,
+            GodotWorld &godot_world,
+            MultimeshesSystem &multimeshes_system,
+            vector<int> &selected_agents);
+        static uint32_t spread_bits_16(uint32_t v);
+        static uint32_t compute_morton_code_2d(uint32_t x, uint32_t y);
+        static Float2 clamp_point_to_bounds(const Float2 &point, const Aabb &bounds, float margin);
+        static Float2 pick_walkable_offset_position(
+            const Float2 &base_pos,
+            const Float2 &offset,
+            bool parent_walkable,
+            const Aabb &bounds,
+            float margin,
+            NavMesh &nav_mesh);
         void set_scene_to_load(
             int scene_index,
             NavigationSystem &navigation_system,
