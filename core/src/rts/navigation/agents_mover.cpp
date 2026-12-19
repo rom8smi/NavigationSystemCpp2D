@@ -441,7 +441,10 @@ namespace rts
         int waypointsCount = agent.waypoints.size();
         if (waypointsCount == 0 || agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= waypointsCount)
         {
-            agent.followingPath = false;
+            if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
+            {
+                agent.followingPath = false;
+            }
             return Float2(0.0f, 0.0f);
         }
         Float2 currentWaypoint = agent.waypoints[agent.currentWaypointIndex];

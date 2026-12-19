@@ -207,7 +207,101 @@ namespace rts
         bool check_headings = (headings.size() == positions.size() && min_heading_dot > -1.0f);
         bool check_destinations = (destinations.size() == positions.size() && max_destination_distance > 0.0f);
 
-        sort_indices_by_morton_2d(positions, indices);
+        if (!check_headings && !check_destinations)
+        {
+            sort_indices_by_morton_2d(positions, indices);
+        }
+        else
+        {
+            int first_index = indices[0];
+            float min_px = positions[first_index].x;
+            float max_px = min_px;
+            float min_py = positions[first_index].y;
+            float max_py = min_py;
+
+            float min_dx = 0.0f;
+            float max_dx = 0.0f;
+            float min_dy = 0.0f;
+            float max_dy = 0.0f;
+            if (check_destinations)
+            {
+                min_dx = destinations[first_index].x;
+                max_dx = min_dx;
+                min_dy = destinations[first_index].y;
+                max_dy = min_dy;
+            }
+
+            for (int i = 1; i < count; i++)
+            {
+                int idx = indices[i];
+                Float2 pos = positions[idx];
+                min_px = MathUtils::min(min_px, pos.x);
+                max_px = MathUtils::max(max_px, pos.x);
+                min_py = MathUtils::min(min_py, pos.y);
+                max_py = MathUtils::max(max_py, pos.y);
+
+                if (check_destinations)
+                {
+                    Float2 dest = destinations[idx];
+                    min_dx = MathUtils::min(min_dx, dest.x);
+                    max_dx = MathUtils::max(max_dx, dest.x);
+                    min_dy = MathUtils::min(min_dy, dest.y);
+                    max_dy = MathUtils::max(max_dy, dest.y);
+                }
+            }
+
+            float span_px = MathUtils::max(0.0001f, max_px - min_px);
+            float span_py = MathUtils::max(0.0001f, max_py - min_py);
+            float dest_cell = MathUtils::max(1.0f, max_destination_distance * 1.5f);
+            float span_dx = MathUtils::max(dest_cell * 31.0f, max_dx - min_dx);
+            float span_dy = MathUtils::max(dest_cell * 31.0f, max_dy - min_dy);
+
+            vector<double> composite_keys;
+            composite_keys.resize(count);
+            for (int i = 0; i < count; i++)
+            {
+                int idx = indices[i];
+
+                uint32_t heading_bin = 0u;
+                if (check_headings)
+                {
+                    Float2 h = headings[idx];
+                    if (h.length_squared() > 1e-6f)
+                    {
+                        float angle = MathUtils::atan2(h.y, h.x);
+                        float shifted = angle + MathUtils::PI + MathUtils::PI * 0.125f;
+                        int raw_bin = MathUtils::floor(shifted / (MathUtils::PI * 0.25f));
+                        heading_bin = (uint32_t)(((raw_bin % 8) + 8) % 8);
+                    }
+                }
+
+                uint32_t dest_morton = 0u;
+                if (check_destinations)
+                {
+                    Float2 dest = destinations[idx];
+                    float norm_dx = MathUtils::clamp01((dest.x - min_dx) / span_dx);
+                    float norm_dy = MathUtils::clamp01((dest.y - min_dy) / span_dy);
+                    uint32_t qdx = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(norm_dx * 31.0f), 0, 31);
+                    uint32_t qdy = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(norm_dy * 31.0f), 0, 31);
+                    dest_morton = compute_morton_code_2d(qdx, qdy);
+                }
+
+                Float2 pos = positions[idx];
+                float norm_px = MathUtils::clamp01((pos.x - min_px) / span_px);
+                float norm_py = MathUtils::clamp01((pos.y - min_py) / span_py);
+                uint32_t qpx = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(norm_px * 32767.0f), 0, 32767);
+                uint32_t qpy = (uint32_t)MathUtils::clamp(MathUtils::round_to_int(norm_py * 32767.0f), 0, 32767);
+                uint32_t pos_morton = compute_morton_code_2d(qpx, qpy);
+
+                uint64_t composite =
+                    ((uint64_t)heading_bin << 40) |
+                    ((uint64_t)dest_morton << 30) |
+                    (uint64_t)pos_morton;
+                composite_keys[i] = (double)composite;
+            }
+
+            HeapSort::Sort(indices, composite_keys);
+        }
 
         int cluster_start = 0;
         int cluster_count = 1;

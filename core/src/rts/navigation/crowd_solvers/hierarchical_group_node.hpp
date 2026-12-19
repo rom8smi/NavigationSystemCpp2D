@@ -24,10 +24,13 @@ namespace rts
         Float2 average_velocity;
         Float2 desired_heading;
         Float2 destination;
+        Float2 resolved_destination;
+        bool destination_snapped;
         int walkable_region_id;
 
         bool is_active_steering_group;
         bool has_valid_path;
+        bool path_failed;
         vector<Float2> static_waypoints;
         int current_static_waypoint;
         vector<Float2> active_waypoints;
@@ -37,7 +40,10 @@ namespace rts
         int detour_lock_steps;
         bool is_yielding;
         int yield_steps;
+        int yield_cooldown_steps;
         Float2 yield_hold_target;
+        Float2 yield_right_dir;
+        float yield_pull_offset;
         int last_path_build_step;
     };
 }

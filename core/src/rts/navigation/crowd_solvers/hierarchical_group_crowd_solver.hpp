@@ -54,6 +54,7 @@ namespace rts
         vector<int> agent_cached_steer_wp;
         vector<int> agent_cached_steer_step;
         vector<int> agent_cached_los_blocked_count;
+        vector<int> agent_individual_until_step;
 
         HierarchicalGroupCrowdSolver();
         void Reset();
@@ -69,7 +70,7 @@ namespace rts
         void SelectActiveSteeringGroups(
             NavMesh &nav_mesh,
             bool nav_mesh_changed);
-        void MatchTemporalPersistence(bool nav_mesh_changed);
+        void MatchTemporalPersistence(NavMesh &nav_mesh, bool nav_mesh_changed);
         void UpdateActiveGroupsLive(
             vector<Agent> &agents,
             vector<Float2> &agent_positions,
@@ -114,6 +115,20 @@ namespace rts
         static int GetWalkableRegionForAgent(const Agent &agent, const Float2 &point, NavMesh &nav_mesh);
         static float ComputeEffectiveRadius(int agent_count, float bounding_radius, float agent_radius);
         static bool CanReachTargetCleanly(const Float2 &origin, const Float2 &target, NavMesh &nav_mesh);
+        static Float2 SnapPointToWalkableAgentPosition(
+            const Float2 &point,
+            const vector<Float2> &agent_positions,
+            const vector<int> &sorted_indices,
+            int start,
+            int count,
+            NavMesh &nav_mesh);
+        static Float2 SnapPointToWalkableAgentDestination(
+            const Float2 &point,
+            const vector<Agent> &agents,
+            const vector<int> &sorted_indices,
+            int start,
+            int count,
+            NavMesh &nav_mesh);
     };
 }
 
