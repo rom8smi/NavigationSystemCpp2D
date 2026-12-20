@@ -31,7 +31,10 @@ namespace rts
         {
             obstacle.center += obstacle.obstacleCorners[i];
         }
-        obstacle.center = obstacle.center / obstacle_corners_size;
+        if (obstacle_corners_size > 0)
+        {
+            obstacle.center = obstacle.center / obstacle_corners_size;
+        }
 
         float largest_corner_distance_sqr = 0.0f;
         for (int i = 0; i < obstacle_corners_size; i++)
@@ -66,10 +69,10 @@ namespace rts
             obstacle.isCornerIntersectingWithWorldBounds.push_back(false);
         }
 
-        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minY, 0.0f, clip_line_length);
-        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxY, MathUtils::PI, clip_line_length);
-        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minX, -0.5f * MathUtils::PI, clip_line_length);
-        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxX, 0.5f * MathUtils::PI, clip_line_length);
+        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minX, 0.0f, clip_line_length);
+        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxX, MathUtils::PI, clip_line_length);
+        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minY, -0.5f * MathUtils::PI, clip_line_length);
+        Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxY, 0.5f * MathUtils::PI, clip_line_length);
 
         int obstacle_corners_size = obstacle.obstacleCorners.size();
 
@@ -83,7 +86,10 @@ namespace rts
         {
             obstacle.center += obstacle.obstacleCorners[i];
         }
-        obstacle.center = obstacle.center / obstacle_corners_size;
+        if (obstacle_corners_size > 0)
+        {
+            obstacle.center = obstacle.center / obstacle_corners_size;
+        }
 
         float largest_corner_distance_sqr = 0.0f;
         for (int i = 0; i < obstacle_corners_size; i++)
@@ -129,8 +135,9 @@ namespace rts
 
             bool isIntersecting = p_isCornerIntersectingWithWorldBounds[i1];
 
-            Float2 left = Float2(minX, -clip_line_length);
-            Float2 right = Float2(minX, clip_line_length);
+            float mid_y = 0.5f * (p1rotated.y + p2rotated.y);
+            Float2 left = Float2(minX, mid_y - clip_line_length);
+            Float2 right = Float2(minX, mid_y + clip_line_length);
 
             LineSegmentsIntersectionResult lineSegmentsIntersectionResult = VectorUtils::LineSegmentsIntersection(
                 p1rotated,
