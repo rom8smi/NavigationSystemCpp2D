@@ -1,4 +1,5 @@
 #include "hierarchical_group_crowd_solver.hpp"
+#include "crowd_solver_utils.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/spatial_particle_utils.hpp"
 #include "rts/math/vector_utils.hpp"
@@ -79,25 +80,6 @@ namespace rts
         agent_individual_until_step.clear();
     }
 
-    bool HierarchicalGroupCrowdSolver::IsMonotonicCompactionMask(const vector<int> &new_indices)
-    {
-        int count = new_indices.size();
-        int expected_next = 0;
-        for (int i = 0; i < count; i++)
-        {
-            int mapped = new_indices[i];
-            if (mapped != -1)
-            {
-                if (mapped != expected_next)
-                {
-                    return false;
-                }
-                expected_next++;
-            }
-        }
-        return true;
-    }
-
     void HierarchicalGroupCrowdSolver::OnAgentsRemoved()
     {
         if (active_group_indices.size() > 0)
@@ -123,7 +105,7 @@ namespace rts
 
     void HierarchicalGroupCrowdSolver::OnAgentsRemoved(const vector<int> &new_indices)
     {
-        if (!IsMonotonicCompactionMask(new_indices))
+        if (!CrowdSolverUtils::IsMonotonicCompactionMask(new_indices))
         {
             OnAgentsRemoved();
             return;
@@ -688,13 +670,64 @@ namespace rts
         waypoints = pulled;
     }
 
-    bool HierarchicalGroupCrowdSolver::ValidateDetourWaypoint(
-        const Float2 &origin,
-        const Float2 &candidate,
-        const Float2 &next_static_wp,
-        NavMesh &nav_mesh)
+    void HierarchicalGroupCrowdSolver::InitDefaultGroupNode(
+        HierarchicalGroupNode &node,
+        int level,
+        int child_start,
+        int child_count,
+        int agent_start,
+        int agent_count,
+        const Float2 &centroid,
+        float bounding_radius,
+        float effective_radius,
+        const Float2 &avg_vel,
+        const Float2 &avg_head,
+        const Float2 &avg_dest,
+        bool dest_snapped,
+        int walkable_region_id,
+        int centroid_triangle)
     {
-        return ValidateDetourWaypoint(origin, candidate, next_static_wp, false, next_static_wp, nav_mesh);
+        node.level = level;
+        node.persistent_id = -1;
+        node.child_start = child_start;
+        node.child_count = child_count;
+        node.agent_start = agent_start;
+        node.agent_count = agent_count;
+        node.centroid = centroid;
+        node.bounding_radius = bounding_radius;
+        node.effective_radius = effective_radius;
+        node.average_velocity = avg_vel;
+        node.desired_heading = avg_head;
+        node.destination = avg_dest;
+        node.resolved_destination = avg_dest;
+        node.destination_snapped = dest_snapped;
+        node.walkable_region_id = walkable_region_id;
+        node.is_active_steering_group = false;
+        node.has_valid_path = false;
+        node.path_failed = false;
+        node.current_static_waypoint = 0;
+        node.current_active_waypoint = 0;
+        node.detour_side = 0;
+        node.detour_lock_steps = 0;
+        node.has_locked_detour = false;
+        node.locked_detour_point = centroid;
+        node.active_detour_point = centroid;
+        node.detour_blend = 0.0f;
+        node.detour_replan_cooldown = 0;
+        node.is_yielding = false;
+        node.yield_steps = 0;
+        node.yield_cooldown_steps = 0;
+        node.yield_hold_target = centroid;
+        node.yield_right_dir = Float2(0.0f, 0.0f);
+        node.yield_pull_offset = 0.0f;
+        node.last_path_build_step = -1000;
+        node.inherited_from_persistent_id = -1;
+        node.centroid_triangle = centroid_triangle;
+        node.active_wp_triangle = -1;
+        node.active_next_wp_triangle = -1;
+        node.last_string_pull_detour = centroid;
+        node.last_string_pull_wp_start = -1;
+        node.last_string_pull_had_detour = false;
     }
 
     bool HierarchicalGroupCrowdSolver::ValidateDetourWaypoint(
@@ -1080,48 +1113,22 @@ namespace rts
                 float bounding_radius = MathUtils::sqrt(max_dist_sqr);
 
                 HierarchicalGroupNode node;
-                node.level = 1;
-                node.persistent_id = -1;
-                node.parent_node_index = -1;
-                node.child_start = -1;
-                node.child_count = 0;
-                node.agent_start = sub_start;
-                node.agent_count = group_count;
-                node.centroid = centroid;
-                node.bounding_radius = bounding_radius;
-                node.effective_radius = ComputeEffectiveRadius(group_count, bounding_radius, group_agent_radius);
-                node.average_velocity = avg_vel;
-                node.desired_heading = avg_head;
-                node.destination = avg_dest;
-                node.resolved_destination = avg_dest;
-                node.destination_snapped = dest_snapped;
-                node.walkable_region_id = seed_region;
-                node.is_active_steering_group = false;
-                node.has_valid_path = false;
-                node.path_failed = false;
-                node.current_static_waypoint = 0;
-                node.current_active_waypoint = 0;
-                node.detour_side = 0;
-                node.detour_lock_steps = 0;
-                node.has_locked_detour = false;
-                node.locked_detour_point = centroid;
-                node.active_detour_point = centroid;
-                node.detour_blend = 0.0f;
-                node.detour_replan_cooldown = 0;
-                node.is_yielding = false;
-                node.yield_steps = 0;
-                node.yield_cooldown_steps = 0;
-                node.yield_hold_target = centroid;
-                node.yield_right_dir = Float2(0.0f, 0.0f);
-                node.yield_pull_offset = 0.0f;
-                node.last_path_build_step = -1000;
-                node.inherited_from_persistent_id = -1;
-                node.centroid_triangle = snapped_centroid_tri;
-                node.active_wp_triangle = -1;
-                node.active_next_wp_triangle = -1;
-                node.last_string_pull_detour = centroid;
-                node.last_string_pull_wp_start = -1;
-                node.last_string_pull_had_detour = false;
+                InitDefaultGroupNode(
+                    node,
+                    1,
+                    -1,
+                    0,
+                    sub_start,
+                    group_count,
+                    centroid,
+                    bounding_radius,
+                    ComputeEffectiveRadius(group_count, bounding_radius, group_agent_radius),
+                    avg_vel,
+                    avg_head,
+                    avg_dest,
+                    dest_snapped,
+                    seed_region,
+                    snapped_centroid_tri);
                 nodes.push_back(node);
 
                 sub_start = write_pos;
@@ -1236,7 +1243,6 @@ namespace rts
                     {
                         int child_idx = prev_level_start + temp_indices[sub_start + k];
                         child_node_indices.push_back(child_idx);
-                        nodes[child_idx].parent_node_index = new_node_idx;
 
                         int ca_start = nodes[child_idx].agent_start;
                         int ca_count = nodes[child_idx].agent_count;
@@ -1289,48 +1295,22 @@ namespace rts
                     float bounding_radius = MathUtils::sqrt(max_dist_sqr);
 
                     HierarchicalGroupNode parent_node;
-                    parent_node.level = lvl;
-                    parent_node.persistent_id = -1;
-                    parent_node.parent_node_index = -1;
-                    parent_node.child_start = new_child_start;
-                    parent_node.child_count = group_children_count;
-                    parent_node.agent_start = new_agent_start;
-                    parent_node.agent_count = total_agents;
-                    parent_node.centroid = centroid;
-                    parent_node.bounding_radius = bounding_radius;
-                    parent_node.effective_radius = ComputeEffectiveRadius(total_agents, bounding_radius, avg_agent_radius);
-                    parent_node.average_velocity = avg_vel;
-                    parent_node.desired_heading = avg_head;
-                    parent_node.destination = avg_dest;
-                    parent_node.resolved_destination = avg_dest;
-                    parent_node.destination_snapped = parent_dest_snapped;
-                    parent_node.walkable_region_id = seed_region;
-                    parent_node.is_active_steering_group = false;
-                    parent_node.has_valid_path = false;
-                    parent_node.path_failed = false;
-                    parent_node.current_static_waypoint = 0;
-                    parent_node.current_active_waypoint = 0;
-                    parent_node.detour_side = 0;
-                    parent_node.detour_lock_steps = 0;
-                    parent_node.has_locked_detour = false;
-                    parent_node.locked_detour_point = centroid;
-                    parent_node.active_detour_point = centroid;
-                    parent_node.detour_blend = 0.0f;
-                    parent_node.detour_replan_cooldown = 0;
-                    parent_node.is_yielding = false;
-                    parent_node.yield_steps = 0;
-                    parent_node.yield_cooldown_steps = 0;
-                    parent_node.yield_hold_target = centroid;
-                    parent_node.yield_right_dir = Float2(0.0f, 0.0f);
-                    parent_node.yield_pull_offset = 0.0f;
-                    parent_node.last_path_build_step = -1000;
-                    parent_node.inherited_from_persistent_id = -1;
-                    parent_node.centroid_triangle = snapped_parent_tri;
-                    parent_node.active_wp_triangle = -1;
-                    parent_node.active_next_wp_triangle = -1;
-                    parent_node.last_string_pull_detour = centroid;
-                    parent_node.last_string_pull_wp_start = -1;
-                    parent_node.last_string_pull_had_detour = false;
+                    InitDefaultGroupNode(
+                        parent_node,
+                        lvl,
+                        new_child_start,
+                        group_children_count,
+                        new_agent_start,
+                        total_agents,
+                        centroid,
+                        bounding_radius,
+                        ComputeEffectiveRadius(total_agents, bounding_radius, avg_agent_radius),
+                        avg_vel,
+                        avg_head,
+                        avg_dest,
+                        parent_dest_snapped,
+                        seed_region,
+                        snapped_parent_tri);
                     nodes.push_back(parent_node);
 
                     if (group_children_count > 1)
@@ -1355,7 +1335,8 @@ namespace rts
 
             // Propagate contiguous agent_start offsets down child levels using a bounded stack
             int rebase_cursor = 0;
-            for (int n = cur_level_start; n < (int)nodes.size(); n++)
+            int nodes_count_after_level = nodes.size();
+            for (int n = cur_level_start; n < nodes_count_after_level; n++)
             {
                 int c_start = nodes[n].child_start;
                 int c_count = nodes[n].child_count;
@@ -2746,21 +2727,20 @@ namespace rts
                                 int gaps_count = blocks_count - 1;
                                 if (gaps_count > 0)
                                 {
-                                    vector<float> gap_centers;
-                                    gap_centers.reserve(gaps_count);
+                                    temp_gap_centers.clear();
                                     for (int g = 0; g < gaps_count; g++)
                                     {
-                                        gap_centers.push_back(0.5f * (temp_block_max[g] + temp_block_min[g + 1]));
+                                        temp_gap_centers.push_back(0.5f * (temp_block_max[g] + temp_block_min[g + 1]));
                                     }
                                     for (int g = 1; g < gaps_count; g++)
                                     {
-                                        float key_g = gap_centers[g];
+                                        float key_g = temp_gap_centers[g];
                                         float key_abs = MathUtils::abs(key_g);
                                         int pos = g;
                                         int shift_iters = 0;
-                                        while (pos > 0 && MathUtils::abs(gap_centers[pos - 1]) > key_abs && shift_iters < gaps_count + 2)
+                                        while (pos > 0 && MathUtils::abs(temp_gap_centers[pos - 1]) > key_abs && shift_iters < gaps_count + 2)
                                         {
-                                            gap_centers[pos] = gap_centers[pos - 1];
+                                            temp_gap_centers[pos] = temp_gap_centers[pos - 1];
                                             pos--;
                                             shift_iters++;
                                         }
@@ -2768,14 +2748,14 @@ namespace rts
                                         {
                                             Debug::log("HierarchicalGroupCrowdSolver::UpdateGroupPathsAndEncounters exceeded max gap sort shifts.");
                                         }
-                                        gap_centers[pos] = key_g;
+                                        temp_gap_centers[pos] = key_g;
                                     }
                                     int pick_gaps = MathUtils::min(4, gaps_count);
                                     for (int g = 0; g < pick_gaps; g++)
                                     {
                                         if (cand_count < 6)
                                         {
-                                            float gc = gap_centers[g];
+                                            float gc = temp_gap_centers[g];
                                             Float2 gap_pt = encounter_center + right_vec * gc;
                                             if (ValidateDetourWaypoint(
                                                     nodes[node_a].centroid,

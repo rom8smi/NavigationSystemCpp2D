@@ -501,137 +501,46 @@ namespace rts
             {
                 int slot_start = nb_start[n];
                 int slot_end = nb_end[n];
-                if (nb_single[n] != 0)
+                int target_x = nb_cx[n];
+                int target_y = nb_cy[n];
+                bool is_single = nb_single[n] != 0;
+                for (int slot = slot_start; slot < slot_end; slot++)
                 {
-                    for (int slot = slot_start; slot < slot_end; slot++)
+                    if ((is_single ||
+                         (grid_sorted_cell_x[slot] == target_x &&
+                          grid_sorted_cell_y[slot] == target_y)) &&
+                        grid_sorted_agents[slot] != agent_index)
                     {
-                        if (grid_sorted_agents[slot] != agent_index)
-                        {
-                            float rel_x = agent_position.x - grid_sorted_pos_x[slot];
-                            float rel_y = agent_position.y - grid_sorted_pos_y[slot];
-                            float distance_square = rel_x * rel_x + rel_y * rel_y;
-                            float radii_sum = radius + grid_sorted_radius[slot];
-                            float radii_sum_square = radii_sum * radii_sum;
+                        float rel_x = agent_position.x - grid_sorted_pos_x[slot];
+                        float rel_y = agent_position.y - grid_sorted_pos_y[slot];
+                        float distance_square = rel_x * rel_x + rel_y * rel_y;
+                        float radii_sum = radius + grid_sorted_radius[slot];
+                        float radii_sum_square = radii_sum * radii_sum;
 
-                            if (distance_square < radii_sum_square)
-                            {
-                                out_predictive_lateral_steer = 0.0f;
-                                return true;
-                            }
-                            else if (distance_square < 12.25f * radii_sum_square &&
-                                     grid_sorted_is_soft[slot] == 0)
-                            {
-                                float other_vx = grid_sorted_vel_x[slot];
-                                float other_vy = grid_sorted_vel_y[slot];
-                                float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
-                                if (other_speed_sqr > 1e-8f)
-                                {
-                                    float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
-                                    if (velocity_alignment <= 0.0f ||
-                                        (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
-                                    {
-                                        float other_approach_dot = other_vx * rel_x + other_vy * rel_y;
-                                        if (other_approach_dot > 0.0f &&
-                                            other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
-                                        {
-                                            float forward_dot = -(rel_x * path_dir.x + rel_y * path_dir.y);
-                                            if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
-                                            {
-                                                float rel_vx = my_vx - other_vx;
-                                                float rel_vy = my_vy - other_vy;
-                                                float rel_dot_to_neighbour = -(rel_vx * rel_x + rel_vy * rel_y);
-                                                if (rel_dot_to_neighbour > 0.0f &&
-                                                    rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
-                                                {
-                                                    AccumulatePredictiveAvoidanceFromCpa(
-                                                        Float2(rel_x, rel_y),
-                                                        distance_square,
-                                                        radii_sum,
-                                                        right_dir,
-                                                        agent_speed,
-                                                        velocity_alignment,
-                                                        other_speed_sqr,
-                                                        other_approach_dot,
-                                                        forward_dot,
-                                                        rel_vx,
-                                                        rel_vy,
-                                                        rel_dot_to_neighbour,
-                                                        out_predictive_lateral_steer);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        if (distance_square < radii_sum_square)
+                        {
+                            out_predictive_lateral_steer = 0.0f;
+                            return true;
                         }
-                    }
-                }
-                else
-                {
-                    int target_x = nb_cx[n];
-                    int target_y = nb_cy[n];
-                    for (int slot = slot_start; slot < slot_end; slot++)
-                    {
-                        if (grid_sorted_cell_x[slot] == target_x &&
-                            grid_sorted_cell_y[slot] == target_y &&
-                            grid_sorted_agents[slot] != agent_index)
+                        else if (distance_square < 12.25f * radii_sum_square &&
+                                 grid_sorted_is_soft[slot] == 0)
                         {
-                            float rel_x = agent_position.x - grid_sorted_pos_x[slot];
-                            float rel_y = agent_position.y - grid_sorted_pos_y[slot];
-                            float distance_square = rel_x * rel_x + rel_y * rel_y;
-                            float radii_sum = radius + grid_sorted_radius[slot];
-                            float radii_sum_square = radii_sum * radii_sum;
-
-                            if (distance_square < radii_sum_square)
-                            {
-                                out_predictive_lateral_steer = 0.0f;
-                                return true;
-                            }
-                            else if (distance_square < 12.25f * radii_sum_square &&
-                                     grid_sorted_is_soft[slot] == 0)
-                            {
-                                float other_vx = grid_sorted_vel_x[slot];
-                                float other_vy = grid_sorted_vel_y[slot];
-                                float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
-                                if (other_speed_sqr > 1e-8f)
-                                {
-                                    float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
-                                    if (velocity_alignment <= 0.0f ||
-                                        (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
-                                    {
-                                        float other_approach_dot = other_vx * rel_x + other_vy * rel_y;
-                                        if (other_approach_dot > 0.0f &&
-                                            other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
-                                        {
-                                            float forward_dot = -(rel_x * path_dir.x + rel_y * path_dir.y);
-                                            if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
-                                            {
-                                                float rel_vx = my_vx - other_vx;
-                                                float rel_vy = my_vy - other_vy;
-                                                float rel_dot_to_neighbour = -(rel_vx * rel_x + rel_vy * rel_y);
-                                                if (rel_dot_to_neighbour > 0.0f &&
-                                                    rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
-                                                {
-                                                    AccumulatePredictiveAvoidanceFromCpa(
-                                                        Float2(rel_x, rel_y),
-                                                        distance_square,
-                                                        radii_sum,
-                                                        right_dir,
-                                                        agent_speed,
-                                                        velocity_alignment,
-                                                        other_speed_sqr,
-                                                        other_approach_dot,
-                                                        forward_dot,
-                                                        rel_vx,
-                                                        rel_vy,
-                                                        rel_dot_to_neighbour,
-                                                        out_predictive_lateral_steer);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            EvaluateCpaCandidate(
+                                rel_x,
+                                rel_y,
+                                distance_square,
+                                radii_sum,
+                                path_dir,
+                                right_dir,
+                                agent_speed,
+                                agent_speed_sqr,
+                                my_vx,
+                                my_vy,
+                                grid_sorted_vel_x[slot],
+                                grid_sorted_vel_y[slot],
+                                min_other_approach_sqr,
+                                min_closing_sqr,
+                                out_predictive_lateral_steer);
                         }
                     }
                 }
@@ -648,9 +557,14 @@ namespace rts
                 {
                     int slot_start = nb_start[n];
                     int slot_end = nb_end[n];
-                    if (nb_single[n] != 0)
+                    int target_x = nb_cx[n];
+                    int target_y = nb_cy[n];
+                    bool is_single = nb_single[n] != 0;
+                    for (int slot = slot_start; slot < slot_end; slot++)
                     {
-                        for (int slot = slot_start; slot < slot_end; slot++)
+                        if (is_single ||
+                            (grid_sorted_cell_x[slot] == target_x &&
+                             grid_sorted_cell_y[slot] == target_y))
                         {
                             float rel_x = agent_position.x - grid_sorted_pos_x[slot];
                             float rel_y = agent_position.y - grid_sorted_pos_y[slot];
@@ -667,36 +581,82 @@ namespace rts
                             }
                         }
                     }
-                    else
-                    {
-                        int target_x = nb_cx[n];
-                        int target_y = nb_cy[n];
-                        for (int slot = slot_start; slot < slot_end; slot++)
-                        {
-                            if (grid_sorted_cell_x[slot] == target_x &&
-                                grid_sorted_cell_y[slot] == target_y)
-                            {
-                                float rel_x = agent_position.x - grid_sorted_pos_x[slot];
-                                float rel_y = agent_position.y - grid_sorted_pos_y[slot];
-                                float distance_square = rel_x * rel_x + rel_y * rel_y;
-                                if (distance_square < max_ov_sqr &&
-                                    grid_sorted_agents[slot] != agent_index)
-                                {
-                                    float radii_sum = radius + grid_sorted_radius[slot];
-                                    if (distance_square < radii_sum * radii_sum)
-                                    {
-                                        out_predictive_lateral_steer = 0.0f;
-                                        return true;
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
 
         return false;
+    }
+
+    float CrowdSpatialGrid::ComputePredictScale(float density, float dist_to_dest_sqr, float radius)
+    {
+        float density_factor = MathUtils::clamp01(1.0f - (density / 0.15f));
+        float destination_factor = 1.0f;
+        float destination_full_sqr = 25.0f * radius * radius;
+        if (dist_to_dest_sqr < destination_full_sqr)
+        {
+            float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
+            destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
+        }
+        return density_factor * destination_factor;
+    }
+
+    void CrowdSpatialGrid::EvaluateCpaCandidate(
+        float rel_x,
+        float rel_y,
+        float distance_square,
+        float radii_sum,
+        const Float2 &path_dir,
+        const Float2 &right_dir,
+        float agent_speed,
+        float agent_speed_sqr,
+        float my_vx,
+        float my_vy,
+        float other_vx,
+        float other_vy,
+        float min_other_approach_sqr,
+        float min_closing_sqr,
+        float &out_predictive_lateral_steer)
+    {
+        float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
+        if (other_speed_sqr > 1e-8f)
+        {
+            float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
+            if (velocity_alignment <= 0.0f ||
+                (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
+            {
+                float other_approach_dot = other_vx * rel_x + other_vy * rel_y;
+                if (other_approach_dot > 0.0f &&
+                    other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
+                {
+                    float forward_dot = -(rel_x * path_dir.x + rel_y * path_dir.y);
+                    if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
+                    {
+                        float rel_vx = my_vx - other_vx;
+                        float rel_vy = my_vy - other_vy;
+                        float rel_dot_to_neighbour = -(rel_vx * rel_x + rel_vy * rel_y);
+                        if (rel_dot_to_neighbour > 0.0f &&
+                            rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
+                        {
+                            AccumulatePredictiveAvoidanceFromCpa(
+                                Float2(rel_x, rel_y),
+                                distance_square,
+                                radii_sum,
+                                right_dir,
+                                agent_speed,
+                                velocity_alignment,
+                                other_speed_sqr,
+                                other_approach_dot,
+                                forward_dot,
+                                rel_vx,
+                                rel_vy,
+                                rel_dot_to_neighbour,
+                                out_predictive_lateral_steer);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     void CrowdSpatialGrid::AccumulatePredictiveAvoidanceFromCpa(

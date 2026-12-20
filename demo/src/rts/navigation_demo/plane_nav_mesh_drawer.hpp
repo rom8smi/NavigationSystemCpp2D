@@ -26,9 +26,7 @@ namespace rts
         float line_width;
 
         PlaneNavMeshDrawer();
-        void create_walkable_mesh_drawer(float terrain_size, int resolution, NavMesh &navMesh, GodotWorld &godot_world);
-        void create_unwalkable_mesh_drawer(float terrain_size, int resolution, NavMesh &navMesh, GodotWorld &godot_world);
-        void create_obstacles_mesh_drawer(float terrain_size, int resolution, vector<Obstacle> &obstacles, GodotWorld &godot_world);
+        void create_nav_mesh_edge_drawers(NavMesh &navMesh, GodotWorld &godot_world);
         void create_tile_state_drawers(NavMesh &navMesh, float world_span, GodotWorld &godot_world);
         void add_translucent_mesh_instance(Mesh &mesh, const Rgba &color, GodotWorld &godot_world);
         static void append_flat_line_quad(Mesh &target_mesh, const Float2 &p1, const Float2 &p2, float half_width, float y_offset);

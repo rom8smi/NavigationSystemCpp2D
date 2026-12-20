@@ -15,7 +15,6 @@ namespace rts
         track_center_y = 0.0f;
         track_height = 4.0f;
         handle_width = 10.0f;
-        handle_height = 12.0f;
         min_step = 0;
         max_step = 1;
         current_step = 0;
@@ -89,7 +88,6 @@ namespace rts
         track_height = MathUtils::max(4.0f, 0.14f * height);
         float knob_size = MathUtils::max(12.0f, 0.36f * height);
         handle_width = knob_size;
-        handle_height = knob_size;
 
         float half_track_h = 0.5f * track_height;
         track_rect.set_bounds(

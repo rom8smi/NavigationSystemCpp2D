@@ -205,11 +205,6 @@ namespace rts
 
             if (!convex)
             {
-                // if(iLoop > loopMax - 10)
-                // {
-                //     Debug::log("aaa2b "+ to_string(edg) +" "+to_string(adj) +" "+to_string(bot) +" "+to_string(top) +" "+to_string(convex));
-                // }
-
                 if (rescan == -1)
                 {
                     rescan = edg;
@@ -223,61 +218,57 @@ namespace rts
                         return;
                     }
                     edg = rescan;
-                    // edgAssignmentReason = 0;
                     rescan = -1;
-                    continue;
+                }
+                else
+                {
+                    Debug::index_assert(top, del.triangles.size(), "bbb12");
+                    Debug::index_assert(adj, del.triangles.size(), "bbb13");
+                    Debug::index_assert(rgt, del.triangles.size(), "bbb14");
+                    if (IntersectSegments(segP1, segP2, del.triangles[top], del.triangles[adj], del))
+                    {
+                        edg = top;
+                    }
+                    else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
+                    {
+                        edg = rgt;
+                    }
+                    else if (rescan == edg)
+                    {
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                FlipDiagonal(edg, del);
+
+                Debug::index_assert(bot, del.triangles.size(), "bbb15");
+                Debug::index_assert(top, del.triangles.size(), "bbb16");
+                if (IntersectSegments(segP1, segP2, del.triangles[bot], del.triangles[top], del))
+                {
+                    if (rescan == -1)
+                    {
+                        rescan = bot;
+                    }
+                    if (rescan == bot)
+                    {
+                        return;
+                    }
                 }
 
-                Debug::index_assert(top, del.triangles.size(), "bbb12");
-                Debug::index_assert(adj, del.triangles.size(), "bbb13");
-                Debug::index_assert(rgt, del.triangles.size(), "bbb14");
-                if (IntersectSegments(segP1, segP2, del.triangles[top], del.triangles[adj], del))
+                Debug::index_assert(top, del.triangles.size(), "bbb17");
+                Debug::index_assert(rgt, del.triangles.size(), "bbb18");
+                if (del.triangles[top] == segP2)
                 {
-                    edg = top;
-                    // edgAssignmentReason = 1;
+                    conEdge = top;
+                    edg = rescan;
+                    rescan = -1;
                 }
                 else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
                 {
                     edg = rgt;
-                    // edgAssignmentReason = 2;
                 }
-                else if (rescan == edg)
-                {
-                    return;
-                }
-
-                continue;
-            }
-
-            FlipDiagonal(edg, del);
-
-            Debug::index_assert(bot, del.triangles.size(), "bbb15");
-            Debug::index_assert(top, del.triangles.size(), "bbb16");
-            if (IntersectSegments(segP1, segP2, del.triangles[bot], del.triangles[top], del))
-            {
-                if (rescan == -1)
-                {
-                    rescan = bot;
-                }
-                if (rescan == bot)
-                {
-                    return;
-                }
-            }
-
-            Debug::index_assert(top, del.triangles.size(), "bbb17");
-            Debug::index_assert(rgt, del.triangles.size(), "bbb18");
-            if (del.triangles[top] == segP2)
-            {
-                conEdge = top;
-                edg = rescan;
-                rescan = -1;
-                // edgAssignmentReason = 3;
-            }
-            else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
-            {
-                edg = rgt;
-                // edgAssignmentReason = 4;
             }
         }
 
@@ -293,9 +284,10 @@ namespace rts
 
     void Constrainautor::ConstrainAll(vector<ConstraintEdge> &edges, Delaunator &del, const string &reason)
     {
-        for (int i = 0; i < edges.size(); i++)
+        int edgesCount = edges.size();
+        for (int i = 0; i < edgesCount; i++)
         {
-            Debug::index_assert(i, edges.size(), "bbb1");
+            Debug::index_assert(i, edgesCount, "bbb1");
             ConstrainOne(edges[i].p, edges[i].q, del, reason);
         }
     }
@@ -324,7 +316,8 @@ namespace rts
                 {
                     Debug::log("Constrainautor dirty edge loopMax " + to_string(dirtyEdgeLoopMax));
                     dirtyEdges.clear();
-                    for (int i = 0; i < dirtyEdgeQueued.size(); i++)
+                    int dirtyEdgeQueuedCount = dirtyEdgeQueued.size();
+                    for (int i = 0; i < dirtyEdgeQueuedCount; i++)
                     {
                         dirtyEdgeQueued[i] = false;
                     }
@@ -336,24 +329,20 @@ namespace rts
                 dirtyEdges.erase(dirtyEdges.begin() + dirtyEdgeIndex);
                 dirtyEdgeQueued[edg] = false;
 
-                if (consd.Has(edg))
+                if (!consd.Has(edg))
                 {
-                    continue;
-                }
-
-                flips.Remove(edg);
-                Debug::index_assert(edg, del.halfedges.size(), "bbb19");
-                int adj = del.halfedges[edg];
-                if (adj == -1)
-                {
-                    continue;
-                }
-
-                flips.Remove(adj);
-                if (!IsDelaunay(edg, del))
-                {
-                    FlipDiagonal(edg, del);
-                    flipped++;
+                    flips.Remove(edg);
+                    Debug::index_assert(edg, del.halfedges.size(), "bbb19");
+                    int adj = del.halfedges[edg];
+                    if (adj != -1)
+                    {
+                        flips.Remove(adj);
+                        if (!IsDelaunay(edg, del))
+                        {
+                            FlipDiagonal(edg, del);
+                            flipped++;
+                        }
+                    }
                 }
             }
         } while (deep && flipped > 0 && dirtyEdges.size() > 0);

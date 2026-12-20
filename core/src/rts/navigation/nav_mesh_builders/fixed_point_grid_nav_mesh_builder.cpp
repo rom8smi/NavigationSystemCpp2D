@@ -826,10 +826,6 @@ namespace rts
         vector<int64_t> &dest_poly_y,
         vector<int> &dest_poly_starts,
         vector<int> &dest_poly_counts,
-        vector<int64_t> &dest_min_x,
-        vector<int64_t> &dest_min_y,
-        vector<int64_t> &dest_max_x,
-        vector<int64_t> &dest_max_y,
         vector<unsigned char> &dest_is_convex,
         vector<unsigned char> &dest_is_self_simple,
         vector<unsigned char> &dest_touches_bounds,
@@ -1083,10 +1079,6 @@ namespace rts
 
         dest_poly_starts.push_back(poly_start);
         dest_poly_counts.push_back(poly_count_result);
-        dest_min_x.push_back(ob_min_x);
-        dest_min_y.push_back(ob_min_y);
-        dest_max_x.push_back(ob_max_x);
-        dest_max_y.push_back(ob_max_y);
         dest_is_convex.push_back(is_convex);
         dest_is_self_simple.push_back(is_self_simple);
         dest_touches_bounds.push_back(touches_bounds);
@@ -1171,24 +1163,9 @@ namespace rts
         int64_t dax,
         int64_t day)
     {
-        if ((px == ax && py == ay) || (px == bx && py == by))
+        if (HasPointSnappedToSegment(px, py, ax, ay, bx, by, min_x, max_x, min_y, max_y, dax, day))
         {
-            return;
-        }
-
-        if (px >= min_x - 1 && px <= max_x + 1 && py >= min_y - 1 && py <= max_y + 1)
-        {
-            int64_t max_axis = MaxInt64(AbsInt64(dax), AbsInt64(day));
-            int64_t cross = dax * (py - ay) - day * (px - ax);
-            if (2 * AbsInt64(cross) <= max_axis)
-            {
-                int64_t dot = dax * (px - ax) + day * (py - ay);
-                int64_t length_square = dax * dax + day * day;
-                if (dot > 0 && dot < length_square)
-                {
-                    AddSplitPointToSegment(segment_index, px, py);
-                }
-            }
+            AddSplitPointToSegment(segment_index, px, py);
         }
     }
 
@@ -1729,10 +1706,6 @@ namespace rts
         obs_poly_y.clear();
         obs_poly_starts.clear();
         obs_poly_counts.clear();
-        obs_min_x.clear();
-        obs_max_x.clear();
-        obs_min_y.clear();
-        obs_max_y.clear();
         obs_is_convex.clear();
         obs_is_self_simple.clear();
         obs_touches_bounds.clear();
@@ -1779,10 +1752,6 @@ namespace rts
                 cached_static_poly_y.clear();
                 cached_static_poly_starts.clear();
                 cached_static_poly_counts.clear();
-                cached_static_min_x.clear();
-                cached_static_min_y.clear();
-                cached_static_max_x.clear();
-                cached_static_max_y.clear();
                 cached_static_is_convex.clear();
                 cached_static_is_self_simple.clear();
                 cached_static_touches_bounds.clear();
@@ -1813,10 +1782,6 @@ namespace rts
                         cached_static_poly_y,
                         cached_static_poly_starts,
                         cached_static_poly_counts,
-                        cached_static_min_x,
-                        cached_static_min_y,
-                        cached_static_max_x,
-                        cached_static_max_y,
                         cached_static_is_convex,
                         cached_static_is_self_simple,
                         cached_static_touches_bounds,
@@ -1837,10 +1802,6 @@ namespace rts
             obs_poly_y = cached_static_poly_y;
             obs_poly_starts = cached_static_poly_starts;
             obs_poly_counts = cached_static_poly_counts;
-            obs_min_x = cached_static_min_x;
-            obs_min_y = cached_static_min_y;
-            obs_max_x = cached_static_max_x;
-            obs_max_y = cached_static_max_y;
             obs_is_convex = cached_static_is_convex;
             obs_is_self_simple = cached_static_is_self_simple;
             obs_touches_bounds = cached_static_touches_bounds;
@@ -1885,10 +1846,6 @@ namespace rts
                 obs_poly_y,
                 obs_poly_starts,
                 obs_poly_counts,
-                obs_min_x,
-                obs_min_y,
-                obs_max_x,
-                obs_max_y,
                 obs_is_convex,
                 obs_is_self_simple,
                 obs_touches_bounds,

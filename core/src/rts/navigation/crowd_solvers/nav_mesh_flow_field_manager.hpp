@@ -17,7 +17,6 @@ namespace rts
         int max_flow_fields;
         int flow_field_min_group_size;
         int flow_field_keep_group_size;
-        int congestion_refresh_interval;
         int congestion_refresh_min_group_size;
         int max_new_builds_per_step;
         int max_refresh_builds_per_step;
@@ -38,7 +37,6 @@ namespace rts
         vector<int> triangle_to_field_slot;
         vector<float> triangle_area;
         vector<float> triangle_occupancy;
-        vector<float> triangle_congestion;
         vector<int> touched_triangles;
 
         vector<float> triangle_diffused_congestion;
@@ -62,7 +60,6 @@ namespace rts
         vector<Float2> macro_region_centroid;
         vector<float> macro_region_area;
         vector<float> macro_region_occupancy;
-        vector<float> macro_region_congestion;
         vector<float> macro_region_smoothed_congestion;
         vector<int> macro_region_smoothed_step;
         vector<int> touched_macro_regions;
@@ -148,10 +145,11 @@ namespace rts
 
         NavMeshFlowFieldManager();
         void Reset();
+        void ClearPerAgentVectors();
+        void EnsureAgentCapacity(int agents_count);
         void OnAgentsRemoved();
         void RebaseStepCounters();
         void SyncWithNavMesh(NavMesh &nav_mesh);
-        bool IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const;
         void EnsureHalfedgeLengths(NavMesh &nav_mesh);
         void EnsureMacroRegionGraph(NavMesh &nav_mesh);
         void EnsureVertexObstacleFlags(NavMesh &nav_mesh);
@@ -164,7 +162,6 @@ namespace rts
         int HeapPopMin();
         static float Orient2D(const Float2 &a, const Float2 &b, const Float2 &c);
         static Float2 ComputeInsetPortalPoint(const Float2 &a, const Float2 &b, float edge_len, const Float2 &anchor, float inset_max);
-        static Float2 ComputeInsetCornerTarget(const Float2 &corner_pos, int other_vertex, NavMesh &nav_mesh);
         static Float2 ComputeLaneInsetCornerTarget(
             const Float2 &position,
             const Float2 &apex,
@@ -181,7 +178,6 @@ namespace rts
             int slot,
             int goal_triangle,
             const Float2 &goal_position,
-            bool goal_is_clamped,
             int group_count,
             bool is_refresh,
             vector<Agent> &agents,
@@ -190,6 +186,47 @@ namespace rts
             vector<Agent> &agents,
             vector<Float2> &agent_positions,
             NavMesh &nav_mesh);
+        bool ResolveTriangleForSteer(
+            int agent_index,
+            int slot,
+            const Float2 &position,
+            int triangles_count,
+            int fallback_steps,
+            bool reset_stuck_on_fallback,
+            int &in_out_cur_tri,
+            Agent &agent,
+            NavMesh &nav_mesh,
+            bool &out_return_centroid,
+            Float2 &out_centroid_target,
+            bool &out_request_astar_fallback);
+        void RunFlowFieldFunnel(
+            int slot,
+            int cur_tri,
+            int own_goal_tri,
+            const Float2 &start_pos,
+            const Float2 &final_goal,
+            const NavMesh &nav_mesh,
+            bool stop_at_first_corner,
+            int max_hops,
+            int max_loop_iters,
+            int max_waypoints,
+            bool &out_has_result,
+            Float2 &out_first_target,
+            Float2 &out_apex,
+            bool &out_has_left,
+            bool &out_has_right,
+            int &out_left_vertex,
+            int &out_right_vertex,
+            int &out_left_other_vertex,
+            int &out_right_other_vertex,
+            Float2 &out_funnel_left,
+            Float2 &out_funnel_right,
+            bool &out_has_last_portal,
+            Float2 &out_last_portal_left,
+            Float2 &out_last_portal_right,
+            bool &out_reached_goal_in_funnel,
+            Float2 &out_end_target,
+            vector<Float2> &out_waypoints) const;
         Float2 ComputeMesoSteerTarget(
             int agent_index,
             const Float2 &position,

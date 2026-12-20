@@ -96,13 +96,6 @@ namespace rts
             vector<int> &newObstacleWalkablityIndices,
             vector<vector<int>> &newObstacleIntersections,
             vector<bool> &newIsObstacleCornerIntersectingWithWorldBounds);
-        void SplitCollinearConstrainedEdges(
-            vector<ConstraintEdge> &constraintEdges,
-            vector<Float2> &newPoints,
-            float epsilon);
-        void DuplicateLineSegmentsTest(vector<ConstraintEdge> &constraintEdges);
-        void AddObstacles(vector<Obstacle> &obstacles, vector<Float2> &out_points);
-        void AddObstacle(vector<Obstacle> &obstacles, int obstacleIndex, vector<Float2> &out_points);
         void CalculateTriangleCentroids(
             Delaunator &delaunator,
             vector<Float2> &all_points,

@@ -9,6 +9,7 @@ namespace rts
     struct DebugPerformanceNavMesh
     {
         void start();
+        void WriteTimings(const NavMeshProfileTimings &timings);
         void Create(
             NavMesh &nav_mesh,
             vector<Obstacle> &obstacles,

@@ -169,9 +169,25 @@ namespace rts
 		return i;
 	}
 
+	int MathUtils::ceil(double d)
+	{
+		int i = (int)d;
+		if (d > (double)i)
+		{
+			return i + 1;
+		}
+
+		return i;
+	}
+
 	float MathUtils::sqrt(float f)
 	{
 		return std::sqrt(f);
+	}
+
+	double MathUtils::sqrt(double d)
+	{
+		return std::sqrt(d);
 	}
 
 	float MathUtils::pow(float f, float p)

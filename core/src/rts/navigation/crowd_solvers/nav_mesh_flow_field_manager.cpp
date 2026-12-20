@@ -9,7 +9,6 @@ namespace rts
         max_flow_fields = 64;
         flow_field_min_group_size = 12;
         flow_field_keep_group_size = 6;
-        congestion_refresh_interval = 90;
         congestion_refresh_min_group_size = 20;
         max_new_builds_per_step = 1;
         max_refresh_builds_per_step = 1;
@@ -153,7 +152,6 @@ namespace rts
         macro_region_centroid.clear();
         macro_region_area.clear();
         macro_region_occupancy.clear();
-        macro_region_congestion.clear();
         macro_region_smoothed_congestion.clear();
         macro_region_smoothed_step.clear();
         touched_macro_regions.clear();
@@ -172,6 +170,15 @@ namespace rts
         raw_goal_triangle_cluster_anchor.clear();
 
         goal_triangle_touched.clear();
+        ClearPerAgentVectors();
+        fast_attach_agents.clear();
+        fast_attach_slots.clear();
+        fast_detach_agents.clear();
+        fast_detach_needs_repath.clear();
+    }
+
+    void NavMeshFlowFieldManager::ClearPerAgentVectors()
+    {
         goal_slot_by_agent.clear();
         agent_goal_triangle.clear();
         agent_own_goal_triangle.clear();
@@ -185,6 +192,7 @@ namespace rts
         agent_cached_goal_clamped.clear();
         agent_was_flow_field.clear();
         agent_next_in_goal_group.clear();
+        agent_next_in_dest_cell.clear();
         agent_meso_cache_tri.clear();
         agent_meso_cache_slot.clear();
         agent_meso_cache_rebuilt_step.clear();
@@ -194,23 +202,67 @@ namespace rts
         agent_stuck_anchor_pos.clear();
         agent_stuck_steps.clear();
         agent_astar_fallback_until_step.clear();
-        fast_attach_agents.clear();
-        fast_attach_slots.clear();
-        fast_detach_agents.clear();
-        fast_detach_needs_repath.clear();
+    }
+
+    void NavMeshFlowFieldManager::EnsureAgentCapacity(int agents_count)
+    {
+        int prev_size = agent_cached_goal_valid.size();
+        goal_slot_by_agent.resize(agents_count);
+        agent_goal_triangle.resize(agents_count);
+        agent_own_goal_triangle.resize(agents_count);
+        agent_resolved_goal.resize(agents_count);
+        agent_goal_clamped.resize(agents_count);
+        agent_cached_dest_x.resize(agents_count);
+        agent_cached_dest_y.resize(agents_count);
+        agent_cached_goal_valid.resize(agents_count);
+        agent_cached_goal_triangle.resize(agents_count);
+        agent_cached_resolved_goal.resize(agents_count);
+        agent_cached_goal_clamped.resize(agents_count);
+        agent_was_flow_field.resize(agents_count);
+        agent_next_in_goal_group.resize(agents_count);
+        agent_next_in_dest_cell.resize(agents_count);
+        agent_meso_cache_tri.resize(agents_count);
+        agent_meso_cache_slot.resize(agents_count);
+        agent_meso_cache_rebuilt_step.resize(agents_count);
+        agent_meso_cache_valid.resize(agents_count);
+        agent_meso_cache_countdown.resize(agents_count);
+        agent_meso_cache_target.resize(agents_count);
+        agent_stuck_anchor_pos.resize(agents_count);
+        agent_stuck_steps.resize(agents_count);
+        agent_astar_fallback_until_step.resize(agents_count);
+
+        for (int k = prev_size; k < agents_count; k++)
+        {
+            goal_slot_by_agent[k] = -1;
+            agent_goal_triangle[k] = -1;
+            agent_own_goal_triangle[k] = -1;
+            agent_resolved_goal[k] = Float2(0.0f, 0.0f);
+            agent_goal_clamped[k] = 0;
+            agent_cached_dest_x[k] = 0.0f;
+            agent_cached_dest_y[k] = 0.0f;
+            agent_cached_goal_valid[k] = 0;
+            agent_cached_goal_triangle[k] = -1;
+            agent_cached_resolved_goal[k] = Float2(0.0f, 0.0f);
+            agent_cached_goal_clamped[k] = 0;
+            agent_was_flow_field[k] = 0;
+            agent_next_in_goal_group[k] = -1;
+            agent_next_in_dest_cell[k] = -1;
+            agent_meso_cache_tri[k] = -1;
+            agent_meso_cache_slot[k] = -1;
+            agent_meso_cache_rebuilt_step[k] = -1;
+            agent_meso_cache_valid[k] = 0;
+            agent_meso_cache_countdown[k] = 0;
+            agent_meso_cache_target[k] = Float2(0.0f, 0.0f);
+            agent_stuck_anchor_pos[k] = Float2(0.0f, 0.0f);
+            agent_stuck_steps[k] = 0;
+            agent_astar_fallback_until_step[k] = 0;
+        }
     }
 
     void NavMeshFlowFieldManager::OnAgentsRemoved()
     {
         last_prepared_agents_count = -1;
-        goal_slot_by_agent.clear();
-        agent_goal_triangle.clear();
-        agent_own_goal_triangle.clear();
-        agent_resolved_goal.clear();
-        agent_goal_clamped.clear();
-        agent_cached_goal_valid.clear();
-        agent_was_flow_field.clear();
-        agent_meso_cache_valid.clear();
+        ClearPerAgentVectors();
     }
 
     void NavMeshFlowFieldManager::BuildMacroRegionGraph(NavMesh &nav_mesh)
@@ -229,7 +281,6 @@ namespace rts
         macro_region_centroid.clear();
         macro_region_area.clear();
         macro_region_occupancy.clear();
-        macro_region_congestion.clear();
         touched_macro_regions.clear();
         macro_edge_starts.clear();
         macro_edge_targets.clear();
@@ -354,7 +405,6 @@ namespace rts
         }
 
         macro_region_occupancy.resize(macro_regions_count);
-        macro_region_congestion.resize(macro_regions_count);
         macro_dist.resize(macro_regions_count);
         macro_parent.resize(macro_regions_count);
         macro_source_stamps.resize(macro_regions_count);
@@ -363,7 +413,6 @@ namespace rts
         for (int r = 0; r < macro_regions_count; r++)
         {
             macro_region_occupancy[r] = 0.0f;
-            macro_region_congestion[r] = 0.0f;
             macro_dist[r] = 1e30f;
             macro_parent[r] = -1;
             macro_source_stamps[r] = 0;
@@ -514,13 +563,6 @@ namespace rts
         }
     }
 
-    bool NavMeshFlowFieldManager::IsFlowFieldSyncedWithNavMesh(const NavMesh &nav_mesh) const
-    {
-        int triangles_count = nav_mesh.trianglesWalkability.size();
-        int slot_map_count = triangle_to_field_slot.size();
-        return has_synced_nav_mesh && !nav_mesh.flow_field_needs_sync && slot_map_count == triangles_count;
-    }
-
     void NavMeshFlowFieldManager::SyncWithNavMesh(NavMesh &nav_mesh)
     {
         int triangles_count = nav_mesh.trianglesWalkability.size();
@@ -560,7 +602,6 @@ namespace rts
                     triangle_to_field_slot.resize(triangles_count, -1);
                     triangle_area.resize(triangles_count, 1.0f);
                     triangle_occupancy.resize(triangles_count, 0.0f);
-                    triangle_congestion.resize(triangles_count, 0.0f);
                     triangle_diffused_congestion.resize(triangles_count, 0.0f);
                     triangle_smoothed_congestion.resize(triangles_count, 0.0f);
                     triangle_smoothed_congestion_step.resize(triangles_count, 0);
@@ -589,7 +630,6 @@ namespace rts
                     {
                         triangle_to_field_slot[t] = -1;
                         triangle_occupancy[t] = 0.0f;
-                        triangle_congestion[t] = 0.0f;
                         triangle_diffused_congestion[t] = 0.0f;
                         triangle_smoothed_congestion[t] = 0.0f;
                         triangle_smoothed_congestion_step[t] = 0;
@@ -639,7 +679,6 @@ namespace rts
                     if (t >= 0 && t < triangles_count)
                     {
                         triangle_occupancy[t] = 0.0f;
-                        triangle_congestion[t] = 0.0f;
                     }
                 }
                 touched_triangles.clear();
@@ -721,7 +760,6 @@ namespace rts
             triangle_to_field_slot.resize(triangles_count);
             triangle_area.resize(triangles_count);
             triangle_occupancy.resize(triangles_count);
-            triangle_congestion.resize(triangles_count);
             triangle_diffused_congestion.resize(triangles_count);
             triangle_smoothed_congestion.resize(triangles_count);
             triangle_smoothed_congestion_step.resize(triangles_count);
@@ -740,7 +778,6 @@ namespace rts
             {
                 triangle_to_field_slot[t] = -1;
                 triangle_occupancy[t] = 0.0f;
-                triangle_congestion[t] = 0.0f;
                 triangle_diffused_congestion[t] = 0.0f;
                 triangle_smoothed_congestion[t] = 0.0f;
                 triangle_smoothed_congestion_step[t] = 0;
@@ -1166,25 +1203,6 @@ namespace rts
         return a + dir * clamped_t;
     }
 
-    Float2 NavMeshFlowFieldManager::ComputeInsetCornerTarget(
-        const Float2 &corner_pos,
-        int other_vertex,
-        NavMesh &nav_mesh)
-    {
-        if (other_vertex >= 0 && other_vertex < (int)nav_mesh.allPoints.size())
-        {
-            Float2 inset_dir = nav_mesh.allPoints[other_vertex] - corner_pos;
-            float inset_len_sqr = inset_dir.length_squared();
-            if (inset_len_sqr > 1e-8f)
-            {
-                float inset_len = MathUtils::sqrt(inset_len_sqr);
-                float inset = MathUtils::min(0.25f, 0.20f * inset_len);
-                return corner_pos + inset_dir * (inset / inset_len);
-            }
-        }
-        return corner_pos;
-    }
-
     Float2 NavMeshFlowFieldManager::ComputeLaneInsetCornerTarget(
         const Float2 &position,
         const Float2 &apex,
@@ -1306,7 +1324,6 @@ namespace rts
         int slot,
         int goal_triangle,
         const Float2 &goal_position,
-        bool goal_is_clamped,
         int group_count,
         bool is_refresh,
         vector<Agent> &agents,
@@ -1453,7 +1470,6 @@ namespace rts
         {
             flow_fields[slot].goal_triangle = goal_triangle;
             flow_fields[slot].goal_position = goal_position;
-            flow_fields[slot].goal_is_clamped = goal_is_clamped;
             flow_fields[slot].is_built_for_current_nav_mesh = true;
             flow_fields[slot].last_rebuilt_step = current_step;
             triangle_to_field_slot[goal_triangle] = slot;
@@ -1602,7 +1618,6 @@ namespace rts
 
         flow_fields[slot].goal_triangle = goal_triangle;
         flow_fields[slot].goal_position = goal_position;
-        flow_fields[slot].goal_is_clamped = goal_is_clamped;
         flow_fields[slot].is_built_for_current_nav_mesh = true;
         flow_fields[slot].last_rebuilt_step = current_step;
         triangle_to_field_slot[goal_triangle] = slot;
@@ -1875,7 +1890,6 @@ namespace rts
             if (t >= 0 && t < triangles_count)
             {
                 triangle_occupancy[t] = 0.0f;
-                triangle_congestion[t] = 0.0f;
             }
         }
         touched_triangles.clear();
@@ -1963,7 +1977,6 @@ namespace rts
             if (r >= 0 && r < macro_regions_count)
             {
                 macro_region_occupancy[r] = 0.0f;
-                macro_region_congestion[r] = 0.0f;
             }
         }
         touched_macro_regions.clear();
@@ -1976,7 +1989,6 @@ namespace rts
             float cong = MathUtils::min(
                 max_congestion_multiplier,
                 raw_density * congestion_weight * 2.0f);
-            triangle_congestion[t] = cong;
 
             if (diffused_touched_marks[t] == 0)
             {
@@ -2139,7 +2151,6 @@ namespace rts
             float raw_macro_cong = MathUtils::min(
                 max_congestion_multiplier,
                 raw_reg_density * congestion_weight * 2.0f);
-            macro_region_congestion[r] = raw_macro_cong;
 
             float prev_ms = GetDecayedMacroCongestion(r);
             float blended_m = prev_ms * 0.60f + raw_macro_cong * 0.40f;
@@ -2186,57 +2197,7 @@ namespace rts
             last_prepared_agents_count > 0 &&
             agents_count > last_prepared_agents_count)
         {
-            int prev_size = agent_cached_goal_valid.size();
-            goal_slot_by_agent.resize(agents_count);
-            agent_goal_triangle.resize(agents_count);
-            agent_own_goal_triangle.resize(agents_count);
-            agent_resolved_goal.resize(agents_count);
-            agent_goal_clamped.resize(agents_count);
-            agent_cached_dest_x.resize(agents_count);
-            agent_cached_dest_y.resize(agents_count);
-            agent_cached_goal_valid.resize(agents_count);
-            agent_cached_goal_triangle.resize(agents_count);
-            agent_cached_resolved_goal.resize(agents_count);
-            agent_cached_goal_clamped.resize(agents_count);
-            agent_was_flow_field.resize(agents_count);
-            agent_next_in_goal_group.resize(agents_count);
-            agent_next_in_dest_cell.resize(agents_count);
-            agent_meso_cache_tri.resize(agents_count);
-            agent_meso_cache_slot.resize(agents_count);
-            agent_meso_cache_rebuilt_step.resize(agents_count);
-            agent_meso_cache_valid.resize(agents_count);
-            agent_meso_cache_countdown.resize(agents_count);
-            agent_meso_cache_target.resize(agents_count);
-            agent_stuck_anchor_pos.resize(agents_count);
-            agent_stuck_steps.resize(agents_count);
-            agent_astar_fallback_until_step.resize(agents_count);
-
-            for (int k = prev_size; k < agents_count; k++)
-            {
-                goal_slot_by_agent[k] = -1;
-                agent_goal_triangle[k] = -1;
-                agent_own_goal_triangle[k] = -1;
-                agent_resolved_goal[k] = Float2(0.0f, 0.0f);
-                agent_goal_clamped[k] = 0;
-                agent_cached_dest_x[k] = 0.0f;
-                agent_cached_dest_y[k] = 0.0f;
-                agent_cached_goal_valid[k] = 0;
-                agent_cached_goal_triangle[k] = -1;
-                agent_cached_resolved_goal[k] = Float2(0.0f, 0.0f);
-                agent_cached_goal_clamped[k] = 0;
-                agent_was_flow_field[k] = 0;
-                agent_next_in_goal_group[k] = -1;
-                agent_next_in_dest_cell[k] = -1;
-                agent_meso_cache_tri[k] = -1;
-                agent_meso_cache_slot[k] = -1;
-                agent_meso_cache_rebuilt_step[k] = -1;
-                agent_meso_cache_valid[k] = 0;
-                agent_meso_cache_countdown[k] = 0;
-                agent_meso_cache_target[k] = Float2(0.0f, 0.0f);
-                agent_stuck_anchor_pos[k] = Float2(0.0f, 0.0f);
-                agent_stuck_steps[k] = 0;
-                agent_astar_fallback_until_step[k] = 0;
-            }
+            EnsureAgentCapacity(agents_count);
             last_prepared_agents_count = agents_count;
         }
 
@@ -2558,53 +2519,7 @@ namespace rts
         last_macro_discovery_step = current_step;
         last_prepared_agents_count = agents_count;
 
-        int prev_agents_count = agent_cached_goal_valid.size();
-
-        goal_slot_by_agent.resize(agents_count);
-        agent_goal_triangle.resize(agents_count);
-        agent_own_goal_triangle.resize(agents_count);
-        agent_resolved_goal.resize(agents_count);
-        agent_goal_clamped.resize(agents_count);
-        agent_cached_dest_x.resize(agents_count);
-        agent_cached_dest_y.resize(agents_count);
-        agent_cached_goal_valid.resize(agents_count);
-        agent_cached_goal_triangle.resize(agents_count);
-        agent_cached_resolved_goal.resize(agents_count);
-        agent_cached_goal_clamped.resize(agents_count);
-        agent_was_flow_field.resize(agents_count);
-        agent_next_in_goal_group.resize(agents_count);
-        agent_next_in_dest_cell.resize(agents_count);
-        agent_meso_cache_tri.resize(agents_count);
-        agent_meso_cache_slot.resize(agents_count);
-        agent_meso_cache_rebuilt_step.resize(agents_count);
-        agent_meso_cache_valid.resize(agents_count);
-        agent_meso_cache_countdown.resize(agents_count);
-        agent_meso_cache_target.resize(agents_count);
-        agent_stuck_anchor_pos.resize(agents_count);
-        agent_stuck_steps.resize(agents_count);
-        agent_astar_fallback_until_step.resize(agents_count);
-
-        for (int k = prev_agents_count; k < agents_count; k++)
-        {
-            goal_slot_by_agent[k] = -1;
-            agent_cached_dest_x[k] = 0.0f;
-            agent_cached_dest_y[k] = 0.0f;
-            agent_cached_goal_valid[k] = 0;
-            agent_cached_goal_triangle[k] = -1;
-            agent_cached_resolved_goal[k] = Float2(0.0f, 0.0f);
-            agent_cached_goal_clamped[k] = 0;
-            agent_was_flow_field[k] = 0;
-            agent_next_in_dest_cell[k] = -1;
-            agent_meso_cache_tri[k] = -1;
-            agent_meso_cache_slot[k] = -1;
-            agent_meso_cache_rebuilt_step[k] = -1;
-            agent_meso_cache_valid[k] = 0;
-            agent_meso_cache_countdown[k] = 0;
-            agent_meso_cache_target[k] = Float2(0.0f, 0.0f);
-            agent_stuck_anchor_pos[k] = Float2(0.0f, 0.0f);
-            agent_stuck_steps[k] = 0;
-            agent_astar_fallback_until_step[k] = 0;
-        }
+        EnsureAgentCapacity(agents_count);
 
         if (nav_mesh_changed || agent_indices_shifted)
         {
@@ -3168,7 +3083,7 @@ namespace rts
                                 congestion_ready = true;
                             }
                             int rep = goal_triangle_representative_agent[gt];
-                            BuildFlowField(slot, gt, agent_resolved_goal[rep], agent_goal_clamped[rep] != 0, group_count, true, agents, nav_mesh);
+                            BuildFlowField(slot, gt, agent_resolved_goal[rep], group_count, true, agents, nav_mesh);
                             flow_fields[slot].last_used_step = current_step;
                             flow_fields[slot].active_agents_count = group_count;
                             new_builds++;
@@ -3217,7 +3132,7 @@ namespace rts
                         else
                         {
                             int rep = goal_triangle_representative_agent[gt];
-                            BuildFlowField(slot, gt, agent_resolved_goal[rep], agent_goal_clamped[rep] != 0, group_count, true, agents, nav_mesh);
+                            BuildFlowField(slot, gt, agent_resolved_goal[rep], group_count, true, agents, nav_mesh);
                             flow_fields[slot].last_used_step = current_step;
                             flow_fields[slot].active_agents_count = group_count;
                             refresh_builds++;
@@ -3271,7 +3186,7 @@ namespace rts
                             congestion_ready = true;
                         }
                         int rep = goal_triangle_representative_agent[gt];
-                        BuildFlowField(best_slot, gt, agent_resolved_goal[rep], agent_goal_clamped[rep] != 0, group_count, false, agents, nav_mesh);
+                        BuildFlowField(best_slot, gt, agent_resolved_goal[rep], group_count, false, agents, nav_mesh);
                         flow_fields[best_slot].last_used_step = current_step;
                         flow_fields[best_slot].active_agents_count = group_count;
                         new_builds++;
@@ -3327,6 +3242,335 @@ namespace rts
         }
     }
 
+    bool NavMeshFlowFieldManager::ResolveTriangleForSteer(
+        int agent_index,
+        int slot,
+        const Float2 &position,
+        int triangles_count,
+        int fallback_steps,
+        bool reset_stuck_on_fallback,
+        int &in_out_cur_tri,
+        Agent &agent,
+        NavMesh &nav_mesh,
+        bool &out_return_centroid,
+        Float2 &out_centroid_target,
+        bool &out_request_astar_fallback)
+    {
+        out_return_centroid = false;
+        out_centroid_target = Float2(0.0f, 0.0f);
+        out_request_astar_fallback = false;
+        int prev_cur_tri = in_out_cur_tri;
+        bool cur_tri_valid =
+            in_out_cur_tri >= 0 &&
+            in_out_cur_tri < triangles_count &&
+            nav_mesh.trianglesWalkability[in_out_cur_tri] == -1 &&
+            nav_mesh.IsPointStrictlyInsideTriangle(position, in_out_cur_tri);
+        if (!cur_tri_valid)
+        {
+            int found_tri = nav_mesh.FindWalkableTriangleForPoint(position);
+            if (found_tri >= 0 && found_tri < triangles_count)
+            {
+                in_out_cur_tri = found_tri;
+                agent.current_triangle = in_out_cur_tri;
+            }
+            else if (prev_cur_tri >= 0 &&
+                     prev_cur_tri < triangles_count &&
+                     nav_mesh.trianglesWalkability[prev_cur_tri] == -1 &&
+                     flow_fields[slot].IsTriangleCovered(prev_cur_tri))
+            {
+                out_return_centroid = true;
+                out_centroid_target = ComputeTriangleCentroid(prev_cur_tri, nav_mesh);
+                return false;
+            }
+            else
+            {
+                in_out_cur_tri = found_tri;
+                agent.current_triangle = in_out_cur_tri;
+            }
+        }
+        if (in_out_cur_tri < 0 || in_out_cur_tri >= triangles_count || !flow_fields[slot].IsTriangleCovered(in_out_cur_tri))
+        {
+            if (agent_index >= 0 && agent_index < (int)agent_astar_fallback_until_step.size())
+            {
+                agent_astar_fallback_until_step[agent_index] = current_step + fallback_steps;
+            }
+            if (reset_stuck_on_fallback && agent_index >= 0 && agent_index < (int)agent_stuck_steps.size())
+            {
+                agent_stuck_steps[agent_index] = 0;
+            }
+            out_request_astar_fallback = true;
+            return false;
+        }
+        return true;
+    }
+
+    void NavMeshFlowFieldManager::RunFlowFieldFunnel(
+        int slot,
+        int cur_tri,
+        int own_goal_tri,
+        const Float2 &start_pos,
+        const Float2 &final_goal,
+        const NavMesh &nav_mesh,
+        bool stop_at_first_corner,
+        int max_hops,
+        int max_loop_iters,
+        int max_waypoints,
+        bool &out_has_result,
+        Float2 &out_first_target,
+        Float2 &out_apex,
+        bool &out_has_left,
+        bool &out_has_right,
+        int &out_left_vertex,
+        int &out_right_vertex,
+        int &out_left_other_vertex,
+        int &out_right_other_vertex,
+        Float2 &out_funnel_left,
+        Float2 &out_funnel_right,
+        bool &out_has_last_portal,
+        Float2 &out_last_portal_left,
+        Float2 &out_last_portal_right,
+        bool &out_reached_goal_in_funnel,
+        Float2 &out_end_target,
+        vector<Float2> &out_waypoints) const
+    {
+        int delaunator_triangles_count = nav_mesh.delaunator.triangles.size();
+        int points_count = nav_mesh.allPoints.size();
+        int vertex_flags_count = vertex_is_obstacle_corner.size();
+
+        Float2 apex = start_pos;
+        Float2 prev_emitted = start_pos;
+        bool has_left = false;
+        bool has_right = false;
+        int left_vertex = -1;
+        int right_vertex = -1;
+        int left_other_vertex = -1;
+        int right_other_vertex = -1;
+        int left_next_tri = -1;
+        int right_next_tri = -1;
+        Float2 funnel_left = start_pos;
+        Float2 funnel_right = start_pos;
+
+        bool has_last_portal = false;
+        Float2 last_portal_left = start_pos;
+        Float2 last_portal_right = start_pos;
+        bool reached_goal_in_funnel = false;
+        Float2 end_target = final_goal;
+        Float2 result_target = final_goal;
+        bool has_result = false;
+        int walk_tri = cur_tri;
+        int forward_hops = 0;
+
+        for (int iter = 0; iter < max_loop_iters; iter++)
+        {
+            if (!stop_at_first_corner && (int)out_waypoints.size() >= max_waypoints)
+            {
+                break;
+            }
+            if (walk_tri == own_goal_tri)
+            {
+                if (stop_at_first_corner)
+                {
+                    end_target = final_goal;
+                    reached_goal_in_funnel = true;
+                }
+                break;
+            }
+
+            if ((stop_at_first_corner && forward_hops >= max_hops) ||
+                !flow_fields[slot].IsTriangleCovered(walk_tri))
+            {
+                break;
+            }
+
+            int exit_halfedge = flow_fields[slot].triangle_next_halfedge[walk_tri];
+            int next_tri = flow_fields[slot].triangle_next_triangle[walk_tri];
+            if (exit_halfedge < 0 || next_tri < 0)
+            {
+                if (stop_at_first_corner)
+                {
+                    end_target = final_goal;
+                    reached_goal_in_funnel = true;
+                }
+                break;
+            }
+
+            if (stop_at_first_corner)
+            {
+                end_target = flow_fields[slot].triangle_portal_point[walk_tri];
+            }
+
+            int next_half = Delaunator::NextHalfedge(exit_halfedge);
+            int third_half = Delaunator::NextHalfedge(next_half);
+            if (exit_halfedge >= delaunator_triangles_count ||
+                next_half >= delaunator_triangles_count ||
+                third_half >= delaunator_triangles_count)
+            {
+                break;
+            }
+
+            int p = nav_mesh.delaunator.triangles[exit_halfedge];
+            int q = nav_mesh.delaunator.triangles[next_half];
+            int third = nav_mesh.delaunator.triangles[third_half];
+            if (p < 0 || p >= points_count || q < 0 || q >= points_count || third < 0 || third >= points_count)
+            {
+                break;
+            }
+
+            Float2 point_p = nav_mesh.allPoints[p];
+            Float2 point_q = nav_mesh.allPoints[q];
+            Float2 point_third = nav_mesh.allPoints[third];
+
+            float orient_pq = (point_p - point_third).cross(point_q - point_third);
+            if (orient_pq == 0.0f)
+            {
+                break;
+            }
+
+            int cur_left_v = p;
+            int cur_right_v = q;
+            Float2 cur_left_pos = point_p;
+            Float2 cur_right_pos = point_q;
+            if (orient_pq < 0.0f)
+            {
+                cur_left_v = q;
+                cur_right_v = p;
+                cur_left_pos = point_q;
+                cur_right_pos = point_p;
+            }
+
+            has_last_portal = true;
+            last_portal_left = cur_left_pos;
+            last_portal_right = cur_right_pos;
+
+            bool apex_rebased = false;
+            bool right_tightening = (!has_right) || (Orient2D(apex, funnel_right, cur_right_pos) <= 0.0f);
+            if (right_tightening)
+            {
+                bool same_as_left = has_left && (cur_right_v == left_vertex);
+                if (!has_left || same_as_left || Orient2D(apex, funnel_left, cur_right_pos) >= 0.0f)
+                {
+                    has_right = true;
+                    right_vertex = cur_right_v;
+                    right_other_vertex = cur_left_v;
+                    right_next_tri = next_tri;
+                    funnel_right = cur_right_pos;
+                }
+                else
+                {
+                    bool left_is_obstacle =
+                        (left_vertex < 0 || left_vertex >= vertex_flags_count || vertex_is_obstacle_corner[left_vertex] != 0);
+                    Float2 corner_target = ComputeLaneInsetCornerTarget(
+                        stop_at_first_corner ? start_pos : prev_emitted,
+                        apex,
+                        funnel_left,
+                        left_other_vertex,
+                        left_is_obstacle,
+                        has_right,
+                        funnel_right,
+                        true,
+                        nav_mesh);
+
+                    if (stop_at_first_corner)
+                    {
+                        if ((corner_target - start_pos).length_squared() > 0.01f)
+                        {
+                            result_target = corner_target;
+                            has_result = true;
+                            break;
+                        }
+                    }
+                    else if ((corner_target - prev_emitted).length_squared() > 0.01f)
+                    {
+                        out_waypoints.push_back(corner_target);
+                        prev_emitted = corner_target;
+                    }
+
+                    apex = funnel_left;
+                    has_left = false;
+                    has_right = false;
+                    walk_tri = left_next_tri;
+                    apex_rebased = true;
+                }
+            }
+
+            if (!apex_rebased)
+            {
+                bool left_tightening = (!has_left) || (Orient2D(apex, funnel_left, cur_left_pos) >= 0.0f);
+                if (left_tightening)
+                {
+                    bool same_as_right = has_right && (cur_left_v == right_vertex);
+                    if (!has_right || same_as_right || Orient2D(apex, funnel_right, cur_left_pos) <= 0.0f)
+                    {
+                        has_left = true;
+                        left_vertex = cur_left_v;
+                        left_other_vertex = cur_right_v;
+                        left_next_tri = next_tri;
+                        funnel_left = cur_left_pos;
+                    }
+                    else
+                    {
+                        bool right_is_obstacle =
+                            (right_vertex < 0 || right_vertex >= vertex_flags_count || vertex_is_obstacle_corner[right_vertex] != 0);
+                        Float2 corner_target = ComputeLaneInsetCornerTarget(
+                            stop_at_first_corner ? start_pos : prev_emitted,
+                            apex,
+                            funnel_right,
+                            right_other_vertex,
+                            right_is_obstacle,
+                            has_left,
+                            funnel_left,
+                            false,
+                            nav_mesh);
+
+                        if (stop_at_first_corner)
+                        {
+                            if ((corner_target - start_pos).length_squared() > 0.01f)
+                            {
+                                result_target = corner_target;
+                                has_result = true;
+                                break;
+                            }
+                        }
+                        else if ((corner_target - prev_emitted).length_squared() > 0.01f)
+                        {
+                            out_waypoints.push_back(corner_target);
+                            prev_emitted = corner_target;
+                        }
+
+                        apex = funnel_right;
+                        has_left = false;
+                        has_right = false;
+                        walk_tri = right_next_tri;
+                        apex_rebased = true;
+                    }
+                }
+            }
+
+            if (!apex_rebased)
+            {
+                walk_tri = next_tri;
+                forward_hops++;
+            }
+        }
+
+        out_has_result = has_result;
+        out_first_target = result_target;
+        out_apex = apex;
+        out_has_left = has_left;
+        out_has_right = has_right;
+        out_left_vertex = left_vertex;
+        out_right_vertex = right_vertex;
+        out_left_other_vertex = left_other_vertex;
+        out_right_other_vertex = right_other_vertex;
+        out_funnel_left = funnel_left;
+        out_funnel_right = funnel_right;
+        out_has_last_portal = has_last_portal;
+        out_last_portal_left = last_portal_left;
+        out_last_portal_right = last_portal_right;
+        out_reached_goal_in_funnel = reached_goal_in_funnel;
+        out_end_target = end_target;
+    }
+
     Float2 NavMeshFlowFieldManager::ComputeMesoSteerTarget(
         int agent_index,
         const Float2 &position,
@@ -3355,46 +3599,29 @@ namespace rts
 
         if (agent.wall_contact_steps >= 2)
         {
-            int prev_cur_tri = cur_tri;
-            bool cur_tri_valid =
-                cur_tri >= 0 &&
-                cur_tri < triangles_count &&
-                nav_mesh.trianglesWalkability[cur_tri] == -1 &&
-                nav_mesh.IsPointStrictlyInsideTriangle(position, cur_tri);
-            if (!cur_tri_valid)
+            bool return_centroid = false;
+            Float2 centroid_target = Float2(0.0f, 0.0f);
+            bool request_fallback = false;
+            if (!ResolveTriangleForSteer(
+                    agent_index,
+                    slot,
+                    position,
+                    triangles_count,
+                    120,
+                    true,
+                    cur_tri,
+                    agent,
+                    nav_mesh,
+                    return_centroid,
+                    centroid_target,
+                    request_fallback))
             {
-                int found_tri = nav_mesh.FindWalkableTriangleForPoint(position);
-                if (found_tri >= 0 && found_tri < triangles_count)
-                {
-                    cur_tri = found_tri;
-                    agent.current_triangle = cur_tri;
-                }
-                else if (prev_cur_tri >= 0 &&
-                         prev_cur_tri < triangles_count &&
-                         nav_mesh.trianglesWalkability[prev_cur_tri] == -1 &&
-                         flow_fields[slot].IsTriangleCovered(prev_cur_tri))
-                {
-                    agent_meso_cache_countdown[agent_index] = 0;
-                    return ComputeTriangleCentroid(prev_cur_tri, nav_mesh);
-                }
-                else
-                {
-                    cur_tri = found_tri;
-                    agent.current_triangle = cur_tri;
-                }
-            }
-            if (cur_tri < 0 || cur_tri >= triangles_count || !flow_fields[slot].IsTriangleCovered(cur_tri))
-            {
-                if (agent_index >= 0 && agent_index < (int)agent_astar_fallback_until_step.size())
-                {
-                    agent_astar_fallback_until_step[agent_index] = current_step + 120;
-                }
-                if (agent_index >= 0 && agent_index < (int)agent_stuck_steps.size())
-                {
-                    agent_stuck_steps[agent_index] = 0;
-                }
                 agent_meso_cache_countdown[agent_index] = 0;
-                out_request_astar_fallback = true;
+                if (return_centroid)
+                {
+                    return centroid_target;
+                }
+                out_request_astar_fallback = request_fallback;
                 return final_goal;
             }
         }
@@ -3436,38 +3663,28 @@ namespace rts
                 ((agent.wall_contact_steps > 0 && stuck >= 30) || stuck >= 90))
             {
                 agent_meso_cache_countdown[agent_index] = 0;
-                int prev_cur_tri = cur_tri;
-                bool tri_valid =
-                    cur_tri >= 0 &&
-                    cur_tri < triangles_count &&
-                    nav_mesh.trianglesWalkability[cur_tri] == -1 &&
-                    nav_mesh.IsPointStrictlyInsideTriangle(position, cur_tri);
-                if (!tri_valid)
+                bool return_centroid = false;
+                Float2 centroid_target = Float2(0.0f, 0.0f);
+                bool request_fallback = false;
+                if (!ResolveTriangleForSteer(
+                        agent_index,
+                        slot,
+                        position,
+                        triangles_count,
+                        180,
+                        true,
+                        cur_tri,
+                        agent,
+                        nav_mesh,
+                        return_centroid,
+                        centroid_target,
+                        request_fallback))
                 {
-                    int found_tri = nav_mesh.FindWalkableTriangleForPoint(position);
-                    if (found_tri >= 0 && found_tri < triangles_count)
+                    if (return_centroid)
                     {
-                        cur_tri = found_tri;
-                        agent.current_triangle = cur_tri;
+                        return centroid_target;
                     }
-                    else if (prev_cur_tri >= 0 &&
-                             prev_cur_tri < triangles_count &&
-                             nav_mesh.trianglesWalkability[prev_cur_tri] == -1 &&
-                             flow_fields[slot].IsTriangleCovered(prev_cur_tri))
-                    {
-                        return ComputeTriangleCentroid(prev_cur_tri, nav_mesh);
-                    }
-                    else
-                    {
-                        cur_tri = found_tri;
-                        agent.current_triangle = cur_tri;
-                    }
-                }
-                if (cur_tri < 0 || cur_tri >= triangles_count || !flow_fields[slot].IsTriangleCovered(cur_tri))
-                {
-                    agent_stuck_steps[agent_index] = 0;
-                    agent_astar_fallback_until_step[agent_index] = current_step + 180;
-                    out_request_astar_fallback = true;
+                    out_request_astar_fallback = request_fallback;
                     return final_goal;
                 }
 
@@ -3610,183 +3827,46 @@ namespace rts
         int right_vertex = -1;
         int left_other_vertex = -1;
         int right_other_vertex = -1;
-        int left_next_tri = -1;
-        int right_next_tri = -1;
         Float2 funnel_left = position;
         Float2 funnel_right = position;
-
         bool has_last_portal = false;
         Float2 last_portal_left = position;
         Float2 last_portal_right = position;
         bool reached_goal_in_funnel = false;
-
-        int walk_tri = cur_tri;
         Float2 end_target = final_goal;
         Float2 result_target = final_goal;
         bool has_result = false;
-        int forward_hops = 0;
         int vertex_flags_count = vertex_is_obstacle_corner.size();
-        const int max_hops = 24;
-        const int max_loop_iters = 48;
+        vector<Float2> unused_waypoints;
 
-        for (int iter = 0; iter < max_loop_iters; iter++)
-        {
-            if (walk_tri == own_goal_tri)
-            {
-                end_target = final_goal;
-                reached_goal_in_funnel = true;
-                break;
-            }
-
-            if (forward_hops >= max_hops || !flow_fields[slot].IsTriangleCovered(walk_tri))
-            {
-                break;
-            }
-
-            int exit_halfedge = flow_fields[slot].triangle_next_halfedge[walk_tri];
-            int next_tri = flow_fields[slot].triangle_next_triangle[walk_tri];
-            if (exit_halfedge < 0 || next_tri < 0)
-            {
-                end_target = final_goal;
-                reached_goal_in_funnel = true;
-                break;
-            }
-
-            end_target = flow_fields[slot].triangle_portal_point[walk_tri];
-
-            int next_half = Delaunator::NextHalfedge(exit_halfedge);
-            int third_half = Delaunator::NextHalfedge(next_half);
-            if (exit_halfedge >= delaunator_triangles_count ||
-                next_half >= delaunator_triangles_count ||
-                third_half >= delaunator_triangles_count)
-            {
-                break;
-            }
-
-            int p = nav_mesh.delaunator.triangles[exit_halfedge];
-            int q = nav_mesh.delaunator.triangles[next_half];
-            int third = nav_mesh.delaunator.triangles[third_half];
-
-            Float2 point_p = nav_mesh.allPoints[p];
-            Float2 point_q = nav_mesh.allPoints[q];
-            Float2 point_third = nav_mesh.allPoints[third];
-
-            float orient_pq = (point_p - point_third).cross(point_q - point_third);
-            if (orient_pq == 0.0f)
-            {
-                break;
-            }
-
-            int cur_left_v = p;
-            int cur_right_v = q;
-            Float2 cur_left_pos = point_p;
-            Float2 cur_right_pos = point_q;
-            if (orient_pq < 0.0f)
-            {
-                cur_left_v = q;
-                cur_right_v = p;
-                cur_left_pos = point_q;
-                cur_right_pos = point_p;
-            }
-
-            has_last_portal = true;
-            last_portal_left = cur_left_pos;
-            last_portal_right = cur_right_pos;
-
-            bool apex_rebased = false;
-            bool right_tightening = (!has_right) || (Orient2D(apex, funnel_right, cur_right_pos) <= 0.0f);
-            if (right_tightening)
-            {
-                bool same_as_left = has_left && (cur_right_v == left_vertex);
-                if (!has_left || same_as_left || Orient2D(apex, funnel_left, cur_right_pos) >= 0.0f)
-                {
-                    has_right = true;
-                    right_vertex = cur_right_v;
-                    right_other_vertex = cur_left_v;
-                    right_next_tri = next_tri;
-                    funnel_right = cur_right_pos;
-                }
-                else
-                {
-                    bool left_is_obstacle =
-                        (left_vertex < 0 || left_vertex >= vertex_flags_count || vertex_is_obstacle_corner[left_vertex] != 0);
-                    Float2 corner_target = ComputeLaneInsetCornerTarget(
-                        position,
-                        apex,
-                        funnel_left,
-                        left_other_vertex,
-                        left_is_obstacle,
-                        has_right,
-                        funnel_right,
-                        true,
-                        nav_mesh);
-
-                    if ((corner_target - position).length_squared() > 0.01f)
-                    {
-                        result_target = corner_target;
-                        has_result = true;
-                        break;
-                    }
-
-                    apex = funnel_left;
-                    has_left = false;
-                    has_right = false;
-                    walk_tri = left_next_tri;
-                    apex_rebased = true;
-                }
-            }
-
-            if (!apex_rebased)
-            {
-                bool left_tightening = (!has_left) || (Orient2D(apex, funnel_left, cur_left_pos) >= 0.0f);
-                if (left_tightening)
-                {
-                    bool same_as_right = has_right && (cur_left_v == right_vertex);
-                    if (!has_right || same_as_right || Orient2D(apex, funnel_right, cur_left_pos) <= 0.0f)
-                    {
-                        has_left = true;
-                        left_vertex = cur_left_v;
-                        left_other_vertex = cur_right_v;
-                        left_next_tri = next_tri;
-                        funnel_left = cur_left_pos;
-                    }
-                    else
-                    {
-                        bool right_is_obstacle =
-                            (right_vertex < 0 || right_vertex >= vertex_flags_count || vertex_is_obstacle_corner[right_vertex] != 0);
-                        Float2 corner_target = ComputeLaneInsetCornerTarget(
-                            position,
-                            apex,
-                            funnel_right,
-                            right_other_vertex,
-                            right_is_obstacle,
-                            has_left,
-                            funnel_left,
-                            false,
-                            nav_mesh);
-
-                        if ((corner_target - position).length_squared() > 0.01f)
-                        {
-                            result_target = corner_target;
-                            has_result = true;
-                            break;
-                        }
-
-                        apex = funnel_right;
-                        has_left = false;
-                        has_right = false;
-                        walk_tri = right_next_tri;
-                        apex_rebased = true;
-                    }
-                }
-            }
-
-            if (!apex_rebased)
-            {
-                walk_tri = next_tri;
-                forward_hops++;
-            }
-        }
+        RunFlowFieldFunnel(
+            slot,
+            cur_tri,
+            own_goal_tri,
+            position,
+            final_goal,
+            nav_mesh,
+            true,
+            24,
+            48,
+            0,
+            has_result,
+            result_target,
+            apex,
+            has_left,
+            has_right,
+            left_vertex,
+            right_vertex,
+            left_other_vertex,
+            right_other_vertex,
+            funnel_left,
+            funnel_right,
+            has_last_portal,
+            last_portal_left,
+            last_portal_right,
+            reached_goal_in_funnel,
+            end_target,
+            unused_waypoints);
 
         if (!has_result && !reached_goal_in_funnel && has_last_portal)
         {
@@ -3986,173 +4066,56 @@ namespace rts
             return false;
         }
 
-        int delaunator_triangles_count = nav_mesh.delaunator.triangles.size();
-        int points_count = nav_mesh.allPoints.size();
         int vertex_flags_count = vertex_is_obstacle_corner.size();
+        const int max_waypoints = 64;
 
         Float2 apex = position;
-        Float2 prev_emitted = position;
         bool has_left = false;
         bool has_right = false;
         int left_vertex = -1;
         int right_vertex = -1;
         int left_other_vertex = -1;
         int right_other_vertex = -1;
-        int left_next_tri = -1;
-        int right_next_tri = -1;
         Float2 funnel_left = position;
         Float2 funnel_right = position;
+        bool has_last_portal = false;
+        Float2 last_portal_left = position;
+        Float2 last_portal_right = position;
+        bool reached_goal_in_funnel = false;
+        Float2 end_target = final_goal;
+        Float2 first_target = final_goal;
+        bool has_result = false;
 
-        int walk_tri = cur_tri;
-        const int max_trace_iters = 512;
-        const int max_waypoints = 64;
+        RunFlowFieldFunnel(
+            slot,
+            cur_tri,
+            own_goal_tri,
+            position,
+            final_goal,
+            nav_mesh,
+            false,
+            0,
+            512,
+            max_waypoints,
+            has_result,
+            first_target,
+            apex,
+            has_left,
+            has_right,
+            left_vertex,
+            right_vertex,
+            left_other_vertex,
+            right_other_vertex,
+            funnel_left,
+            funnel_right,
+            has_last_portal,
+            last_portal_left,
+            last_portal_right,
+            reached_goal_in_funnel,
+            end_target,
+            out_waypoints);
 
-        for (int iter = 0; iter < max_trace_iters; iter++)
-        {
-            if ((int)out_waypoints.size() >= max_waypoints)
-            {
-                break;
-            }
-            if (walk_tri == own_goal_tri || !flow_fields[slot].IsTriangleCovered(walk_tri))
-            {
-                break;
-            }
-
-            int exit_halfedge = flow_fields[slot].triangle_next_halfedge[walk_tri];
-            int next_tri = flow_fields[slot].triangle_next_triangle[walk_tri];
-            if (exit_halfedge < 0 || next_tri < 0)
-            {
-                break;
-            }
-
-            int next_half = Delaunator::NextHalfedge(exit_halfedge);
-            int third_half = Delaunator::NextHalfedge(next_half);
-            if (exit_halfedge >= delaunator_triangles_count ||
-                next_half >= delaunator_triangles_count ||
-                third_half >= delaunator_triangles_count)
-            {
-                break;
-            }
-
-            int p = nav_mesh.delaunator.triangles[exit_halfedge];
-            int q = nav_mesh.delaunator.triangles[next_half];
-            int third = nav_mesh.delaunator.triangles[third_half];
-            if (p < 0 || p >= points_count || q < 0 || q >= points_count || third < 0 || third >= points_count)
-            {
-                break;
-            }
-
-            Float2 point_p = nav_mesh.allPoints[p];
-            Float2 point_q = nav_mesh.allPoints[q];
-            Float2 point_third = nav_mesh.allPoints[third];
-
-            float orient_pq = (point_p - point_third).cross(point_q - point_third);
-            if (orient_pq == 0.0f)
-            {
-                break;
-            }
-
-            int cur_left_v = p;
-            int cur_right_v = q;
-            Float2 cur_left_pos = point_p;
-            Float2 cur_right_pos = point_q;
-            if (orient_pq < 0.0f)
-            {
-                cur_left_v = q;
-                cur_right_v = p;
-                cur_left_pos = point_q;
-                cur_right_pos = point_p;
-            }
-
-            bool apex_rebased = false;
-            bool right_tightening = (!has_right) || (Orient2D(apex, funnel_right, cur_right_pos) <= 0.0f);
-            if (right_tightening)
-            {
-                bool same_as_left = has_left && (cur_right_v == left_vertex);
-                if (!has_left || same_as_left || Orient2D(apex, funnel_left, cur_right_pos) >= 0.0f)
-                {
-                    has_right = true;
-                    right_vertex = cur_right_v;
-                    right_other_vertex = cur_left_v;
-                    right_next_tri = next_tri;
-                    funnel_right = cur_right_pos;
-                }
-                else
-                {
-                    bool left_is_obstacle =
-                        (left_vertex < 0 || left_vertex >= vertex_flags_count || vertex_is_obstacle_corner[left_vertex] != 0);
-                    Float2 corner_target = ComputeLaneInsetCornerTarget(
-                        prev_emitted,
-                        apex,
-                        funnel_left,
-                        left_other_vertex,
-                        left_is_obstacle,
-                        has_right,
-                        funnel_right,
-                        true,
-                        nav_mesh);
-                    if ((corner_target - prev_emitted).length_squared() > 0.01f)
-                    {
-                        out_waypoints.push_back(corner_target);
-                        prev_emitted = corner_target;
-                    }
-
-                    apex = funnel_left;
-                    has_left = false;
-                    has_right = false;
-                    walk_tri = left_next_tri;
-                    apex_rebased = true;
-                }
-            }
-
-            if (!apex_rebased)
-            {
-                bool left_tightening = (!has_left) || (Orient2D(apex, funnel_left, cur_left_pos) >= 0.0f);
-                if (left_tightening)
-                {
-                    bool same_as_right = has_right && (cur_left_v == right_vertex);
-                    if (!has_right || same_as_right || Orient2D(apex, funnel_right, cur_left_pos) <= 0.0f)
-                    {
-                        has_left = true;
-                        left_vertex = cur_left_v;
-                        left_other_vertex = cur_right_v;
-                        left_next_tri = next_tri;
-                        funnel_left = cur_left_pos;
-                    }
-                    else
-                    {
-                        bool right_is_obstacle =
-                            (right_vertex < 0 || right_vertex >= vertex_flags_count || vertex_is_obstacle_corner[right_vertex] != 0);
-                        Float2 corner_target = ComputeLaneInsetCornerTarget(
-                            prev_emitted,
-                            apex,
-                            funnel_right,
-                            right_other_vertex,
-                            right_is_obstacle,
-                            has_left,
-                            funnel_left,
-                            false,
-                            nav_mesh);
-                        if ((corner_target - prev_emitted).length_squared() > 0.01f)
-                        {
-                            out_waypoints.push_back(corner_target);
-                            prev_emitted = corner_target;
-                        }
-
-                        apex = funnel_right;
-                        has_left = false;
-                        has_right = false;
-                        walk_tri = right_next_tri;
-                        apex_rebased = true;
-                    }
-                }
-            }
-
-            if (!apex_rebased)
-            {
-                walk_tri = next_tri;
-            }
-        }
+        Float2 prev_emitted = out_waypoints.size() > 0 ? out_waypoints[out_waypoints.size() - 1] : position;
 
         if ((int)out_waypoints.size() < max_waypoints)
         {

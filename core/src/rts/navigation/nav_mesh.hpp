@@ -11,6 +11,7 @@
 #include "get_nearest_walkable_position_result.hpp"
 #include "triangulation_grid_search.hpp"
 #include "nav_mesh_builder_mode.hpp"
+#include "nav_mesh_profile_timings.hpp"
 #include "nav_mesh_builders/legacy_nav_mesh_builder.hpp"
 #include "nav_mesh_builders/fixed_point_grid_nav_mesh_builder.hpp"
 #include "nav_mesh_builders/tiled_fixed_point_nav_mesh_builder.hpp"
@@ -26,7 +27,6 @@ namespace rts
 
         vector<Float2> allPoints;
         vector<DelaunatorTriangle> allTriangles;
-        vector<Aabb> allTriangleBounds;
         vector<Float2> allTriangleCentroids;
         vector<DelaunatorEdge> allEdges;
         vector<float> triangle_coords;
@@ -80,6 +80,8 @@ namespace rts
         vector<int> hull_he_p;
         vector<int> hull_he_q;
         vector<vector<int>> vertex_hull_halfedges;
+        bool collect_profile_timings;
+        NavMeshProfileTimings last_profile_timings;
 
         NavMesh();
         void InvalidateStaticObstacleCache();
@@ -98,7 +100,13 @@ namespace rts
         void UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason);
         void FindWalkableTriangles(vector<Obstacle> &obstacles);
         void CalculateSizeOfSmallestHullEdge();
-        void CalculateTriangleBounds();
+        void CalculateTriangleCoords();
+        void FinalizeTiledBuild();
+        void FinalizeNonTiledBuild(
+            vector<Obstacle> &obstacles,
+            bool build_search_and_visited,
+            bool reset_agent_triangle_cache,
+            bool clear_obstacle_intersections);
         void CalculateTriangleCentroidsArrayOnly();
         void CreateTriangulationSearch();
         void CalculateEdgesAroundPointsMap();

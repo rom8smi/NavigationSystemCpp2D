@@ -103,40 +103,13 @@ namespace rts
         NavigationSystem &navigation_system,
         const string &p_reason)
     {
+        (void)p_reason;
         if (navigation_system.nav_mesh_build_count != last_observed_nav_mesh_build_count)
         {
             last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
-            if (enable_nav_mesh)
+            if (enable_nav_mesh && navigation_system.navMesh.last_profile_timings.has_sample)
             {
-                vector<Obstacle> obstacles_copy = navigation_system.obstacles;
-                Aabb bounds_copy = navigation_system.paddedWorldBounds;
-                scratch_nav_mesh.builder_mode = navigation_system.navMesh.builder_mode;
-                scratch_nav_mesh.SetStaticObstaclesCount(navigation_system.navMesh.static_obstacles_count);
-                if (navigation_system.navMesh.tiled_fixed_point_builder.streaming_enabled)
-                {
-                    if (!scratch_nav_mesh.tiled_fixed_point_builder.streaming_enabled ||
-                        scratch_nav_mesh.tiled_fixed_point_builder.streaming_tile_size !=
-                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_size ||
-                        scratch_nav_mesh.tiled_fixed_point_builder.streaming_tile_cols !=
-                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_cols ||
-                        scratch_nav_mesh.tiled_fixed_point_builder.streaming_tile_rows !=
-                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_rows)
-                    {
-                        Float2 bounds_center = Float2(
-                            0.5f * (bounds_copy.minX + bounds_copy.maxX),
-                            0.5f * (bounds_copy.minY + bounds_copy.maxY));
-                        scratch_nav_mesh.ConfigureStreamingTileGrid(
-                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_size,
-                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_cols,
-                            navigation_system.navMesh.tiled_fixed_point_builder.streaming_tile_rows,
-                            bounds_center);
-                    }
-                }
-                else if (scratch_nav_mesh.tiled_fixed_point_builder.streaming_enabled)
-                {
-                    scratch_nav_mesh.DisableStreamingTileGrid();
-                }
-                debug_performance_nav_mesh.Create(scratch_nav_mesh, obstacles_copy, bounds_copy, p_reason);
+                debug_performance_nav_mesh.WriteTimings(navigation_system.navMesh.last_profile_timings);
             }
         }
     }

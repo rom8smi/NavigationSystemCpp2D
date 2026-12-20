@@ -12,7 +12,6 @@ namespace rts
     {
         Float2 center;
         Float3 size;
-        bool is_visible;
         bool is_walkable;
     };
 }

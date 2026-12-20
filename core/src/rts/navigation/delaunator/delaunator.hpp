@@ -66,10 +66,7 @@ namespace rts
         void GetTriangles(vector<DelaunatorTriangle> &out_triangles);
         vector<DelaunatorEdge> GetEdges();
         void GetEdges(vector<DelaunatorEdge> &out_edges);
-        vector<int> PointsOfTriangle(int t);
-        vector<int> TrianglesAdjacentToTriangle(int t);
         static int NextHalfedge(int e);
-        static vector<int> EdgesOfTriangle(int t);
         static int TriangleOfEdge(int e);
     };
 }

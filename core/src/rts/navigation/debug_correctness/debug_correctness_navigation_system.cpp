@@ -93,6 +93,38 @@ namespace rts
             scene_anomalies);
     }
 
+    void DebugCorrectnessNavigationSystem::reanalyze_nav_mesh_on_rebuild(NavigationSystem &navigation_system, int step)
+    {
+        last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
+        DebugCorrectnessNavMesh::analyze(
+            navigation_system.navMesh,
+            navigation_system.obstacles,
+            navigation_system.agents,
+            navigation_system.agentPositions,
+            navigation_system.agentTypes,
+            config,
+            current_scene_result.scene_name,
+            step,
+            true,
+            current_scene_result.nav_mesh,
+            scene_anomalies);
+        pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh, navigation_system.nav_mesh_build_count);
+        if (config.static_probes_on_rebuild > 0)
+        {
+            CorrectnessConfig probe_config = config;
+            probe_config.max_static_path_probes = config.static_probes_on_rebuild;
+            pathfinding_analyzer.run_static_probes(
+                navigation_system.navMesh,
+                navigation_system.nav_mesh_build_count,
+                current_scene_result.nav_mesh,
+                probe_config,
+                current_scene_result.scene_name,
+                step,
+                current_scene_result.pathfinding,
+                scene_anomalies);
+        }
+    }
+
     void DebugCorrectnessNavigationSystem::after_step(
         NavigationSystem &navigation_system,
         int step,
@@ -102,35 +134,8 @@ namespace rts
         if (navigation_system.nav_mesh_build_count != last_observed_nav_mesh_build_count &&
             (step - last_analyzed_nav_mesh_step) >= config.nav_mesh_reanalysis_min_steps)
         {
-            last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
             last_analyzed_nav_mesh_step = step;
-            DebugCorrectnessNavMesh::analyze(
-                navigation_system.navMesh,
-                navigation_system.obstacles,
-                navigation_system.agents,
-                navigation_system.agentPositions,
-                navigation_system.agentTypes,
-                config,
-                current_scene_result.scene_name,
-                step,
-                true,
-                current_scene_result.nav_mesh,
-                scene_anomalies);
-            pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh, navigation_system.nav_mesh_build_count);
-            if (config.static_probes_on_rebuild > 0)
-            {
-                CorrectnessConfig probe_config = config;
-                probe_config.max_static_path_probes = config.static_probes_on_rebuild;
-                pathfinding_analyzer.run_static_probes(
-                    navigation_system.navMesh,
-                    navigation_system.nav_mesh_build_count,
-                    current_scene_result.nav_mesh,
-                    probe_config,
-                    current_scene_result.scene_name,
-                    step,
-                    current_scene_result.pathfinding,
-                    scene_anomalies);
-            }
+            reanalyze_nav_mesh_on_rebuild(navigation_system, step);
         }
 
         int step_stride = config.agent_analysis_step_interval > 0 ? config.agent_analysis_step_interval : 1;
@@ -187,34 +192,7 @@ namespace rts
     {
         if (navigation_system.nav_mesh_build_count != last_observed_nav_mesh_build_count)
         {
-            last_observed_nav_mesh_build_count = navigation_system.nav_mesh_build_count;
-            DebugCorrectnessNavMesh::analyze(
-                navigation_system.navMesh,
-                navigation_system.obstacles,
-                navigation_system.agents,
-                navigation_system.agentPositions,
-                navigation_system.agentTypes,
-                config,
-                current_scene_result.scene_name,
-                last_step_number,
-                true,
-                current_scene_result.nav_mesh,
-                scene_anomalies);
-            pathfinding_analyzer.build_for_nav_mesh(navigation_system.navMesh, navigation_system.nav_mesh_build_count);
-            if (config.static_probes_on_rebuild > 0)
-            {
-                CorrectnessConfig probe_config = config;
-                probe_config.max_static_path_probes = config.static_probes_on_rebuild;
-                pathfinding_analyzer.run_static_probes(
-                    navigation_system.navMesh,
-                    navigation_system.nav_mesh_build_count,
-                    current_scene_result.nav_mesh,
-                    probe_config,
-                    current_scene_result.scene_name,
-                    last_step_number,
-                    current_scene_result.pathfinding,
-                    scene_anomalies);
-            }
+            reanalyze_nav_mesh_on_rebuild(navigation_system, last_step_number);
         }
 
         int step_stride = config.agent_analysis_step_interval > 0 ? config.agent_analysis_step_interval : 1;

@@ -37,15 +37,9 @@ namespace rts
         bool try_find_nearest(const Float3 &query, int &neighbour_index, float &squared_distance) const;
         bool try_find_nearest(const vector<float> &query_coordinates, int &neighbour_index) const;
         bool try_find_nearest(const vector<float> &query_coordinates, int &neighbour_index, float &squared_distance) const;
-        void find_nearests_k(const Float2 &query, int k, vector<int> &neighbours) const;
-        void find_nearests_k(const Float3 &query, int k, vector<int> &neighbours) const;
-        void find_nearests_k(const vector<float> &query_coordinates, int k, vector<int> &neighbours) const;
         void find_nearests_ball(const Float2 &query, float radius, vector<int> &neighbours) const;
         void find_nearests_ball(const Float3 &query, float radius, vector<int> &neighbours) const;
         void find_nearests_ball(const vector<float> &query_coordinates, float radius, vector<int> &neighbours) const;
-        void find_nearests_ball_sort(const Float2 &query, float radius, vector<int> &neighbours) const;
-        void find_nearests_ball_sort(const Float3 &query, float radius, vector<int> &neighbours) const;
-        void find_nearests_ball_sort(const vector<float> &query_coordinates, float radius, vector<int> &neighbours) const;
         void find_nearests_ball_inner(
             const vector<float> &query_coordinates,
             float radius,

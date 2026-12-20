@@ -62,6 +62,7 @@ namespace rts
         vector<float> temp_opp_max;
         vector<float> temp_block_min;
         vector<float> temp_block_max;
+        vector<float> temp_gap_centers;
         vector<Float2> temp_group_planned_vel;
         vector<Float2> temp_group_planned_dir;
         vector<float> temp_group_planned_speed;
@@ -80,7 +81,6 @@ namespace rts
         void Reset();
         void OnAgentsRemoved();
         void OnAgentsRemoved(const vector<int> &new_indices);
-        static bool IsMonotonicCompactionMask(const vector<int> &new_indices);
         bool IsGroupSteeredAgent(int agent_index) const;
         int GetActiveGroupsCount() const;
         void SnapshotPreviousActiveGroups();
@@ -138,11 +138,22 @@ namespace rts
             const Float2 &origin,
             vector<Float2> &waypoints,
             NavMesh &nav_mesh);
-        static bool ValidateDetourWaypoint(
-            const Float2 &origin,
-            const Float2 &candidate,
-            const Float2 &next_static_wp,
-            NavMesh &nav_mesh);
+        static void InitDefaultGroupNode(
+            HierarchicalGroupNode &node,
+            int level,
+            int child_start,
+            int child_count,
+            int agent_start,
+            int agent_count,
+            const Float2 &centroid,
+            float bounding_radius,
+            float effective_radius,
+            const Float2 &avg_vel,
+            const Float2 &avg_head,
+            const Float2 &avg_dest,
+            bool dest_snapped,
+            int walkable_region_id,
+            int centroid_triangle);
         static bool ValidateDetourWaypoint(
             const Float2 &origin,
             const Float2 &candidate,

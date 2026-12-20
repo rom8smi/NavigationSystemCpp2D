@@ -35,7 +35,9 @@ namespace rts
 		static double max(double a, double b);
 		static int floor(float f);
         static int floor(double d);
+        static int ceil(double d);
         static float sqrt(float f);
+        static double sqrt(double d);
         static float pow(float f, float p);
 		static float sin(float f);
 		static float cos(float f);

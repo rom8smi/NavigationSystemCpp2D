@@ -12,7 +12,6 @@ namespace rts
     {
         int level;
         int persistent_id;
-        int parent_node_index;
         int child_start;
         int child_count;
         int agent_start;

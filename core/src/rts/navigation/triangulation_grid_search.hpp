@@ -42,14 +42,6 @@ namespace rts
             Float2 p1,
             Float2 p2,
             Float2 p3);
-        static bool DoesTriangleOverlapCell(
-            Float2 p1,
-            Float2 p2,
-            Float2 p3,
-            float cell_min_x,
-            float cell_max_x,
-            float cell_min_y,
-            float cell_max_y);
 
         void Create(
             Aabb &p_triangulationBounds,

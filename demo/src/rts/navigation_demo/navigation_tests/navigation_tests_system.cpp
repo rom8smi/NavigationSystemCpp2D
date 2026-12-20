@@ -273,12 +273,12 @@ namespace rts
     }
 
     bool NavigationTestsSystem::try_create_random_obstacle(
-        Float2 &min,
-        Float2 &max,
-        Float2 &min_size,
-        Float2 &max_size,
+        const Float2 &min,
+        const Float2 &max,
+        const Float2 &min_size,
+        const Float2 &max_size,
         bool randomize_rotation,
-        bool consider_indersection,
+        bool consider_intersection,
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
         MultimeshesSystem &multimeshes_system,
@@ -307,7 +307,7 @@ namespace rts
                 0.5f,
                 -rotation,
                 false,
-                consider_indersection,
+                consider_intersection,
                 navigation_system))
         {
             add_visible_obstacle(
@@ -1127,9 +1127,9 @@ namespace rts
 
     void NavigationTestsSystem::add_visible_obstacle(
         MultimeshesSystem &multimeshes_system,
-        Float2 &position_xz,
+        const Float2 &position_xz,
         float rotation,
-        Float3 &scale)
+        const Float3 &scale)
     {
         add_visible_obstacle_with_color(
             multimeshes_system,
@@ -1141,9 +1141,9 @@ namespace rts
 
     int NavigationTestsSystem::add_visible_obstacle_with_color(
         MultimeshesSystem &multimeshes_system,
-        Float2 &position_xz,
+        const Float2 &position_xz,
         float rotation,
-        Float3 &scale,
+        const Float3 &scale,
         const Rgba &color)
     {
         int index_on_multimesh = multimeshes_system.multimeshes[obstacles_multimesh_index].get_used_instance_count();
@@ -1310,8 +1310,8 @@ namespace rts
     }
 
     bool NavigationTestsSystem::try_add_obstacle(
-        Float2 &center,
-        Float3 &size,
+        const Float2 &center,
+        const Float3 &size,
         float margin,
         float rotation,
         bool is_walkable,
@@ -1356,15 +1356,7 @@ namespace rts
         }
 
         navigation_system.obstacles.push_back(obstacle);
-
-        Obstacle unextended_obstacle = navigation_tests_scene.streaming_enabled
-            ? ObstacleUtils::Create(corners, is_walkable)
-            : ObstacleUtils::Create(
-                corners,
-                navigation_system.worldBounds,
-                clip_line_length,
-                is_walkable);
-        navigation_system.unextended_obstacles.push_back(unextended_obstacle);
+        navigation_system.unextended_obstacles.push_back(obstacle);
 
         return true;
     }
@@ -1409,7 +1401,6 @@ namespace rts
         float span_x = navigation_system.worldBounds.maxX - navigation_system.worldBounds.minX;
         float span_y = navigation_system.worldBounds.maxY - navigation_system.worldBounds.minY;
         float world_span = MathUtils::max(1.0f, MathUtils::max(span_x, span_y));
-        int resolution = 20;
 
         plane_nav_mesh_drawer.create_nav_mesh_drawers = true;
         plane_nav_mesh_drawer.create_obstacle_drawers = false;
@@ -1419,18 +1410,8 @@ namespace rts
 
         plane_nav_mesh_drawer.line_width = MathUtils::max(0.05f, world_span * 0.002f);
 
-        plane_nav_mesh_drawer.create_walkable_mesh_drawer(world_span, resolution, navigation_system.navMesh, godot_world);
+        plane_nav_mesh_drawer.create_nav_mesh_edge_drawers(navigation_system.navMesh, godot_world);
         plane_nav_mesh_drawer.create_tile_state_drawers(navigation_system.navMesh, world_span, godot_world);
-        if (navigation_system.obstacles.size() > 0)
-        {
-            plane_nav_mesh_drawer.create_unwalkable_mesh_drawer(world_span, resolution, navigation_system.navMesh, godot_world);
-            plane_nav_mesh_drawer.create_obstacles_mesh_drawer(world_span, resolution, navigation_system.obstacles, godot_world);
-        }
-        else
-        {
-            plane_nav_mesh_drawer.reset_unwalkable_mesh_drawer(godot_world);
-            plane_nav_mesh_drawer.reset_obstacles_mesh_drawer(godot_world);
-        }
     }
 
     void NavigationTestsSystem::set_nav_mesh_visible(GodotWorld &godot_world, bool visible)
@@ -1614,9 +1595,9 @@ namespace rts
     }
 
     void NavigationTestsSystem::create_agent(
-        Float2 &position_xz,
-        Float3 &scale,
-        Rgba &color,
+        const Float2 &position_xz,
+        const Float3 &scale,
+        const Rgba &color,
         int agent_type,
         float speed,
         int group_id,

@@ -63,10 +63,6 @@ namespace rts
         vector<int64_t> obs_poly_y;
         vector<int> obs_poly_starts;
         vector<int> obs_poly_counts;
-        vector<int64_t> obs_min_x;
-        vector<int64_t> obs_max_x;
-        vector<int64_t> obs_min_y;
-        vector<int64_t> obs_max_y;
         vector<unsigned char> obs_is_convex;
         vector<unsigned char> obs_is_self_simple;
         vector<unsigned char> obs_touches_bounds;
@@ -105,10 +101,6 @@ namespace rts
         vector<int64_t> cached_static_poly_y;
         vector<int> cached_static_poly_starts;
         vector<int> cached_static_poly_counts;
-        vector<int64_t> cached_static_min_x;
-        vector<int64_t> cached_static_min_y;
-        vector<int64_t> cached_static_max_x;
-        vector<int64_t> cached_static_max_y;
         vector<unsigned char> cached_static_is_convex;
         vector<unsigned char> cached_static_is_self_simple;
         vector<unsigned char> cached_static_touches_bounds;
@@ -244,10 +236,6 @@ namespace rts
             vector<int64_t> &dest_poly_y,
             vector<int> &dest_poly_starts,
             vector<int> &dest_poly_counts,
-            vector<int64_t> &dest_min_x,
-            vector<int64_t> &dest_min_y,
-            vector<int64_t> &dest_max_x,
-            vector<int64_t> &dest_max_y,
             vector<unsigned char> &dest_is_convex,
             vector<unsigned char> &dest_is_self_simple,
             vector<unsigned char> &dest_touches_bounds,

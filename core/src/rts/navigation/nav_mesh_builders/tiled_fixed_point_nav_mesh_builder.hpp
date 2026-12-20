@@ -39,7 +39,6 @@ namespace rts
 
         vector<NavMeshTile> tiles;
 
-        vector<Aabb> obs_aabbs;
         vector<uint64_t> obs_geom_hashes;
         vector<unsigned char> obs_walk_states;
         vector<unsigned char> obs_is_included;
@@ -49,8 +48,6 @@ namespace rts
         vector<int> obs_tile_max_y;
 
         vector<int> tile_obs_counts;
-        vector<int> tile_obs_starts;
-        vector<int> tile_obs_indices;
         vector<Obstacle> temp_tile_obstacles;
         vector<uint64_t> temp_tile_hashes;
         vector<unsigned char> temp_tile_walk_states;
@@ -58,7 +55,6 @@ namespace rts
         vector<int64_t> global_vertex_fixed_x;
         vector<int64_t> global_vertex_fixed_y;
         vector<int> border_vertex_hash_table;
-        vector<int> tile_vertex_map;
         vector<int> tile_triangle_bases;
         vector<int> tile_unwalkable_bases;
         vector<int> tile_walkable_bases;
@@ -95,10 +91,7 @@ namespace rts
         vector<int> cached_static_tile_offsets;
         vector<int> cached_static_tile_indices;
 
-        vector<int> tile_original_triangle_counts;
         vector<int> split_next_triangle;
-        vector<int> stitched_border_he_a;
-        vector<int> stitched_border_he_b;
 
         vector<int> temp_dynamic_tile_counts;
         vector<int> temp_dynamic_tile_offsets;
@@ -157,24 +150,9 @@ namespace rts
         vector<NavMeshTileBorderEdge> temp_border_entries_a;
         vector<NavMeshTileBorderEdge> temp_border_entries_b;
         vector<NavMeshTileSeam> temp_old_seams;
-        vector<int> temp_tile_side_seam_idx;
-        vector<int> temp_saved_seam_he_a;
-        vector<int> temp_saved_seam_he_b;
-        vector<unsigned char> temp_seam_touched;
-        vector<unsigned char> temp_border_entry_side;
-        vector<int> temp_border_entry_local_index;
-        vector<int> temp_old_mapped_u;
-        vector<int> temp_old_mapped_w;
-        vector<int> temp_active_seam_he_a;
-        vector<int> temp_active_seam_he_b;
-        vector<int> temp_touched_tiles;
 
         bool streaming_shift_pending;
         bool streaming_scale_changed;
-        int streaming_old_cols;
-        int streaming_old_rows;
-        int streaming_old_origin_x;
-        int streaming_old_origin_y;
         double slotted_anchor_origin_x;
         double slotted_anchor_origin_y;
         int slotted_anchor_world_tile_x;
@@ -209,29 +187,22 @@ namespace rts
         static int FindRoot(vector<int> &parent, int x);
         static void UnionSets(vector<int> &parent, int a, int b);
 
-        int FindOrInsertBorderVertex(
-            int64_t gfx,
-            int64_t gfy,
-            vector<Float2> &out_points);
+        void ComputeTileRangeForBounds(
+            float min_x,
+            float max_x,
+            float min_y,
+            float max_y,
+            float origin_x_world,
+            float origin_y_world,
+            float inv_tile_w,
+            float inv_tile_h,
+            float overlap_eps,
+            int &out_tx0,
+            int &out_tx1,
+            int &out_ty0,
+            int &out_ty1);
 
-        void SplitBorderTriangleAtVertex(
-            int border_he,
-            int v_split,
-            Delaunator &out_delaunator,
-            vector<int> &out_triangles_walkability,
-            vector<int> &out_triangle_walkable_region_ids,
-            int &out_he_u_vsplit,
-            int &out_he_vsplit_w);
-
-        void StitchSharedBorder(
-            int a_start,
-            int a_count,
-            int b_start,
-            int b_count,
-            Delaunator &out_delaunator,
-            vector<ConstraintEdge> &out_constraint_edges,
-            vector<int> &out_triangles_walkability,
-            vector<int> &out_triangle_walkable_region_ids);
+        void ClearBorderEntryHalfedgeMappings(int border_entries_count);
 
         void ConfigureStreamingTileGrid(
             float tile_size,
@@ -249,24 +220,15 @@ namespace rts
             int static_obstacles_count,
             const string &reason);
 
-        void AssembleAndStitch(
-            Delaunator &out_delaunator,
-            vector<Float2> &out_points,
-            vector<ConstraintEdge> &out_constraint_edges,
-            vector<int> &out_triangles_walkability,
-            vector<bool> &out_edges_walkability,
-            vector<int> &out_triangle_walkable_region_ids,
-            int &out_unwalkable_components_count);
-
-        void UpdateWalkabilityInPlace(
-            Delaunator &out_delaunator,
-            vector<int> &out_triangles_walkability,
-            vector<bool> &out_edges_walkability,
-            vector<int> &out_triangle_walkable_region_ids,
-            int &out_unwalkable_components_count);
-
         int FindTriangleInTile(
             int tile_index,
+            Float2 position,
+            vector<float> &triangle_coords,
+            vector<int> &triangles_walkability,
+            bool filter_walkability,
+            int required_walkability);
+
+        int FindTriangleForPointFiltered(
             Float2 position,
             vector<float> &triangle_coords,
             vector<int> &triangles_walkability,
@@ -287,19 +249,6 @@ namespace rts
             Float2 position,
             vector<float> &triangle_coords,
             vector<int> &triangles_walkability);
-
-        int Build(
-            vector<Obstacle> &obstacles,
-            Aabb &bounds,
-            int static_obstacles_count,
-            const string &reason,
-            Delaunator &out_delaunator,
-            vector<Float2> &out_points,
-            vector<ConstraintEdge> &out_constraint_edges,
-            vector<int> &out_triangles_walkability,
-            vector<bool> &out_edges_walkability,
-            vector<int> &out_triangle_walkable_region_ids,
-            int &out_unwalkable_components_count);
 
         void CollectConstraintEdges(
             Delaunator &delaunator,
@@ -459,18 +408,6 @@ namespace rts
             vector<int> &out_triangle_walkable_region_ids,
             vector<float> &out_triangle_coords,
             vector<Float2> &out_triangle_centroids,
-            int &out_unwalkable_components_count);
-
-        int UpdateWalkabilityOnly(
-            vector<Obstacle> &obstacles,
-            int static_obstacles_count,
-            const string &reason,
-            Delaunator &out_delaunator,
-            vector<Float2> &out_points,
-            vector<ConstraintEdge> &out_constraint_edges,
-            vector<int> &out_triangles_walkability,
-            vector<bool> &out_edges_walkability,
-            vector<int> &out_triangle_walkable_region_ids,
             int &out_unwalkable_components_count);
     };
 }

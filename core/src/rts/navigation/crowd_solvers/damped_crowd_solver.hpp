@@ -19,6 +19,9 @@ namespace rts
         vector<float> damped_crowd_arrive_time;
 
         DampedCrowdSolver();
+        void Reset();
+        void OnAgentsRemoved();
+        void OnAgentsRemoved(const vector<int> &new_indices);
         static void AccumulateDampedOverlapAvoidance(
             const Float2 &relative,
             float distance_square,

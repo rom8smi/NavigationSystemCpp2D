@@ -11,27 +11,7 @@ namespace rts
 {
     NavigationTestsScene::NavigationTestsScene()
     {
-        random_dynamic_obstacles_visible = false;
-        has_manual_world_bounds = false;
-        starts_paused = false;
-        default_show_paths = false;
-        default_show_obstacles = true;
-        has_manual_target = false;
-        manual_target_position = Float2(0.0f, 0.0f);
-        streaming_enabled = false;
-        streaming_tile_size = 200.0f;
-        streaming_tile_cols = 5;
-        streaming_tile_rows = 5;
-        streaming_pan_velocity = Float2(0.0f, 0.0f);
-        streaming_initial_center = Float2(0.0f, 0.0f);
-        streaming_obstacle_seed = 99001ULL;
-        streaming_obstacles_per_tile = 16;
-        streaming_obstacle_min_size = 12.0f;
-        streaming_obstacle_max_size = 36.0f;
-        streaming_spawn_keepout_center = Float2(0.0f, 0.0f);
-        streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
-        streaming_target_keepout_center = Float2(0.0f, 0.0f);
-        streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
+        reset_defaults();
     }
 
     void NavigationTestsScene::create_scene_properties(int current_scene_index)
@@ -332,7 +312,6 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-4.0f, -12.0f),
             .size = Float3(10.0f, 10.0f, 150.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_rectangular_spawners.push_back(
@@ -363,13 +342,11 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-4.0f, -12.0f),
             .size = Float3(10.0f, 10.0f, 150.0f),
-            .is_visible = false,
             .is_walkable = false});
 
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-4.0f, 0.0f),
             .size = Float3(15.0f, 10.0f, 20.0f),
-            .is_visible = false,
             .is_walkable = true});
 
         manual_agent_rectangular_spawners.push_back(
@@ -424,8 +401,7 @@ namespace rts
             .start = Float2(0.0f, 50.0f),
             .number_to_spawn = 300,
             .obstacle_size = 0.3f,
-            .chain_direction = Float2(0.0f, -1.0f),
-            .is_visible = false});
+            .chain_direction = Float2(0.0f, -1.0f)});
     }
 
     void NavigationTestsScene::create_circles_scene()
@@ -434,49 +410,41 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.1f, -28.3f),
             .size = Float3(65.0f, 10.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 2
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(32.8f, 1.2f),
             .size = Float3(5.0f, 10.0f, 65.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 3
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.1f, -7.9f),
             .size = Float3(25.0f, 10.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 4
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(9.4f, 1.5f),
             .size = Float3(5.0f, 10.0f, 20.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 5
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-30.0f, 1.2f),
             .size = Float3(5.0f, 10.0f, 65.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 6
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.1f, 30.9f),
             .size = Float3(65.0f, 10.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 7
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.1f, 11.8f),
             .size = Float3(25.0f, 10.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 8
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-10.0f, 1.5f),
             .size = Float3(5.0f, 10.0f, 20.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_rectangular_spawners.push_back(
@@ -572,13 +540,11 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-15.4f, 12.0f),
             .size = Float3(10.0f, 10.0f, 86.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(16.3f, -11.2f),
             .size = Float3(10.0f, 10.0f, 84.5f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_rectangular_spawners.push_back(
@@ -604,7 +570,6 @@ namespace rts
 
     void NavigationTestsScene::create_random_dynamic_obstacles_scene()
     {
-        random_dynamic_obstacles_visible = true;
 
         random_dynamic_obstacle_spawners.push_back(
             RandomDynamicObstaclesSpawner{
@@ -666,7 +631,6 @@ namespace rts
 
     void NavigationTestsScene::create_random_obstacles_scene()
     {
-        random_dynamic_obstacles_visible = true;
 
         random_obstacle_spawners.push_back(
             RandomObstaclesSpawner{
@@ -701,7 +665,6 @@ namespace rts
 
     void NavigationTestsScene::create_random_rotated_obstacles_scene()
     {
-        random_dynamic_obstacles_visible = true;
 
         random_obstacle_spawners.push_back(
             RandomObstaclesSpawner{
@@ -740,43 +703,36 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-31.8f, 12.0f),
             .size = Float3(5.0f, 10.0f, 86.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 2
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.1f, -28.3f),
             .size = Float3(65.0f, 10.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 3
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(32.8f, 1.2f),
             .size = Float3(5.0f, 10.0f, 65.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 4
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(8.8f, 30.8f),
             .size = Float3(48.0f, 10.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 5
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-12.3f, 10.8f),
             .size = Float3(5.0f, 10.0f, 43.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 6
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.1f, -7.9f),
             .size = Float3(25.0f, 10.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         // Obstacle 7
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(9.4f, 1.5f),
             .size = Float3(5.0f, 10.0f, 20.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_rectangular_spawners.push_back(
@@ -810,37 +766,30 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(25.9f, -26.8f),
             .size = Float3(16.7f, 2.0f, 13.3f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(1.4f, -0.1f),
             .size = Float3(23.3f, 2.0f, 6.7f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-11.8f, 20.0f),
             .size = Float3(10.0f, 2.0f, 23.3f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(28.3f, 19.2f),
             .size = Float3(10.0f, 2.0f, 10.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(1.2f, -24.1f),
             .size = Float3(10.0f, 2.0f, 23.3f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-25.4f, -23.1f),
             .size = Float3(10.0f, 2.0f, 10.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-28.13f, -12.39f),
             .size = Float3(10.0f, 2.0f, 10.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_spawners.push_back(ManualAgentSpawner{
@@ -860,32 +809,26 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(25.9f, -26.8f),
             .size = Float3(16.7f, 2.0f, 13.3f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(1.4f, -0.1f),
             .size = Float3(23.3f, 2.0f, 6.7f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-11.8f, 20.0f),
             .size = Float3(10.0f, 2.0f, 23.3f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(28.3f, 19.2f),
             .size = Float3(10.0f, 2.0f, 10.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(1.2f, -24.1f),
             .size = Float3(10.0f, 2.0f, 23.3f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-25.4f, -23.1f),
             .size = Float3(10.0f, 2.0f, 10.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_spawners.push_back(ManualAgentSpawner{
@@ -950,12 +893,10 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, 8.0f),
             .size = Float3(70.0f, 4.0f, 4.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, -8.0f),
             .size = Float3(70.0f, 4.0f, 4.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
@@ -982,27 +923,22 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, 0.0f),
             .size = Float3(30.0f, 4.0f, 6.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-18.0f, 16.0f),
             .size = Float3(18.0f, 4.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(16.0f, -15.0f),
             .size = Float3(20.0f, 4.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(22.0f, 14.0f),
             .size = Float3(14.0f, 4.0f, 5.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(26.0f, 18.0f),
             .size = Float3(5.0f, 4.0f, 14.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_spawners.push_back(ManualAgentSpawner{
@@ -1113,7 +1049,8 @@ namespace rts
         int zone_grid_rows,
         int agents_per_army,
         int scattered_obstacle_count,
-        uint64_t obstacle_seed)
+        uint64_t obstacle_seed,
+        bool compact_interactive)
     {
         has_manual_world_bounds = true;
         manual_world_bounds = Aabb{
@@ -1130,11 +1067,15 @@ namespace rts
         vector<float> wall_keepout_half_w;
         vector<float> wall_keepout_half_h;
 
-        float usable_span = world_half_extent * 1.6f;
+        float usable_span = compact_interactive ? 180.0f : (world_half_extent * 1.6f);
         float step_x = usable_span / static_cast<float>(zone_grid_cols);
         float step_y = usable_span / static_cast<float>(zone_grid_rows);
-        float origin_x = -world_half_extent * 0.8f;
-        float origin_y = -world_half_extent * 0.8f;
+        float origin_x = compact_interactive ? (-0.5f * usable_span) : (-world_half_extent * 0.8f);
+        float origin_y = compact_interactive ? (-0.5f * usable_span) : (-world_half_extent * 0.8f);
+        float army_offset = compact_interactive ? 24.0f : 50.0f;
+        float army_dest_offset = compact_interactive ? 40.0f : 115.0f;
+        float dest_keepout_half = compact_interactive ? 6.0f : 10.0f;
+        int agent_type = compact_interactive ? 1 : 0;
 
         int zone_index = 0;
         for (int row = 0; row < zone_grid_rows; row++)
@@ -1145,10 +1086,13 @@ namespace rts
                 float cy = origin_y + (static_cast<float>(row) + 0.5f) * step_y;
                 bool horizontal = ((col + row) % 2) == 0;
 
-                Float2 army_a_center = horizontal ? Float2(cx - 50.0f, cy) : Float2(cx, cy - 50.0f);
-                Float2 army_b_center = horizontal ? Float2(cx + 50.0f, cy) : Float2(cx, cy + 50.0f);
-                Float2 army_a_dest = horizontal ? Float2(cx + 115.0f, cy) : Float2(cx, cy + 115.0f);
-                Float2 army_b_dest = horizontal ? Float2(cx - 115.0f, cy) : Float2(cx, cy - 115.0f);
+                Float2 army_a_center = horizontal ? Float2(cx - army_offset, cy) : Float2(cx, cy - army_offset);
+                Float2 army_b_center = horizontal ? Float2(cx + army_offset, cy) : Float2(cx, cy + army_offset);
+                Float2 army_a_dest = horizontal ? Float2(cx + army_dest_offset, cy) : Float2(cx, cy + army_dest_offset);
+                Float2 army_b_dest = horizontal ? Float2(cx - army_dest_offset, cy) : Float2(cx, cy - army_dest_offset);
+                Float2 spawn_size = compact_interactive
+                    ? (horizontal ? Float2(28.0f, 36.0f) : Float2(36.0f, 28.0f))
+                    : Float2(70.0f, 70.0f);
 
                 Rgba army_a_color = horizontal ? Rgba(1.0f, 0.0f, 0.0f, 1.0f) : Rgba(0.0f, 0.8f, 0.0f, 1.0f);
                 Rgba army_b_color = horizontal ? Rgba(0.0f, 0.0f, 1.0f, 1.0f) : Rgba(1.0f, 0.8f, 0.0f, 1.0f);
@@ -1156,41 +1100,46 @@ namespace rts
                 manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
                     .color = army_a_color,
                     .center = army_a_center,
-                    .size = Float2(70.0f, 70.0f),
+                    .size = spawn_size,
                     .number_to_spawn = agents_per_army,
                     .destination = army_a_dest,
-                    .agent_type = 0,
+                    .agent_type = agent_type,
                     .seed = 1000 + zone_index * 2});
 
                 manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
                     .color = army_b_color,
                     .center = army_b_center,
-                    .size = Float2(70.0f, 70.0f),
+                    .size = spawn_size,
                     .number_to_spawn = agents_per_army,
                     .destination = army_b_dest,
-                    .agent_type = 0,
+                    .agent_type = agent_type,
                     .seed = 1000 + zone_index * 2 + 1});
 
                 army_keepout_centers.push_back(army_a_center);
-                army_keepout_half_w.push_back(35.0f);
-                army_keepout_half_h.push_back(35.0f);
+                army_keepout_half_w.push_back(spawn_size.x * 0.5f);
+                army_keepout_half_h.push_back(spawn_size.y * 0.5f);
 
                 army_keepout_centers.push_back(army_b_center);
-                army_keepout_half_w.push_back(35.0f);
-                army_keepout_half_h.push_back(35.0f);
+                army_keepout_half_w.push_back(spawn_size.x * 0.5f);
+                army_keepout_half_h.push_back(spawn_size.y * 0.5f);
 
                 army_keepout_centers.push_back(army_a_dest);
-                army_keepout_half_w.push_back(10.0f);
-                army_keepout_half_h.push_back(10.0f);
+                army_keepout_half_w.push_back(dest_keepout_half);
+                army_keepout_half_h.push_back(dest_keepout_half);
 
                 army_keepout_centers.push_back(army_b_dest);
-                army_keepout_half_w.push_back(10.0f);
-                army_keepout_half_h.push_back(10.0f);
+                army_keepout_half_w.push_back(dest_keepout_half);
+                army_keepout_half_h.push_back(dest_keepout_half);
 
-                Float3 center_bastion_size = horizontal ? Float3(10.0f, 4.0f, 26.0f) : Float3(26.0f, 4.0f, 10.0f);
-                Float3 wing_size = horizontal ? Float3(10.0f, 4.0f, 28.0f) : Float3(28.0f, 4.0f, 10.0f);
+                Float3 center_bastion_size = compact_interactive
+                    ? (horizontal ? Float3(5.0f, 4.0f, 12.0f) : Float3(12.0f, 4.0f, 5.0f))
+                    : (horizontal ? Float3(10.0f, 4.0f, 26.0f) : Float3(26.0f, 4.0f, 10.0f));
+                Float3 wing_size = compact_interactive
+                    ? (horizontal ? Float3(5.0f, 4.0f, 12.0f) : Float3(12.0f, 4.0f, 5.0f))
+                    : (horizontal ? Float3(10.0f, 4.0f, 28.0f) : Float3(28.0f, 4.0f, 10.0f));
 
-                Float2 wing_pos_offset = horizontal ? Float2(0.0f, 44.0f) : Float2(44.0f, 0.0f);
+                float wing_offset = compact_interactive ? 21.0f : 44.0f;
+                Float2 wing_pos_offset = horizontal ? Float2(0.0f, wing_offset) : Float2(wing_offset, 0.0f);
                 Float2 center_bastion_pos = Float2(cx, cy);
                 Float2 wing_a_pos = center_bastion_pos - wing_pos_offset;
                 Float2 wing_b_pos = center_bastion_pos + wing_pos_offset;
@@ -1198,17 +1147,14 @@ namespace rts
                 manual_obstacle_spawners.push_back(ManualObstacleSpawner{
                     .center = center_bastion_pos,
                     .size = center_bastion_size,
-                    .is_visible = true,
                     .is_walkable = false});
                 manual_obstacle_spawners.push_back(ManualObstacleSpawner{
                     .center = wing_a_pos,
                     .size = wing_size,
-                    .is_visible = true,
                     .is_walkable = false});
                 manual_obstacle_spawners.push_back(ManualObstacleSpawner{
                     .center = wing_b_pos,
                     .size = wing_size,
-                    .is_visible = true,
                     .is_walkable = false});
 
                 wall_keepout_centers.push_back(center_bastion_pos);
@@ -1230,7 +1176,11 @@ namespace rts
         Random obstacle_random;
         obstacle_random.set_seed(obstacle_seed);
 
-        float scatter_bound = world_half_extent * 0.90f;
+        float scatter_bound = compact_interactive ? 90.0f : (world_half_extent * 0.90f);
+        float obs_min = compact_interactive ? 6.0f : 10.0f;
+        float obs_max = compact_interactive ? 12.0f : 30.0f;
+        float army_margin = compact_interactive ? 4.0f : 6.0f;
+        float wall_margin = compact_interactive ? 3.0f : 4.0f;
         int max_attempts = scattered_obstacle_count * 4;
         int placed = 0;
         int army_keepouts_count = army_keepout_centers.size();
@@ -1242,8 +1192,8 @@ namespace rts
             {
                 float ox = obstacle_random.next_float(-scatter_bound, scatter_bound);
                 float oy = obstacle_random.next_float(-scatter_bound, scatter_bound);
-                float ow = obstacle_random.next_float(10.0f, 30.0f);
-                float oh = obstacle_random.next_float(10.0f, 30.0f);
+                float ow = obstacle_random.next_float(obs_min, obs_max);
+                float oh = obstacle_random.next_float(obs_min, obs_max);
                 Float2 cand_center = Float2(ox, oy);
                 float cand_half_w = ow * 0.5f;
                 float cand_half_h = oh * 0.5f;
@@ -1258,7 +1208,7 @@ namespace rts
                                         army_keepout_centers[k],
                                         army_keepout_half_w[k],
                                         army_keepout_half_h[k],
-                                        6.0f))
+                                        army_margin))
                     {
                         blocked = true;
                     }
@@ -1273,7 +1223,7 @@ namespace rts
                                         wall_keepout_centers[k],
                                         wall_keepout_half_w[k],
                                         wall_keepout_half_h[k],
-                                        4.0f))
+                                        wall_margin))
                     {
                         blocked = true;
                     }
@@ -1284,7 +1234,6 @@ namespace rts
                     manual_obstacle_spawners.push_back(ManualObstacleSpawner{
                         .center = cand_center,
                         .size = Float3(ow, 4.0f, oh),
-                        .is_visible = true,
                         .is_walkable = false});
                     placed++;
                 }
@@ -1294,17 +1243,17 @@ namespace rts
 
     void NavigationTestsScene::create_large_scale_10k_scene()
     {
-        create_large_scale_battlefield_scene(500.0f, 2, 2, 1250, 120, 7001ULL);
+        create_large_scale_battlefield_scene(500.0f, 2, 2, 1250, 120, 7001ULL, false);
     }
 
     void NavigationTestsScene::create_large_scale_20k_scene()
     {
-        create_large_scale_battlefield_scene(1000.0f, 4, 2, 1250, 240, 9001ULL);
+        create_large_scale_battlefield_scene(1000.0f, 4, 2, 1250, 240, 9001ULL, false);
     }
 
     void NavigationTestsScene::create_large_scale_dynamic_obstacles_scene()
     {
-        create_large_scale_battlefield_scene(500.0f, 2, 2, 125, 240, 8001ULL);
+        create_large_scale_battlefield_scene(500.0f, 2, 2, 125, 240, 8001ULL, false);
 
         random_dynamic_obstacle_spawners.push_back(RandomDynamicObstaclesSpawner{
             .min = Float2(-420.0f, -420.0f),
@@ -1352,32 +1301,26 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, 42.0f),
             .size = Float3(8.0f, 4.0f, 16.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, 11.0f),
             .size = Float3(8.0f, 4.0f, 12.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, -11.0f),
             .size = Float3(8.0f, 4.0f, 12.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, -42.0f),
             .size = Float3(8.0f, 4.0f, 16.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(-18.0f, 16.0f),
             .size = Float3(6.0f, 4.0f, 6.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(18.0f, -16.0f),
             .size = Float3(6.0f, 4.0f, 6.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
@@ -1404,17 +1347,14 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, 38.0f),
             .size = Float3(6.0f, 4.0f, 24.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, 0.0f),
             .size = Float3(6.0f, 4.0f, 22.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, -38.0f),
             .size = Float3(6.0f, 4.0f, 24.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         dynamic_gate_spawners.push_back(DynamicGateSpawner{
@@ -1492,12 +1432,10 @@ namespace rts
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, 29.0f),
             .size = Float3(12.0f, 4.0f, 44.0f),
-            .is_visible = true,
             .is_walkable = false});
         manual_obstacle_spawners.push_back(ManualObstacleSpawner{
             .center = Float2(0.0f, -29.0f),
             .size = Float3(12.0f, 4.0f, 44.0f),
-            .is_visible = true,
             .is_walkable = false});
 
         Rgba pillar_color = Rgba(0.35f, 0.35f, 0.38f, 1.0f);
@@ -1576,189 +1514,7 @@ namespace rts
 
     void NavigationTestsScene::create_interactive_large_scale_battlefield_scene()
     {
-        float world_half_extent = 100.0f;
-        int zone_grid_cols = 2;
-        int zone_grid_rows = 2;
-        int agents_per_army = 250;
-        int scattered_obstacle_count = 30;
-        uint64_t obstacle_seed = 7701ULL;
-
-        has_manual_world_bounds = true;
-        manual_world_bounds = Aabb{
-            .minX = -world_half_extent,
-            .maxX = world_half_extent,
-            .minY = -world_half_extent,
-            .maxY = world_half_extent};
-
-        vector<Float2> army_keepout_centers;
-        vector<float> army_keepout_half_w;
-        vector<float> army_keepout_half_h;
-
-        vector<Float2> wall_keepout_centers;
-        vector<float> wall_keepout_half_w;
-        vector<float> wall_keepout_half_h;
-
-        float usable_span = 180.0f;
-        float step_x = usable_span / static_cast<float>(zone_grid_cols);
-        float step_y = usable_span / static_cast<float>(zone_grid_rows);
-        float origin_x = -0.5f * usable_span;
-        float origin_y = -0.5f * usable_span;
-
-        int zone_index = 0;
-        for (int row = 0; row < zone_grid_rows; row++)
-        {
-            for (int col = 0; col < zone_grid_cols; col++)
-            {
-                float cx = origin_x + (static_cast<float>(col) + 0.5f) * step_x;
-                float cy = origin_y + (static_cast<float>(row) + 0.5f) * step_y;
-                bool horizontal = ((col + row) % 2) == 0;
-
-                Float2 army_a_center = horizontal ? Float2(cx - 24.0f, cy) : Float2(cx, cy - 24.0f);
-                Float2 army_b_center = horizontal ? Float2(cx + 24.0f, cy) : Float2(cx, cy + 24.0f);
-                Float2 army_a_dest = horizontal ? Float2(cx + 40.0f, cy) : Float2(cx, cy + 40.0f);
-                Float2 army_b_dest = horizontal ? Float2(cx - 40.0f, cy) : Float2(cx, cy - 40.0f);
-                Float2 spawn_size = horizontal ? Float2(28.0f, 36.0f) : Float2(36.0f, 28.0f);
-
-                Rgba army_a_color = horizontal ? Rgba(1.0f, 0.0f, 0.0f, 1.0f) : Rgba(0.0f, 0.8f, 0.0f, 1.0f);
-                Rgba army_b_color = horizontal ? Rgba(0.0f, 0.0f, 1.0f, 1.0f) : Rgba(1.0f, 0.8f, 0.0f, 1.0f);
-
-                manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
-                    .color = army_a_color,
-                    .center = army_a_center,
-                    .size = spawn_size,
-                    .number_to_spawn = agents_per_army,
-                    .destination = army_a_dest,
-                    .agent_type = 1,
-                    .seed = 1000 + zone_index * 2});
-
-                manual_agent_rectangular_spawners.push_back(ManualAgentRectangularSpawner{
-                    .color = army_b_color,
-                    .center = army_b_center,
-                    .size = spawn_size,
-                    .number_to_spawn = agents_per_army,
-                    .destination = army_b_dest,
-                    .agent_type = 1,
-                    .seed = 1000 + zone_index * 2 + 1});
-
-                army_keepout_centers.push_back(army_a_center);
-                army_keepout_half_w.push_back(spawn_size.x * 0.5f);
-                army_keepout_half_h.push_back(spawn_size.y * 0.5f);
-
-                army_keepout_centers.push_back(army_b_center);
-                army_keepout_half_w.push_back(spawn_size.x * 0.5f);
-                army_keepout_half_h.push_back(spawn_size.y * 0.5f);
-
-                army_keepout_centers.push_back(army_a_dest);
-                army_keepout_half_w.push_back(6.0f);
-                army_keepout_half_h.push_back(6.0f);
-
-                army_keepout_centers.push_back(army_b_dest);
-                army_keepout_half_w.push_back(6.0f);
-                army_keepout_half_h.push_back(6.0f);
-
-                Float3 center_bastion_size = horizontal ? Float3(5.0f, 4.0f, 12.0f) : Float3(12.0f, 4.0f, 5.0f);
-                Float3 wing_size = horizontal ? Float3(5.0f, 4.0f, 12.0f) : Float3(12.0f, 4.0f, 5.0f);
-
-                Float2 wing_pos_offset = horizontal ? Float2(0.0f, 21.0f) : Float2(21.0f, 0.0f);
-                Float2 center_bastion_pos = Float2(cx, cy);
-                Float2 wing_a_pos = center_bastion_pos - wing_pos_offset;
-                Float2 wing_b_pos = center_bastion_pos + wing_pos_offset;
-
-                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-                    .center = center_bastion_pos,
-                    .size = center_bastion_size,
-                    .is_visible = true,
-                    .is_walkable = false});
-                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-                    .center = wing_a_pos,
-                    .size = wing_size,
-                    .is_visible = true,
-                    .is_walkable = false});
-                manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-                    .center = wing_b_pos,
-                    .size = wing_size,
-                    .is_visible = true,
-                    .is_walkable = false});
-
-                wall_keepout_centers.push_back(center_bastion_pos);
-                wall_keepout_half_w.push_back(center_bastion_size.x * 0.5f);
-                wall_keepout_half_h.push_back(center_bastion_size.z * 0.5f);
-
-                wall_keepout_centers.push_back(wing_a_pos);
-                wall_keepout_half_w.push_back(wing_size.x * 0.5f);
-                wall_keepout_half_h.push_back(wing_size.z * 0.5f);
-
-                wall_keepout_centers.push_back(wing_b_pos);
-                wall_keepout_half_w.push_back(wing_size.x * 0.5f);
-                wall_keepout_half_h.push_back(wing_size.z * 0.5f);
-
-                zone_index++;
-            }
-        }
-
-        Random obstacle_random;
-        obstacle_random.set_seed(obstacle_seed);
-
-        float scatter_bound = 90.0f;
-        int max_attempts = scattered_obstacle_count * 4;
-        int placed = 0;
-        int army_keepouts_count = army_keepout_centers.size();
-        int wall_keepouts_count = wall_keepout_centers.size();
-
-        for (int attempt = 0; attempt < max_attempts; attempt++)
-        {
-            if (placed < scattered_obstacle_count)
-            {
-                float ox = obstacle_random.next_float(-scatter_bound, scatter_bound);
-                float oy = obstacle_random.next_float(-scatter_bound, scatter_bound);
-                float ow = obstacle_random.next_float(6.0f, 12.0f);
-                float oh = obstacle_random.next_float(6.0f, 12.0f);
-                Float2 cand_center = Float2(ox, oy);
-                float cand_half_w = ow * 0.5f;
-                float cand_half_h = oh * 0.5f;
-
-                bool blocked = false;
-                for (int k = 0; k < army_keepouts_count; k++)
-                {
-                    if (!blocked && does_rect_overlap_with_margin(
-                                        cand_center,
-                                        cand_half_w,
-                                        cand_half_h,
-                                        army_keepout_centers[k],
-                                        army_keepout_half_w[k],
-                                        army_keepout_half_h[k],
-                                        4.0f))
-                    {
-                        blocked = true;
-                    }
-                }
-
-                for (int k = 0; k < wall_keepouts_count; k++)
-                {
-                    if (!blocked && does_rect_overlap_with_margin(
-                                        cand_center,
-                                        cand_half_w,
-                                        cand_half_h,
-                                        wall_keepout_centers[k],
-                                        wall_keepout_half_w[k],
-                                        wall_keepout_half_h[k],
-                                        3.0f))
-                    {
-                        blocked = true;
-                    }
-                }
-
-                if (!blocked)
-                {
-                    manual_obstacle_spawners.push_back(ManualObstacleSpawner{
-                        .center = cand_center,
-                        .size = Float3(ow, 4.0f, oh),
-                        .is_visible = true,
-                        .is_walkable = false});
-                    placed++;
-                }
-            }
-        }
+        create_large_scale_battlefield_scene(100.0f, 2, 2, 250, 30, 7701ULL, true);
     }
 
     void NavigationTestsScene::create_maze_scene()
@@ -1842,155 +1598,50 @@ namespace rts
             manual_obstacle_spawners.push_back(ManualObstacleSpawner{
                 .center = wall_rectangles[i].center,
                 .size = Float3(wall_rectangles[i].size.x, wall_height, wall_rectangles[i].size.y),
-                .is_visible = true,
                 .is_walkable = false});
         }
 
         float wall_half_thickness = 0.5f * maze_wall_thickness;
 
         // 6 mixed-radius agent groups: 3 escaping left (cool tones), 3 escaping right (warm tones)
-        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
-            .color = Rgba(0.15f, 0.45f, 1.0f, 1.0f),
-            .agent_type = 0,
-            .speed = 5.0f,
-            .number_to_spawn = 30,
-            .seed = maze_seed + 1001ULL,
-            .spawn_bounds = maze_bounds,
-            .use_spawn_grid_cells = true,
-            .spawn_grid_cols = maze_cols,
-            .spawn_grid_rows = maze_rows,
-            .spawn_cell_wall_half_thickness = wall_half_thickness,
-            .require_walkable_spawn = true,
-            .destination_bounds = left_escape_bounds,
-            .use_removal_zone = true,
-            .removal_zone_bounds = left_removal_zone,
-            .removal_arrival_distance = 4.0f,
-            .remove_probability = 0.0f,
-            .wait_min_seconds = wait_min_seconds,
-            .wait_max_seconds = wait_max_seconds,
-            .respawn_delay_min_seconds = respawn_delay_min_seconds,
-            .respawn_delay_max_seconds = respawn_delay_max_seconds});
-        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
-            .color = Rgba(0.12f, 0.78f, 0.85f, 1.0f),
-            .agent_type = 2,
-            .speed = 5.0f,
-            .number_to_spawn = 25,
-            .seed = maze_seed + 1002ULL,
-            .spawn_bounds = maze_bounds,
-            .use_spawn_grid_cells = true,
-            .spawn_grid_cols = maze_cols,
-            .spawn_grid_rows = maze_rows,
-            .spawn_cell_wall_half_thickness = wall_half_thickness,
-            .require_walkable_spawn = true,
-            .destination_bounds = left_escape_bounds,
-            .use_removal_zone = true,
-            .removal_zone_bounds = left_removal_zone,
-            .removal_arrival_distance = 4.0f,
-            .remove_probability = 0.0f,
-            .wait_min_seconds = wait_min_seconds,
-            .wait_max_seconds = wait_max_seconds,
-            .respawn_delay_min_seconds = respawn_delay_min_seconds,
-            .respawn_delay_max_seconds = respawn_delay_max_seconds});
-        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
-            .color = Rgba(0.32f, 0.30f, 0.92f, 1.0f),
-            .agent_type = 1,
-            .speed = 5.0f,
-            .number_to_spawn = 25,
-            .seed = maze_seed + 1003ULL,
-            .spawn_bounds = maze_bounds,
-            .use_spawn_grid_cells = true,
-            .spawn_grid_cols = maze_cols,
-            .spawn_grid_rows = maze_rows,
-            .spawn_cell_wall_half_thickness = wall_half_thickness,
-            .require_walkable_spawn = true,
-            .destination_bounds = left_escape_bounds,
-            .use_removal_zone = true,
-            .removal_zone_bounds = left_removal_zone,
-            .removal_arrival_distance = 4.0f,
-            .remove_probability = 0.0f,
-            .wait_min_seconds = wait_min_seconds,
-            .wait_max_seconds = wait_max_seconds,
-            .respawn_delay_min_seconds = respawn_delay_min_seconds,
-            .respawn_delay_max_seconds = respawn_delay_max_seconds});
-
-        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
-            .color = Rgba(1.0f, 0.50f, 0.12f, 1.0f),
-            .agent_type = 0,
-            .speed = 5.0f,
-            .number_to_spawn = 30,
-            .seed = maze_seed + 1004ULL,
-            .spawn_bounds = maze_bounds,
-            .use_spawn_grid_cells = true,
-            .spawn_grid_cols = maze_cols,
-            .spawn_grid_rows = maze_rows,
-            .spawn_cell_wall_half_thickness = wall_half_thickness,
-            .require_walkable_spawn = true,
-            .destination_bounds = right_escape_bounds,
-            .use_removal_zone = true,
-            .removal_zone_bounds = right_removal_zone,
-            .removal_arrival_distance = 4.0f,
-            .remove_probability = 0.0f,
-            .wait_min_seconds = wait_min_seconds,
-            .wait_max_seconds = wait_max_seconds,
-            .respawn_delay_min_seconds = respawn_delay_min_seconds,
-            .respawn_delay_max_seconds = respawn_delay_max_seconds});
-        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
-            .color = Rgba(0.95f, 0.80f, 0.15f, 1.0f),
-            .agent_type = 2,
-            .speed = 5.0f,
-            .number_to_spawn = 25,
-            .seed = maze_seed + 1005ULL,
-            .spawn_bounds = maze_bounds,
-            .use_spawn_grid_cells = true,
-            .spawn_grid_cols = maze_cols,
-            .spawn_grid_rows = maze_rows,
-            .spawn_cell_wall_half_thickness = wall_half_thickness,
-            .require_walkable_spawn = true,
-            .destination_bounds = right_escape_bounds,
-            .use_removal_zone = true,
-            .removal_zone_bounds = right_removal_zone,
-            .removal_arrival_distance = 4.0f,
-            .remove_probability = 0.0f,
-            .wait_min_seconds = wait_min_seconds,
-            .wait_max_seconds = wait_max_seconds,
-            .respawn_delay_min_seconds = respawn_delay_min_seconds,
-            .respawn_delay_max_seconds = respawn_delay_max_seconds});
-        dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
-            .color = Rgba(0.92f, 0.22f, 0.18f, 1.0f),
-            .agent_type = 1,
-            .speed = 5.0f,
-            .number_to_spawn = 25,
-            .seed = maze_seed + 1006ULL,
-            .spawn_bounds = maze_bounds,
-            .use_spawn_grid_cells = true,
-            .spawn_grid_cols = maze_cols,
-            .spawn_grid_rows = maze_rows,
-            .spawn_cell_wall_half_thickness = wall_half_thickness,
-            .require_walkable_spawn = true,
-            .destination_bounds = right_escape_bounds,
-            .use_removal_zone = true,
-            .removal_zone_bounds = right_removal_zone,
-            .removal_arrival_distance = 4.0f,
-            .remove_probability = 0.0f,
-            .wait_min_seconds = wait_min_seconds,
-            .wait_max_seconds = wait_max_seconds,
-            .respawn_delay_min_seconds = respawn_delay_min_seconds,
-            .respawn_delay_max_seconds = respawn_delay_max_seconds});
+        const Rgba colors[6] = {
+            Rgba(0.15f, 0.45f, 1.0f, 1.0f),
+            Rgba(0.12f, 0.78f, 0.85f, 1.0f),
+            Rgba(0.32f, 0.30f, 0.92f, 1.0f),
+            Rgba(1.0f, 0.50f, 0.12f, 1.0f),
+            Rgba(0.95f, 0.80f, 0.15f, 1.0f),
+            Rgba(0.92f, 0.22f, 0.18f, 1.0f)};
+        const int agent_types[6] = { 0, 2, 1, 0, 2, 1 };
+        const int spawn_counts[6] = { 30, 25, 25, 30, 25, 25 };
+        for (int g = 0; g < 6; g++)
+        {
+            bool escape_left = (g < 3);
+            dynamic_agent_spawners.push_back(DynamicAgentSpawnerDefinition{
+                .color = colors[g],
+                .agent_type = agent_types[g],
+                .speed = 5.0f,
+                .number_to_spawn = spawn_counts[g],
+                .seed = maze_seed + static_cast<uint64_t>(1001 + g),
+                .spawn_bounds = maze_bounds,
+                .use_spawn_grid_cells = true,
+                .spawn_grid_cols = maze_cols,
+                .spawn_grid_rows = maze_rows,
+                .spawn_cell_wall_half_thickness = wall_half_thickness,
+                .require_walkable_spawn = true,
+                .destination_bounds = escape_left ? left_escape_bounds : right_escape_bounds,
+                .use_removal_zone = true,
+                .removal_zone_bounds = escape_left ? left_removal_zone : right_removal_zone,
+                .removal_arrival_distance = 4.0f,
+                .remove_probability = 0.0f,
+                .wait_min_seconds = wait_min_seconds,
+                .wait_max_seconds = wait_max_seconds,
+                .respawn_delay_min_seconds = respawn_delay_min_seconds,
+                .respawn_delay_max_seconds = respawn_delay_max_seconds});
+        }
     }
 
-    void NavigationTestsScene::reset()
+    void NavigationTestsScene::reset_defaults()
     {
-        manual_obstacle_spawners.clear();
-        dynamic_gate_spawners.clear();
-        chained_obstacle_spawners.clear();
-        random_dynamic_obstacle_spawners.clear();
-        random_obstacle_spawners.clear();
-        manual_agent_spawners.clear();
-        manual_agent_rectangular_spawners.clear();
-        manual_agent_circular_spawners.clear();
-        dynamic_agent_spawners.clear();
-        random_dynamic_obstacles.clear();
-        manual_obstacles.clear();
         has_manual_world_bounds = false;
         starts_paused = false;
         default_show_paths = false;
@@ -2011,5 +1662,21 @@ namespace rts
         streaming_spawn_keepout_half_size = Float2(0.0f, 0.0f);
         streaming_target_keepout_center = Float2(0.0f, 0.0f);
         streaming_target_keepout_half_size = Float2(0.0f, 0.0f);
+    }
+
+    void NavigationTestsScene::reset()
+    {
+        manual_obstacle_spawners.clear();
+        dynamic_gate_spawners.clear();
+        chained_obstacle_spawners.clear();
+        random_dynamic_obstacle_spawners.clear();
+        random_obstacle_spawners.clear();
+        manual_agent_spawners.clear();
+        manual_agent_rectangular_spawners.clear();
+        manual_agent_circular_spawners.clear();
+        dynamic_agent_spawners.clear();
+        random_dynamic_obstacles.clear();
+        manual_obstacles.clear();
+        reset_defaults();
     }
 }

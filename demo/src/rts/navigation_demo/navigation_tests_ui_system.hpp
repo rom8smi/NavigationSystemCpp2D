@@ -90,10 +90,12 @@ namespace rts
             DemoInteractionSystem &demo_interaction_system,
             float &game_speed,
             float delta);
+        static float compute_multiplier_from_step(int step);
+        static string format_multiplier_label(const string &prefix, int step);
         static float compute_game_speed_from_step(int step);
-        static string format_game_speed_label(int step, float speed);
+        static string format_game_speed_label(int step);
         static float compute_scene_scale_from_step(int step);
-        static string format_scene_scale_label(int step, float scale);
+        static string format_scene_scale_label(int step);
         void update_button_visuals(
             GodotUIRenderer &ui_renderer,
             int current_scene_index,

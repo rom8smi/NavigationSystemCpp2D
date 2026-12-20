@@ -2,6 +2,7 @@
 #include "rts/math/math_utils.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/debug/debug.hpp"
+#include <chrono>
 
 namespace rts
 {
@@ -23,6 +24,7 @@ namespace rts
         flow_field_can_incremental_sync = false;
         hierarchical_groups_needs_sync = true;
         agents_mover_triangle_cache_dirty = true;
+        collect_profile_timings = true;
         random.seed = 8;
     }
 
@@ -116,6 +118,24 @@ namespace rts
     void NavMesh::Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason)
     {
         worldBounds = bounds;
+        if (collect_profile_timings)
+        {
+            last_profile_timings.Clear();
+        }
+        std::chrono::high_resolution_clock::time_point t_initial;
+        std::chrono::high_resolution_clock::time_point t_add_obstacles;
+        std::chrono::high_resolution_clock::time_point t_delaunator;
+        std::chrono::high_resolution_clock::time_point t_constrainautor;
+        std::chrono::high_resolution_clock::time_point t_all_triangle_bounds;
+        std::chrono::high_resolution_clock::time_point t_calculate_triangle_centroids;
+        std::chrono::high_resolution_clock::time_point t_calculate_edges_around_points_map;
+        std::chrono::high_resolution_clock::time_point t_find_walkable_edges;
+        std::chrono::high_resolution_clock::time_point t_done;
+        if (collect_profile_timings)
+        {
+            t_initial = std::chrono::high_resolution_clock::now();
+        }
+
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
             totalNumberOfWorldBoundCorners = 0;
@@ -140,38 +160,23 @@ namespace rts
                 return;
             }
 
-            use_halfedge_hull_storage = true;
-            legacy_derived_arrays_dirty = true;
-            if ((int)obstacleIntersections.size() < unwalkable_components_count)
+            if (collect_profile_timings)
             {
-                obstacleIntersections.resize(unwalkable_components_count);
+                t_add_obstacles = std::chrono::high_resolution_clock::now();
             }
 
-            if (!tiled_fixed_point_builder.last_build_was_incremental)
-            {
-                last_update_was_incremental = false;
-                for (int c = 0; c < unwalkable_components_count; c++)
-                {
-                    obstacleIntersections[c].clear();
-                }
-                RebuildHalfedgeHullStorageFull();
-                int tri_cap = trianglesWalkability.size();
-                visitedTriangles.assign(tri_cap, false);
-                MarkFullBuildCompleted(true);
-            }
-            else
-            {
-                last_update_was_incremental = true;
-                ApplyIncrementalTiledPostProcess();
-                int tri_cap = trianglesWalkability.size();
-                if ((int)visitedTriangles.size() < tri_cap)
-                {
-                    visitedTriangles.resize(tri_cap, false);
-                }
-                MarkIncrementalUpdateCompleted();
-            }
-
+            FinalizeTiledBuild();
             built_obstacles_count = obstacles.size();
+
+            if (collect_profile_timings)
+            {
+                t_done = std::chrono::high_resolution_clock::now();
+                last_profile_timings.has_sample = true;
+                last_profile_timings.all_points_count = GetActivePointsCount();
+                last_profile_timings.add_obstacles_with_constraints_ms = std::chrono::duration<double, std::milli>(t_add_obstacles - t_initial).count();
+                last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_add_obstacles).count();
+                last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+            }
             return;
         }
 
@@ -189,18 +194,42 @@ namespace rts
                 allPoints,
                 last_constraint_edges,
                 totalNumberOfWorldBoundCorners);
+            if (collect_profile_timings)
+            {
+                t_add_obstacles = std::chrono::high_resolution_clock::now();
+            }
 
             delaunator.Create(allPoints);
             delaunator.ClearTemporaryLists();
+            if (collect_profile_timings)
+            {
+                t_delaunator = std::chrono::high_resolution_clock::now();
+            }
 
             constrainautor.Create(delaunator, last_constraint_edges, reason);
+            if (collect_profile_timings)
+            {
+                t_constrainautor = std::chrono::high_resolution_clock::now();
+            }
 
             delaunator.GetTriangles(allTriangles);
             delaunator.GetEdges(allEdges);
 
-            CalculateTriangleBounds();
+            CalculateTriangleCoords();
+            if (collect_profile_timings)
+            {
+                t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
+            }
             CalculateTriangleCentroidsArrayOnly();
+            if (collect_profile_timings)
+            {
+                t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
+            }
             CalculateEdgesAroundPointsMap();
+            if (collect_profile_timings)
+            {
+                t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
+            }
 
             unwalkable_components_count = fixed_point_builder.ResolveWalkabilityAndComponents(
                 delaunator,
@@ -210,21 +239,27 @@ namespace rts
                 edgesWalkability,
                 triangle_walkable_region_ids);
             constrainautor.ClearTemporaryListsKeepConstrainedEdges();
-
-            obstacleIntersections.resize(unwalkable_components_count);
-            for (int c = 0; c < unwalkable_components_count; c++)
+            if (collect_profile_timings)
             {
-                obstacleIntersections[c].clear();
+                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
             }
 
-            FindWalkableTriangles(obstacles);
-            ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
-            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-            CalculateSizeOfSmallestHullEdge();
-            CreateTriangulationSearch();
-            CreateVisitedTriangles();
-            built_obstacles_count = obstacles.size();
-            MarkFullBuildCompleted(true);
+            FinalizeNonTiledBuild(obstacles, true, true, true);
+            if (collect_profile_timings)
+            {
+                t_done = std::chrono::high_resolution_clock::now();
+                last_profile_timings.has_sample = true;
+                last_profile_timings.all_points_count = GetActivePointsCount();
+                last_profile_timings.add_obstacles_with_constraints_ms = std::chrono::duration<double, std::milli>(t_add_obstacles - t_initial).count();
+                last_profile_timings.delaunator_ms = std::chrono::duration<double, std::milli>(t_delaunator - t_add_obstacles).count();
+                last_profile_timings.constrainautor_ms = std::chrono::duration<double, std::milli>(t_constrainautor - t_delaunator).count();
+                last_profile_timings.all_triangle_bounds_ms = std::chrono::duration<double, std::milli>(t_all_triangle_bounds - t_constrainautor).count();
+                last_profile_timings.calculate_triangle_centroids_ms = std::chrono::duration<double, std::milli>(t_calculate_triangle_centroids - t_all_triangle_bounds).count();
+                last_profile_timings.calculate_edges_around_points_map_ms = std::chrono::duration<double, std::milli>(t_calculate_edges_around_points_map - t_calculate_triangle_centroids).count();
+                last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_calculate_edges_around_points_map).count();
+                last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
+                last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+            }
             return;
         }
 
@@ -242,20 +277,44 @@ namespace rts
             last_constraint_edges,
             obstacleIntersections,
             totalNumberOfWorldBoundCorners);
+        if (collect_profile_timings)
+        {
+            t_add_obstacles = std::chrono::high_resolution_clock::now();
+        }
 
         delaunator.Create(allPoints);
         delaunator.ClearTemporaryLists();
+        if (collect_profile_timings)
+        {
+            t_delaunator = std::chrono::high_resolution_clock::now();
+        }
 
         constrainautor.Create(delaunator, last_constraint_edges, reason);
         constrainautor.ClearTemporaryLists();
+        if (collect_profile_timings)
+        {
+            t_constrainautor = std::chrono::high_resolution_clock::now();
+        }
 
         delaunator.GetTriangles(allTriangles);
         delaunator.GetEdges(allEdges);
 
-        CalculateTriangleBounds();
+        CalculateTriangleCoords();
+        if (collect_profile_timings)
+        {
+            t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
+        }
 
         legacy_builder.CalculateTriangleCentroids(delaunator, allPoints, allTriangles, allTriangleCentroids);
+        if (collect_profile_timings)
+        {
+            t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
+        }
         CalculateEdgesAroundPointsMap();
+        if (collect_profile_timings)
+        {
+            t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
+        }
         legacy_builder.FindWalkableEdges(
             obstacles,
             worldBounds,
@@ -267,16 +326,88 @@ namespace rts
             totalNumberOfWorldBoundCorners,
             trianglesWalkability,
             edgesWalkability);
+        if (collect_profile_timings)
+        {
+            t_find_walkable_edges = std::chrono::high_resolution_clock::now();
+        }
+        FinalizeNonTiledBuild(obstacles, true, true, false);
+        if (collect_profile_timings)
+        {
+            t_done = std::chrono::high_resolution_clock::now();
+            last_profile_timings.has_sample = true;
+            last_profile_timings.all_points_count = GetActivePointsCount();
+            last_profile_timings.add_obstacles_with_constraints_ms = std::chrono::duration<double, std::milli>(t_add_obstacles - t_initial).count();
+            last_profile_timings.delaunator_ms = std::chrono::duration<double, std::milli>(t_delaunator - t_add_obstacles).count();
+            last_profile_timings.constrainautor_ms = std::chrono::duration<double, std::milli>(t_constrainautor - t_delaunator).count();
+            last_profile_timings.all_triangle_bounds_ms = std::chrono::duration<double, std::milli>(t_all_triangle_bounds - t_constrainautor).count();
+            last_profile_timings.calculate_triangle_centroids_ms = std::chrono::duration<double, std::milli>(t_calculate_triangle_centroids - t_all_triangle_bounds).count();
+            last_profile_timings.calculate_edges_around_points_map_ms = std::chrono::duration<double, std::milli>(t_calculate_edges_around_points_map - t_calculate_triangle_centroids).count();
+            last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_calculate_edges_around_points_map).count();
+            last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
+            last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+        }
+    }
+
+    void NavMesh::FinalizeTiledBuild()
+    {
+        use_halfedge_hull_storage = true;
+        legacy_derived_arrays_dirty = true;
+        if ((int)obstacleIntersections.size() < unwalkable_components_count)
+        {
+            obstacleIntersections.resize(unwalkable_components_count);
+        }
+
+        if (!tiled_fixed_point_builder.last_build_was_incremental)
+        {
+            last_update_was_incremental = false;
+            for (int c = 0; c < unwalkable_components_count; c++)
+            {
+                obstacleIntersections[c].clear();
+            }
+            RebuildHalfedgeHullStorageFull();
+            int tri_cap = trianglesWalkability.size();
+            visitedTriangles.assign(tri_cap, false);
+            MarkFullBuildCompleted(true);
+        }
+        else
+        {
+            last_update_was_incremental = true;
+            ApplyIncrementalTiledPostProcess();
+            int tri_cap = trianglesWalkability.size();
+            if ((int)visitedTriangles.size() < tri_cap)
+            {
+                visitedTriangles.resize(tri_cap, false);
+            }
+            MarkIncrementalUpdateCompleted();
+        }
+    }
+
+    void NavMesh::FinalizeNonTiledBuild(
+        vector<Obstacle> &obstacles,
+        bool build_search_and_visited,
+        bool reset_agent_triangle_cache,
+        bool clear_obstacle_intersections)
+    {
+        if (clear_obstacle_intersections)
+        {
+            obstacleIntersections.resize(unwalkable_components_count);
+            for (int c = 0; c < unwalkable_components_count; c++)
+            {
+                obstacleIntersections[c].clear();
+            }
+        }
+
         FindWalkableTriangles(obstacles);
-
         ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
-
         CalculateHullEdgeTriangulationEdgeToObstacleIndices();
         CalculateSizeOfSmallestHullEdge();
-        CreateTriangulationSearch();
-        CreateVisitedTriangles();
-        built_obstacles_count = obstacles.size();
-        MarkFullBuildCompleted(true);
+        if (build_search_and_visited)
+        {
+            CreateTriangulationSearch();
+            CreateVisitedTriangles();
+            built_obstacles_count = obstacles.size();
+        }
+        MarkFullBuildCompleted(reset_agent_triangle_cache);
     }
 
     void NavMesh::UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason)
@@ -287,6 +418,18 @@ namespace rts
         {
             Create(obstacles, worldBounds, reason);
             return;
+        }
+
+        if (collect_profile_timings)
+        {
+            last_profile_timings.Clear();
+        }
+        std::chrono::high_resolution_clock::time_point t_initial;
+        std::chrono::high_resolution_clock::time_point t_find_walkable_edges;
+        std::chrono::high_resolution_clock::time_point t_done;
+        if (collect_profile_timings)
+        {
+            t_initial = std::chrono::high_resolution_clock::now();
         }
 
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
@@ -309,38 +452,21 @@ namespace rts
                 last_build_changed = false;
                 return;
             }
-
-            use_halfedge_hull_storage = true;
-            legacy_derived_arrays_dirty = true;
-            if ((int)obstacleIntersections.size() < unwalkable_components_count)
+            if (collect_profile_timings)
             {
-                obstacleIntersections.resize(unwalkable_components_count);
+                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
             }
 
-            if (!tiled_fixed_point_builder.last_build_was_incremental)
+            FinalizeTiledBuild();
+            if (collect_profile_timings)
             {
-                last_update_was_incremental = false;
-                for (int c = 0; c < unwalkable_components_count; c++)
-                {
-                    obstacleIntersections[c].clear();
-                }
-                RebuildHalfedgeHullStorageFull();
-                int tri_cap = trianglesWalkability.size();
-                visitedTriangles.assign(tri_cap, false);
-                MarkFullBuildCompleted(true);
+                t_done = std::chrono::high_resolution_clock::now();
+                last_profile_timings.has_sample = true;
+                last_profile_timings.all_points_count = GetActivePointsCount();
+                last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_initial).count();
+                last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
+                last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
             }
-            else
-            {
-                last_update_was_incremental = true;
-                ApplyIncrementalTiledPostProcess();
-                int tri_cap = trianglesWalkability.size();
-                if ((int)visitedTriangles.size() < tri_cap)
-                {
-                    visitedTriangles.resize(tri_cap, false);
-                }
-                MarkIncrementalUpdateCompleted();
-            }
-
             return;
         }
 
@@ -354,38 +480,43 @@ namespace rts
                 trianglesWalkability,
                 edgesWalkability,
                 triangle_walkable_region_ids);
-
-            obstacleIntersections.resize(unwalkable_components_count);
-            for (int c = 0; c < unwalkable_components_count; c++)
+            if (collect_profile_timings)
             {
-                obstacleIntersections[c].clear();
+                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
             }
 
-            FindWalkableTriangles(obstacles);
-            ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
-            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-            CalculateSizeOfSmallestHullEdge();
-            MarkFullBuildCompleted(false);
-            return;
+            FinalizeNonTiledBuild(obstacles, false, false, true);
+        }
+        else
+        {
+            unwalkable_components_count = obstacles.size();
+            legacy_builder.FindWalkableEdges(
+                obstacles,
+                worldBounds,
+                delaunator,
+                allPoints,
+                allTriangles,
+                allEdges,
+                allTriangleCentroids,
+                totalNumberOfWorldBoundCorners,
+                trianglesWalkability,
+                edgesWalkability);
+            if (collect_profile_timings)
+            {
+                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
+            }
+            FinalizeNonTiledBuild(obstacles, false, false, false);
         }
 
-        unwalkable_components_count = obstacles.size();
-        legacy_builder.FindWalkableEdges(
-            obstacles,
-            worldBounds,
-            delaunator,
-            allPoints,
-            allTriangles,
-            allEdges,
-            allTriangleCentroids,
-            totalNumberOfWorldBoundCorners,
-            trianglesWalkability,
-            edgesWalkability);
-        FindWalkableTriangles(obstacles);
-        ResolveObstacleHullEdgesForComponentCount(unwalkable_components_count);
-        CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-        CalculateSizeOfSmallestHullEdge();
-        MarkFullBuildCompleted(false);
+        if (collect_profile_timings)
+        {
+            t_done = std::chrono::high_resolution_clock::now();
+            last_profile_timings.has_sample = true;
+            last_profile_timings.all_points_count = GetActivePointsCount();
+            last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_initial).count();
+            last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
+            last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+        }
     }
 
     void NavMesh::FindWalkableTriangles(vector<Obstacle> &obstacles)
@@ -456,10 +587,9 @@ namespace rts
         }
     }
 
-    void NavMesh::CalculateTriangleBounds()
+    void NavMesh::CalculateTriangleCoords()
     {
         int all_triangles_count = allTriangles.size();
-        allTriangleBounds.resize(all_triangles_count);
         triangle_coords.resize(all_triangles_count * 6);
 
         for (int i = 0; i < all_triangles_count; i++)
@@ -476,23 +606,6 @@ namespace rts
             triangle_coords[coord_base + 3] = p1.y;
             triangle_coords[coord_base + 4] = p2.x;
             triangle_coords[coord_base + 5] = p2.y;
-
-            float min_x = MathUtils::min(p0.x, p1.x);
-            min_x = MathUtils::min(min_x, p2.x);
-            float max_x = MathUtils::max(p0.x, p1.x);
-            max_x = MathUtils::max(max_x, p2.x);
-
-            float min_y = MathUtils::min(p0.y, p1.y);
-            min_y = MathUtils::min(min_y, p2.y);
-            float max_y = MathUtils::max(p0.y, p1.y);
-            max_y = MathUtils::max(max_y, p2.y);
-
-            allTriangleBounds[i] = Aabb{
-                .minX = min_x,
-                .maxX = max_x,
-                .minY = min_y,
-                .maxY = max_y,
-            };
         }
     }
 

@@ -362,7 +362,8 @@ namespace rts
         double overall_tick_ms_max = 0.0;
         string termination_reason = "completed";
 
-        for (size_t s = 0; s < scene_indices.size(); s++)
+        size_t scenes_count = scene_indices.size();
+        for (size_t s = 0; s < scenes_count; s++)
         {
             if (stop_requested != 0)
             {

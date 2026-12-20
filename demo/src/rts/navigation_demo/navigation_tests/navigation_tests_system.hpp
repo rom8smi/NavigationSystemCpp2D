@@ -75,12 +75,12 @@ namespace rts
             MultimeshesSystem &multimeshes_system,
             float delta);
         bool try_create_random_obstacle(
-            Float2 &min,
-            Float2 &max,
-            Float2 &min_size,
-            Float2 &max_size,
+            const Float2 &min,
+            const Float2 &max,
+            const Float2 &min_size,
+            const Float2 &max_size,
             bool randomize_rotation,
-            bool consider_indersection,
+            bool consider_intersection,
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system,
@@ -139,14 +139,14 @@ namespace rts
         void create_obstacle_meshes(MultimeshesSystem &multimeshes_system);
         void add_visible_obstacle(
             MultimeshesSystem &multimeshes_system,
-            Float2 &position_xz,
+            const Float2 &position_xz,
             float rotation,
-            Float3 &scale);
+            const Float3 &scale);
         int add_visible_obstacle_with_color(
             MultimeshesSystem &multimeshes_system,
-            Float2 &position_xz,
+            const Float2 &position_xz,
             float rotation,
-            Float3 &scale,
+            const Float3 &scale,
             const Rgba &color);
         void create_navmesh_obstacles(
             NavigationSystem &navigation_system,
@@ -156,8 +156,8 @@ namespace rts
             GodotWorld &godot_world,
             MultimeshesSystem &multimeshes_system);
         bool try_add_obstacle(
-            Float2 &center,
-            Float3 &size,
+            const Float2 &center,
+            const Float3 &size,
             float margin,
             float rotation,
             bool is_walkable,
@@ -186,9 +186,9 @@ namespace rts
             MultimeshesSystem &multimeshes_system,
             int group_id);
         void create_agent(
-            Float2 &position_xz,
-            Float3 &scale,
-            Rgba &color,
+            const Float2 &position_xz,
+            const Float3 &scale,
+            const Rgba &color,
             int agent_type,
             float speed,
             int group_id,

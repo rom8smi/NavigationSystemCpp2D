@@ -211,60 +211,6 @@ namespace rts
         }
     }
 
-    bool TriangulationGridSearch::DoesTriangleOverlapCell(
-        Float2 p1,
-        Float2 p2,
-        Float2 p3,
-        float cell_min_x,
-        float cell_max_x,
-        float cell_min_y,
-        float cell_max_y)
-    {
-        float area2 = (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
-        if (area2 == 0.0f)
-        {
-            return true;
-        }
-
-        Float2 a = p1;
-        Float2 b = p2;
-        Float2 c = p3;
-        if (area2 < 0.0f)
-        {
-            b = p3;
-            c = p2;
-        }
-
-        float nx1 = -(b.y - a.y);
-        float ny1 = b.x - a.x;
-        float px1 = nx1 >= 0.0f ? cell_max_x : cell_min_x;
-        float py1 = ny1 >= 0.0f ? cell_max_y : cell_min_y;
-        if (nx1 * (px1 - a.x) + ny1 * (py1 - a.y) < 0.0f)
-        {
-            return false;
-        }
-
-        float nx2 = -(c.y - b.y);
-        float ny2 = c.x - b.x;
-        float px2 = nx2 >= 0.0f ? cell_max_x : cell_min_x;
-        float py2 = ny2 >= 0.0f ? cell_max_y : cell_min_y;
-        if (nx2 * (px2 - b.x) + ny2 * (py2 - b.y) < 0.0f)
-        {
-            return false;
-        }
-
-        float nx3 = -(a.y - c.y);
-        float ny3 = a.x - c.x;
-        float px3 = nx3 >= 0.0f ? cell_max_x : cell_min_x;
-        float py3 = ny3 >= 0.0f ? cell_max_y : cell_min_y;
-        if (nx3 * (px3 - c.x) + ny3 * (py3 - c.y) < 0.0f)
-        {
-            return false;
-        }
-
-        return true;
-    }
-
     void TriangulationGridSearch::Create(
         Aabb &p_triangulationBounds,
         int p_resolution,

@@ -172,6 +172,7 @@ namespace rts
         agentsMover.hierarchical_group_crowd_solver.OnAgentsRemoved();
         agentsMover.hierarchical_crowd_solver.OnAgentsRemoved();
         agentsMover.pbd_crowd_solver.OnAgentsRemoved();
+        agentsMover.damped_crowd_solver.OnAgentsRemoved();
         agentsMover.force_walkable_check_next_step = true;
     }
 
@@ -180,6 +181,7 @@ namespace rts
         agentsMover.hierarchical_group_crowd_solver.OnAgentsRemoved(new_indices);
         agentsMover.hierarchical_crowd_solver.OnAgentsRemoved(new_indices);
         agentsMover.pbd_crowd_solver.OnAgentsRemoved(new_indices);
+        agentsMover.damped_crowd_solver.OnAgentsRemoved(new_indices);
     }
 
     bool NavigationSystem::HasPath(int agentIndex)
@@ -308,6 +310,8 @@ namespace rts
         agentPositions.clear();
         obstacles.clear();
         unextended_obstacles.clear();
+        agentsMover.damped_crowd_solver.Reset();
+        agentsMover.pbd_crowd_solver.Reset();
         agentsMover.hierarchical_crowd_solver.Reset();
         agentsMover.hierarchical_group_crowd_solver.Reset();
         agentsMover.force_walkable_check_next_step = true;

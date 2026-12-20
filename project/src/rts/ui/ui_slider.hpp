@@ -27,7 +27,6 @@ namespace rts
         float track_center_y;
         float track_height;
         float handle_width;
-        float handle_height;
 
         int min_step;
         int max_step;

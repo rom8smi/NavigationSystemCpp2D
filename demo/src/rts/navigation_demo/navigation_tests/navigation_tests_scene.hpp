@@ -33,7 +33,6 @@ namespace rts
         vector<DynamicAgentSpawnerDefinition> dynamic_agent_spawners;
         vector<RandomDynamicObstacle> random_dynamic_obstacles;
         vector<Obstacle> manual_obstacles;
-        bool random_dynamic_obstacles_visible;
         bool has_manual_world_bounds;
         Aabb manual_world_bounds;
         bool starts_paused;
@@ -93,7 +92,9 @@ namespace rts
             int zone_grid_rows,
             int agents_per_army,
             int scattered_obstacle_count,
-            uint64_t obstacle_seed);
+            uint64_t obstacle_seed,
+            bool compact_interactive);
+        void reset_defaults();
         static bool does_rect_overlap_with_margin(
             const Float2 &center_a,
             float half_w_a,

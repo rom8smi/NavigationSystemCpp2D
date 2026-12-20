@@ -37,6 +37,7 @@ namespace rts
             const string &scene_name,
             int scene_index,
             NavigationSystem &navigation_system);
+        void reanalyze_nav_mesh_on_rebuild(NavigationSystem &navigation_system, int step);
         void after_step(
             NavigationSystem &navigation_system,
             int step,

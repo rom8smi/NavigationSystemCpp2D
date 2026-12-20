@@ -11,7 +11,6 @@ namespace rts
     {
         DebugPerformanceAgentsMover debug_performance_agents_mover;
         DebugPerformanceNavMesh debug_performance_nav_mesh;
-        NavMesh scratch_nav_mesh;
         bool enable_agents_mover;
         bool enable_nav_mesh;
         int last_observed_nav_mesh_build_count;

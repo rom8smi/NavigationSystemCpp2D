@@ -127,9 +127,11 @@ namespace rts
         const int max_buckets = 1 << 24;
         int target_minimum_buckets = count > (max_buckets / 2) ? max_buckets : count * 2;
         int target_buckets = 256;
-        while (target_buckets < target_minimum_buckets && target_buckets < max_buckets)
+        int power_steps = 0;
+        while (target_buckets < target_minimum_buckets && target_buckets < max_buckets && power_steps < 32)
         {
             target_buckets = target_buckets * 2;
+            power_steps++;
         }
 
         if ((int)spatial_cell_heads.size() < target_buckets)
@@ -965,7 +967,8 @@ namespace rts
                                 navigation_system.agents[i].destination,
                                 true,
                                 i,
-                                &remaining_waypoints,
+                                true,
+                                remaining_waypoints,
                                 navigation_system.navMesh,
                                 navigation_system.nav_mesh_build_count,
                                 config,

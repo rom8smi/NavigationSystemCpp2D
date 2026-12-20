@@ -19,7 +19,7 @@ namespace rts
         line_width = 0.5f;
     }
 
-    void PlaneNavMeshDrawer::create_walkable_mesh_drawer(float terrain_size, int resolution, NavMesh &navMesh, GodotWorld &godot_world)
+    void PlaneNavMeshDrawer::create_nav_mesh_edge_drawers(NavMesh &navMesh, GodotWorld &godot_world)
     {
         if (!create_nav_mesh_drawers)
         {
@@ -27,8 +27,11 @@ namespace rts
         }
 
         reset_walkable_mesh_drawer(godot_world);
+        reset_unwalkable_mesh_drawer(godot_world);
+        reset_obstacles_mesh_drawer(godot_world);
 
-        Mesh final_mesh;
+        Mesh walkable_final_mesh;
+        Mesh unwalkable_final_mesh;
         float half_width = 0.5f * line_width;
 
         vector<DelaunatorEdge> edges = navMesh.delaunator.GetEdges();
@@ -37,110 +40,42 @@ namespace rts
         for (int i = 0; i < edges_count; i++)
         {
             int edgeIndex = edges[i].index;
-
-            if (edgeIndex >= 0 && edgeIndex < walk_count && navMesh.edgesWalkability[edgeIndex])
+            if (edgeIndex >= 0 && edgeIndex < walk_count)
             {
                 int p = edges[i].p;
                 int q = edges[i].q;
-                append_flat_line_quad(final_mesh, navMesh.allPoints[p], navMesh.allPoints[q], half_width, 0.05f);
+                if (navMesh.edgesWalkability[edgeIndex])
+                {
+                    append_flat_line_quad(walkable_final_mesh, navMesh.allPoints[p], navMesh.allPoints[q], half_width, 0.05f);
+                }
+                else
+                {
+                    append_flat_line_quad(unwalkable_final_mesh, navMesh.allPoints[p], navMesh.allPoints[q], half_width, 0.1f);
+                }
             }
         }
 
-        if (final_mesh.vertices.size() > 0)
+        if (walkable_final_mesh.vertices.size() > 0)
         {
-            int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, walkable_mesh_color);
+            int mesh_instance_index = godot_world.create_colored_mesh_instance(walkable_final_mesh, walkable_mesh_color);
             if (!is_visible)
             {
                 godot_world.set_mesh_instance_visible(mesh_instance_index, false);
             }
             walkable_mesh.push_back(mesh_instance_index);
         }
-        final_mesh.clear();
-    }
+        walkable_final_mesh.clear();
 
-    void PlaneNavMeshDrawer::create_unwalkable_mesh_drawer(float terrain_size, int resolution, NavMesh &navMesh, GodotWorld &godot_world)
-    {
-        if (!create_nav_mesh_drawers)
+        if (unwalkable_final_mesh.vertices.size() > 0)
         {
-            return;
-        }
-
-        reset_unwalkable_mesh_drawer(godot_world);
-
-        Mesh final_mesh;
-        float half_width = 0.5f * line_width;
-
-        vector<DelaunatorEdge> edges = navMesh.delaunator.GetEdges();
-        int edges_count = edges.size();
-        int walk_count = navMesh.edgesWalkability.size();
-        for (int i = 0; i < edges_count; i++)
-        {
-            int edgeIndex = edges[i].index;
-
-            if (edgeIndex >= 0 && edgeIndex < walk_count && !navMesh.edgesWalkability[edgeIndex])
-            {
-                int p = edges[i].p;
-                int q = edges[i].q;
-                append_flat_line_quad(final_mesh, navMesh.allPoints[p], navMesh.allPoints[q], half_width, 0.1f);
-            }
-        }
-
-        if (final_mesh.vertices.size() > 0)
-        {
-            int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, unwalkable_mesh_color);
+            int mesh_instance_index = godot_world.create_colored_mesh_instance(unwalkable_final_mesh, unwalkable_mesh_color);
             if (!is_visible)
             {
                 godot_world.set_mesh_instance_visible(mesh_instance_index, false);
             }
             unwalkable_mesh.push_back(mesh_instance_index);
         }
-        final_mesh.clear();
-    }
-
-    void PlaneNavMeshDrawer::create_obstacles_mesh_drawer(float terrain_size, int resolution, vector<Obstacle> &obstacles, GodotWorld &godot_world)
-    {
-        if (!create_obstacle_drawers)
-        {
-            return;
-        }
-
-        reset_obstacles_mesh_drawer(godot_world);
-
-        Mesh final_mesh;
-        float half_width = 0.5f * line_width;
-
-        int obstacles_count = obstacles.size();
-        for (int i = 0; i < obstacles_count; i++)
-        {
-            int obstacle_corners_size = obstacles[i].obstacleCorners.size();
-
-            for (int j = 0; j < obstacle_corners_size; j++)
-            {
-                int j_next = j + 1;
-                if (j == obstacle_corners_size - 1)
-                {
-                    j_next = 0;
-                }
-
-                append_flat_line_quad(
-                    final_mesh,
-                    obstacles[i].obstacleCorners[j],
-                    obstacles[i].obstacleCorners[j_next],
-                    half_width,
-                    0.15f);
-            }
-        }
-
-        if (final_mesh.vertices.size() > 0)
-        {
-            int mesh_instance_index = godot_world.create_colored_mesh_instance(final_mesh, obstacles_mesh_color);
-            if (!is_visible)
-            {
-                godot_world.set_mesh_instance_visible(mesh_instance_index, false);
-            }
-            obstacles_mesh.push_back(mesh_instance_index);
-        }
-        final_mesh.clear();
+        unwalkable_final_mesh.clear();
     }
 
     void PlaneNavMeshDrawer::create_tile_state_drawers(NavMesh &navMesh, float world_span, GodotWorld &godot_world)

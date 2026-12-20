@@ -84,43 +84,23 @@ namespace rts
         Pathfinding &pathfinding,
         float delta)
     {
-        auto stopwatch = std::chrono::high_resolution_clock::now();
-
-        system.Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
-
-        float t1 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-
-        system.CalculatePathVelocities(agents, agentPositions, navMesh);
-
-        float t2 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-
-        float t_find_neighbours = 0.0f;
-        float t3 = t2;
-        if (agentPositions.size() < 3)
-        {
-            system.CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, delta);
-        }
-        else
-        {
-            system.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
-            t3 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-            t_find_neighbours = t3 - t2;
-
-            system.CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, delta);
-        }
-
-        float t4 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-
-        float t_repath = t1;
-        float t_calculate_path_velocities = t2 - t1;
-        float t_calculate_velocities_from_neighbours = t4 - t3;
+        system.collect_profile_timings = true;
+        system.MoveAgents(
+            agents,
+            agentPositions,
+            agentTypes,
+            largestAgentRadius,
+            navMesh,
+            pathfinding,
+            delta);
+        system.collect_profile_timings = false;
 
         file.write(
             to_string(total_time_passed) + " " +
-            to_string(t_repath) + " " +
-            to_string(t_calculate_path_velocities) + " " +
-            to_string(t_find_neighbours) + " " +
-            to_string(t_calculate_velocities_from_neighbours) + "\n");
+            to_string(system.last_profile_timings.repath_ms) + " " +
+            to_string(system.last_profile_timings.calculate_path_velocities_ms) + " " +
+            to_string(system.last_profile_timings.find_neighbours_ms) + " " +
+            to_string(system.last_profile_timings.calculate_velocities_from_neighbours_ms) + "\n");
 
         float debug_steps_fraction = (100.0f * number_of_debug_steps) / number_of_debug_steps_to_finish;
         Debug::log(to_string(debug_steps_fraction));

@@ -13,7 +13,6 @@ namespace rts
         int number_to_spawn;
         float obstacle_size;
         Float2 chain_direction;
-        bool is_visible;
     };
 }
 

@@ -249,8 +249,7 @@ namespace rts
         float &out_raw_length)
     {
         out_raw_length = 0.0f;
-        if (!scratch_pathfinding.triangleEdgesMode ||
-            scratch_pathfinding.nodesCount == 0 ||
+        if (scratch_pathfinding.nodesCount == 0 ||
             (int)scratch_pathfinding.nodeEdgeRefs.size() != nav_mesh.delaunator.trianglesLen)
         {
             return false;
@@ -331,14 +330,27 @@ namespace rts
 
         if (found)
         {
-            vector<Float2> raw_waypoints;
-            vector<int> raw_indices;
-            scratch_pathfinding.RetracePath(raw_waypoints, raw_indices, start_node, target_node);
-            int raw_count = raw_waypoints.size();
+            int cur_node = target_node;
+            int nodes_count = (int)scratch_pathfinding.nodes.size();
+            int max_steps = nodes_count + 1;
+            int steps = 0;
             float raw_len = 0.0f;
-            for (int k = 1; k < raw_count; k++)
+            Float2 prev_pos = scratch_pathfinding.nodePositions[cur_node];
+            while (cur_node != start_node)
             {
-                raw_len += (raw_waypoints[k] - raw_waypoints[k - 1]).length();
+                if (cur_node < 0 || cur_node >= nodes_count || steps >= max_steps)
+                {
+                    Debug::log("DebugCorrectnessPathfinding raw retrace loop limit or invalid parent reached");
+                    break;
+                }
+                steps++;
+                cur_node = scratch_pathfinding.nodes[cur_node].parent;
+                if (cur_node >= 0 && cur_node < nodes_count)
+                {
+                    Float2 cur_pos = scratch_pathfinding.nodePositions[cur_node];
+                    raw_len += (cur_pos - prev_pos).length();
+                    prev_pos = cur_pos;
+                }
             }
             out_raw_length = raw_len;
         }
@@ -472,7 +484,8 @@ namespace rts
         Float2 target_pos,
         bool is_live_agent,
         int agent_index,
-        const vector<Float2> *provided_waypoints,
+        bool has_provided_waypoints,
+        const vector<Float2> &provided_waypoints,
         NavMesh &nav_mesh,
         int nav_mesh_build_count,
         const CorrectnessConfig &config,
@@ -492,13 +505,13 @@ namespace rts
         vector<Float2> actual_waypoints;
         Float2 resolved_target = target_pos;
 
-        if (provided_waypoints != nullptr && provided_waypoints->size() > 0)
+        if (has_provided_waypoints && provided_waypoints.size() > 0)
         {
             actual_success = true;
-            actual_waypoints = *provided_waypoints;
+            actual_waypoints = provided_waypoints;
             resolved_target = actual_waypoints[actual_waypoints.size() - 1];
         }
-        else if (provided_waypoints == nullptr)
+        else if (!has_provided_waypoints)
         {
             Path p = scratch_pathfinding.FindPath(start_pos, target_pos, nav_mesh);
             actual_success = p.success;
@@ -668,7 +681,8 @@ namespace rts
                         pos_b,
                         false,
                         -1,
-                        &path.waypoints,
+                        true,
+                        path.waypoints,
                         nav_mesh,
                         nav_mesh_build_count,
                         config,

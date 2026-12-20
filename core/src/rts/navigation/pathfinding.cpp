@@ -10,128 +10,39 @@ namespace rts
     {
         edge_node_neighbour_stride = 6;
         nodesCount = 0;
-        useIterations = true;
-        costIncrement = 1.0f;
-        triangleEdgesMode = true;
         has_synced_nav_mesh = false;
         current_dirty_tri_mark = 0;
     }
 
     void Pathfinding::CreateNodes(NavMesh &navMesh)
     {
-        useIterations = true;
-
-        if (triangleEdgesMode)
+        if (has_synced_nav_mesh &&
+            navMesh.use_halfedge_hull_storage &&
+            navMesh.last_update_was_incremental &&
+            navMesh.pathfinding_needs_sync &&
+            navMesh.pathfinding_can_incremental_sync &&
+            nodesCount >= 0 &&
+            (int)node_he_a.size() == nodesCount + 2)
         {
-            if (has_synced_nav_mesh &&
-                navMesh.use_halfedge_hull_storage &&
-                navMesh.last_update_was_incremental &&
-                navMesh.pathfinding_needs_sync &&
-                navMesh.pathfinding_can_incremental_sync &&
-                nodesCount >= 0 &&
-                (int)node_he_a.size() == nodesCount + 2)
-            {
-                useIterations = false;
-                UpdateNodesEdgesIncremental(navMesh);
-                navMesh.pathfinding_needs_sync = false;
-                navMesh.pathfinding_can_incremental_sync = false;
-                return;
-            }
-            CreateNodesEdges(navMesh);
+            UpdateNodesEdgesIncremental(navMesh);
+            navMesh.pathfinding_needs_sync = false;
+            navMesh.pathfinding_can_incremental_sync = false;
+            return;
         }
-        else
-        {
-            CreateNodesCorners(navMesh);
-        }
-    }
-
-    void Pathfinding::CreateNodesCorners(NavMesh &navMesh)
-    {
-        navMesh.EnsureLegacyDerivedArrays();
-        costIncrement = 1.0f;
-        free_edge_node_slots.clear();
-        node_he_a.clear();
-        node_he_b.clear();
-        has_synced_nav_mesh = true;
-        navMesh.pathfinding_needs_sync = false;
-        navMesh.pathfinding_can_incremental_sync = false;
-        openSet.Clear(nodes);
-        nodes.clear();
-        nodePositions.clear();
-        nodeNeighbours.clear();
-        edge_node_neighbours.clear();
-        edge_node_neighbour_counts.clear();
-        additionalCosts.clear();
-        additionalCostsModified.clear();
-        nodeEdgeRefsInverted.clear();
-        nodeEdgeRefs.clear();
-        edge_node_point_a.clear();
-        edge_node_point_b.clear();
-        node_entry_points.clear();
-        edge_search_nodes.clear();
-        edge_search_entries.clear();
-        edge_search_touched_states.clear();
-
-        int all_points_count = navMesh.allPoints.size();
-        for (int i = 0; i < all_points_count; i++)
-        {
-            nodes.push_back(PathfindingNode{
-                .gCost = 0,
-                .hCost = 0,
-                .parent = -1,
-                .heapIndex = -1,
-                .isInClosedSet = false});
-
-            nodePositions.push_back(navMesh.allPoints[i]);
-            nodeNeighbours.push_back(vector<int>());
-            additionalCosts.push_back(0.0f);
-            additionalCostsModified.push_back(false);
-        }
-
-        vector<DelaunatorEdge> edges = navMesh.allEdges;
-
-        int edges_count = edges.size();
-        for (int i = 0; i < edges_count; i++)
-        {
-            int p = edges[i].p;
-            int q = edges[i].q;
-
-            if (navMesh.edgesWalkability[edges[i].index])
-            {
-                nodeNeighbours[p].push_back(q);
-                nodeNeighbours[q].push_back(p);
-            }
-        }
-
-        nodesCount = nodes.size();
-
-        for (int i = 0; i < 2; i++)
-        {
-            nodes.push_back(PathfindingNode());
-            nodePositions.push_back(Float2(0.0f, 0.0f));
-            nodeNeighbours.push_back(vector<int>());
-            additionalCosts.push_back(0.0f);
-            additionalCostsModified.push_back(false);
-        }
+        CreateNodesEdges(navMesh);
     }
 
     void Pathfinding::CreateNodesEdges(NavMesh &navMesh)
     {
-        useIterations = false;
-        costIncrement = 1.0f;
         edge_node_neighbour_stride = 6;
         openSet.Clear(nodes);
         nodes.clear();
         nodePositions.clear();
-        nodeNeighbours.clear();
         edge_node_neighbours.clear();
         edge_node_neighbour_counts.clear();
-        additionalCosts.clear();
-        additionalCostsModified.clear();
         nodeEdgeRefsInverted.clear();
         edge_node_point_a.clear();
         edge_node_point_b.clear();
-        node_entry_points.clear();
         edge_search_touched_states.clear();
         free_edge_node_slots.clear();
         node_he_a.clear();
@@ -212,14 +123,11 @@ namespace rts
                         nodePositions.push_back(center);
                         edge_node_point_a.push_back(pointP);
                         edge_node_point_b.push_back(pointQ);
-                        node_entry_points.push_back(center);
                         edge_node_neighbour_counts.push_back(0);
                         for (int s = 0; s < edge_node_neighbour_stride; s++)
                         {
                             edge_node_neighbours.push_back(-1);
                         }
-                        additionalCosts.push_back(0.0f);
-                        additionalCostsModified.push_back(false);
                         nodeEdgeRefsInverted.push_back(e);
                         node_he_a.push_back(e);
                         node_he_b.push_back(opposite);
@@ -249,14 +157,11 @@ namespace rts
             nodePositions.push_back(Float2(0.0f, 0.0f));
             edge_node_point_a.push_back(Float2(0.0f, 0.0f));
             edge_node_point_b.push_back(Float2(0.0f, 0.0f));
-            node_entry_points.push_back(Float2(0.0f, 0.0f));
             edge_node_neighbour_counts.push_back(0);
             for (int s = 0; s < edge_node_neighbour_stride; s++)
             {
                 edge_node_neighbours.push_back(-1);
             }
-            additionalCosts.push_back(0.0f);
-            additionalCostsModified.push_back(false);
             nodeEdgeRefsInverted.push_back(-1);
             node_he_a.push_back(-1);
             node_he_b.push_back(-1);
@@ -348,8 +253,6 @@ namespace rts
             {
                 edge_node_neighbours[base + s] = -1;
             }
-            additionalCosts[slot] = 0.0f;
-            additionalCostsModified[slot] = false;
             return slot;
         }
 
@@ -361,14 +264,11 @@ namespace rts
         nodePositions.push_back(nodePositions[old_s1]);
         edge_node_point_a.push_back(edge_node_point_a[old_s1]);
         edge_node_point_b.push_back(edge_node_point_b[old_s1]);
-        node_entry_points.push_back(node_entry_points[old_s1]);
         edge_node_neighbour_counts.push_back(0);
         for (int s = 0; s < edge_node_neighbour_stride; s++)
         {
             edge_node_neighbours.push_back(-1);
         }
-        additionalCosts.push_back(additionalCosts[old_s1]);
-        additionalCostsModified.push_back(additionalCostsModified[old_s1]);
         nodeEdgeRefsInverted.push_back(-1);
         node_he_a.push_back(-1);
         node_he_b.push_back(-1);
@@ -377,10 +277,7 @@ namespace rts
         nodePositions[old_s1] = nodePositions[old_s0];
         edge_node_point_a[old_s1] = edge_node_point_a[old_s0];
         edge_node_point_b[old_s1] = edge_node_point_b[old_s0];
-        node_entry_points[old_s1] = node_entry_points[old_s0];
         edge_node_neighbour_counts[old_s1] = 0;
-        additionalCosts[old_s1] = additionalCosts[old_s0];
-        additionalCostsModified[old_s1] = additionalCostsModified[old_s0];
         nodeEdgeRefsInverted[old_s1] = -1;
         node_he_a[old_s1] = -1;
         node_he_b[old_s1] = -1;
@@ -397,8 +294,6 @@ namespace rts
         {
             edge_node_neighbours[base + s] = -1;
         }
-        additionalCosts[new_slot] = 0.0f;
-        additionalCostsModified[new_slot] = false;
         nodeEdgeRefsInverted[new_slot] = -1;
         node_he_a[new_slot] = -1;
         node_he_b[new_slot] = -1;
@@ -472,29 +367,21 @@ namespace rts
 
     void Pathfinding::UpdateNodesEdgesIncremental(NavMesh &navMesh)
     {
-        if (triangleEdgesMode)
+        openSet.Clear(edge_search_nodes);
+        int touched_count = edge_search_touched_states.size();
+        for (int i = 0; i < touched_count; i++)
         {
-            openSet.Clear(edge_search_nodes);
-            int touched_count = edge_search_touched_states.size();
-            for (int i = 0; i < touched_count; i++)
+            int state_idx = edge_search_touched_states[i];
+            if (state_idx >= 0 && state_idx < (int)edge_search_nodes.size())
             {
-                int state_idx = edge_search_touched_states[i];
-                if (state_idx >= 0 && state_idx < (int)edge_search_nodes.size())
-                {
-                    edge_search_nodes[state_idx].gCost = 0.0f;
-                    edge_search_nodes[state_idx].hCost = 0.0f;
-                    edge_search_nodes[state_idx].parent = -1;
-                    edge_search_nodes[state_idx].heapIndex = -1;
-                    edge_search_nodes[state_idx].isInClosedSet = false;
-                }
+                edge_search_nodes[state_idx].gCost = 0.0f;
+                edge_search_nodes[state_idx].hCost = 0.0f;
+                edge_search_nodes[state_idx].parent = -1;
+                edge_search_nodes[state_idx].heapIndex = -1;
+                edge_search_nodes[state_idx].isInClosedSet = false;
             }
-            edge_search_touched_states.clear();
         }
-        else
-        {
-            openSet.Clear(nodes);
-        }
-        ClearAdditionalCosts();
+        edge_search_touched_states.clear();
 
         int he_count = navMesh.delaunator.trianglesLen;
         if ((int)nodeEdgeRefs.size() < he_count)
@@ -577,7 +464,6 @@ namespace rts
                             nodePositions[node] = center;
                             edge_node_point_a[node] = pointP;
                             edge_node_point_b[node] = pointQ;
-                            node_entry_points[node] = center;
                             nodeEdgeRefsInverted[node] = e;
                             node_he_a[node] = e;
                             node_he_b[node] = opp;
@@ -610,16 +496,14 @@ namespace rts
 
     Path Pathfinding::FindPath(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
     {
-        Path path = FindPathWithOrWithoutIterations(startPos, targetPos, navMesh);
+        Path path = FindPathWithoutIterations(startPos, targetPos, navMesh);
 
         if (!path.success && path.lowestHCostNode < nodesCount)
         {
             int lowestCostNode = path.lowestHCostNode;
             Float2 newTargetPos = nodePositions[lowestCostNode];
 
-            if (triangleEdgesMode)
-            {
-                int e = nodeEdgeRefsInverted[lowestCostNode];
+            int e = nodeEdgeRefsInverted[lowestCostNode];
                 if (e != -1)
                 {
                     int p = navMesh.delaunator.triangles[e];
@@ -642,7 +526,6 @@ namespace rts
                         lowestCostNode = q;
                     }
                 }
-            }
 
             newTargetPos = navMesh.FindNearestObstacleHullEdgePointToTarget(lowestCostNode, newTargetPos, targetPos);
             if (navMesh.FindWalkableTriangleForPoint(newTargetPos) == -1)
@@ -656,83 +539,10 @@ namespace rts
                     newTargetPos = newTargetPos + toInward * (nudge / toInwardLength);
                 }
             }
-            path = FindPathWithOrWithoutIterations(startPos, newTargetPos, navMesh);
+            path = FindPathWithoutIterations(startPos, newTargetPos, navMesh);
         }
 
         return path;
-    }
-
-    Path Pathfinding::FindPathWithOrWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
-    {
-        if (useIterations)
-        {
-            return FindPathWithIterations(startPos, targetPos, navMesh);
-        }
-        return FindPathWithoutIterations(startPos, targetPos, navMesh);
-    }
-
-    Path Pathfinding::FindPathWithIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
-    {
-        if (navMesh.FindWalkableTriangleForPoint(startPos) == -1)
-        {
-            startPos = navMesh.TryMoveToWalkableArea(startPos).position;
-        }
-        for (int i = 0; i < 2; i++)
-        {
-            targetPos = navMesh.TryMoveToWalkableArea(targetPos).position;
-        }
-
-        if (!triangleEdgesMode && nodesCount != navMesh.allPoints.size())
-        {
-            Debug::log("Pathfinding nodes and triangulation points count does not match: " + to_string(nodesCount) + " " + to_string(navMesh.allPoints.size()));
-        }
-
-        vector<Path> paths;
-        for (int i = 0; i < 2; i++)
-        {
-            Path path = FindPathToExactTarget(startPos, targetPos, navMesh);
-
-            if (!path.success || path.waypoints.size() < 2)
-            {
-                ClearPathSearch();
-                ClearAdditionalCosts();
-                return path;
-            }
-
-            int closed_set_count = closedSet.size();
-            for (int j = 0; j < closed_set_count; j++)
-            {
-                int nodeIndex = closedSet[j];
-                additionalCosts[nodeIndex] += costIncrement;
-
-                if (!additionalCostsModified[nodeIndex])
-                {
-                    addedAdditionalCosts.push_back(nodeIndex);
-                    additionalCostsModified[nodeIndex] = true;
-                }
-            }
-
-            ClearPathSearch();
-            paths.push_back(path);
-        }
-
-        ClearAdditionalCosts();
-
-        float largestLength = MathUtils::FLOAT_MAX_VALUE;
-        Path shortestPath;
-
-        int paths_count = paths.size();
-        for (int i = 0; i < paths_count; i++)
-        {
-            float currentLength = PathUtils::CalculateTotalPathLength(paths[i].waypoints);
-            if (currentLength < largestLength)
-            {
-                largestLength = currentLength;
-                shortestPath = paths[i];
-            }
-        }
-
-        return shortestPath;
     }
 
     Path Pathfinding::FindPathWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh &navMesh)
@@ -746,10 +556,6 @@ namespace rts
             targetPos = navMesh.TryMoveToWalkableArea(targetPos).position;
         }
 
-        if (!triangleEdgesMode && nodesCount != navMesh.allPoints.size())
-        {
-            Debug::log("Pathfinding nodes and triangulation points count does not match: " + to_string(nodesCount) + " " + to_string(navMesh.allPoints.size()));
-        }
         Path path = FindPathToExactTarget(startPos, targetPos, navMesh);
         ClearPathSearch();
         return path;
@@ -760,21 +566,8 @@ namespace rts
         int startNode = nodesCount;
         int targetNode = nodesCount + 1;
 
-        int startTriangle;
-        int targetTriangle;
-
-        if (triangleEdgesMode)
-        {
-            startTriangle = UpdatePositionNodeEdges(startPos, navMesh, startNode);
-            targetTriangle = UpdatePositionNodeEdges(targetPos, navMesh, targetNode);
-            node_entry_points[startNode] = startPos;
-            node_entry_points[targetNode] = targetPos;
-        }
-        else
-        {
-            startTriangle = UpdatePositionNodeCorners(startPos, navMesh, startNode);
-            targetTriangle = UpdatePositionNodeCorners(targetPos, navMesh, targetNode);
-        }
+        int startTriangle = UpdatePositionNodeEdges(startPos, navMesh, startNode);
+        int targetTriangle = UpdatePositionNodeEdges(targetPos, navMesh, targetNode);
 
         bool pathSuccess = false;
         float lowestHCost = MathUtils::FLOAT_MAX_VALUE;
@@ -786,14 +579,7 @@ namespace rts
         {
             if (startTriangle == targetTriangle || navMesh.CanPointsBeReachedInStraightLine(startPos, targetPos))
             {
-                if (triangleEdgesMode)
-                {
-                    openSet.Clear(edge_search_nodes);
-                }
-                else
-                {
-                    openSet.Clear(nodes);
-                }
+                openSet.Clear(edge_search_nodes);
                 closedSet.clear();
 
                 return Path{
@@ -802,9 +588,7 @@ namespace rts
                     .lowestHCostNode = lowestHCostNode};
             }
 
-            if (triangleEdgesMode)
-            {
-                EnsureEdgeSearchBuffers();
+            EnsureEdgeSearchBuffers();
                 int startState = nodesCount * 2;
                 int targetState = nodesCount * 2 + 1;
                 edge_search_touched_states.clear();
@@ -934,7 +718,7 @@ namespace rts
                                         float oldF = edge_search_nodes[nbState].gCost + edge_search_nodes[nbState].hCost;
 
                                         if (edge_search_nodes[nbState].heapIndex == -1 ||
-                                            newF + additionalCosts[curEdge] < oldF)
+                                            newF < oldF)
                                         {
                                             if (edge_search_nodes[nbState].heapIndex == -1)
                                             {
@@ -967,101 +751,19 @@ namespace rts
                     }
                 }
             }
-            else
-            {
-                openSet.Add(startNode, nodes);
-
-                int max_astar_iterations = (int)nodes.size() * 4 + 64;
-                int astar_iterations = 0;
-
-                while (openSet.count > 0)
-                {
-                    if (astar_iterations >= max_astar_iterations)
-                    {
-                        Debug::log("Pathfinding A* loop limit reached");
-                        break;
-                    }
-                    astar_iterations++;
-
-                    int currentNode = openSet.RemoveFirst(nodes);
-
-                    node = nodes[currentNode];
-                    node.isInClosedSet = true;
-                    nodes[currentNode] = node;
-
-                    closedSet.push_back(currentNode);
-
-                    if (currentNode == targetNode)
-                    {
-                        pathSuccess = true;
-                        break;
-                    }
-
-                    int neighboursCount = nodeNeighbours[currentNode].size();
-
-                    for (int i = 0; i < neighboursCount; i++)
-                    {
-                        int neighbour = nodeNeighbours[currentNode][i];
-
-                        if (!nodes[neighbour].isInClosedSet)
-                        {
-                            float stepCost = GetDistance(currentNode, neighbour);
-                            float newMovementCostToNeighbour = nodes[currentNode].gCost + stepCost;
-                            if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
-                            {
-                                node = nodes[neighbour];
-                                node.gCost = newMovementCostToNeighbour;
-                                nodes[neighbour] = node;
-
-                                float hCost = GetDistance(neighbour, targetNode);
-
-                                if (hCost < lowestHCost)
-                                {
-                                    lowestHCostNode = neighbour;
-                                    lowestHCost = hCost;
-                                }
-
-                                node = nodes[neighbour];
-                                node.hCost = hCost;
-                                node.parent = currentNode;
-                                nodes[neighbour] = node;
-
-                                if (nodes[neighbour].heapIndex == -1)
-                                {
-                                    openSet.Add(neighbour, nodes);
-                                }
-                                else
-                                {
-                                    openSet.UpdateItem(neighbour, nodes);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         vector<Float2> waypoints;
 
         if (pathSuccess)
         {
             reusable_waypoint_indices.clear();
-            if (triangleEdgesMode)
-            {
-                RetraceEdgeStatePath(
-                    waypoints,
-                    reusable_waypoint_indices,
-                    nodesCount * 2,
-                    nodesCount * 2 + 1,
-                    startNode,
-                    targetNode);
-                SimplifyPathEdges(waypoints, reusable_waypoint_indices, targetTriangle, navMesh);
-            }
-            else
-            {
-                RetracePath(waypoints, reusable_waypoint_indices, startNode, targetNode);
-                SimplifyPathCorners(waypoints, navMesh);
-            }
+            RetraceEdgeStatePath(
+                waypoints,
+                reusable_waypoint_indices,
+                nodesCount * 2,
+                nodesCount * 2 + 1,
+                startNode,
+                targetNode);
+            SimplifyPathEdges(waypoints, reusable_waypoint_indices, targetTriangle, navMesh);
 
             waypoints.erase(waypoints.begin() + waypoints.size() - 1);
             ReversePathInPlace(waypoints);
@@ -1075,121 +777,37 @@ namespace rts
 
     void Pathfinding::ClearPathSearch()
     {
-        if (triangleEdgesMode)
+        openSet.Clear(edge_search_nodes);
+        int touched_count = edge_search_touched_states.size();
+        for (int i = 0; i < touched_count; i++)
         {
-            openSet.Clear(edge_search_nodes);
-            int touched_count = edge_search_touched_states.size();
-            for (int i = 0; i < touched_count; i++)
+            int state_idx = edge_search_touched_states[i];
+            if (state_idx >= 0 && state_idx < (int)edge_search_nodes.size())
             {
-                int state_idx = edge_search_touched_states[i];
-                if (state_idx >= 0 && state_idx < (int)edge_search_nodes.size())
+                edge_search_nodes[state_idx].gCost = 0.0f;
+                edge_search_nodes[state_idx].hCost = 0.0f;
+                edge_search_nodes[state_idx].parent = -1;
+                edge_search_nodes[state_idx].heapIndex = -1;
+                edge_search_nodes[state_idx].isInClosedSet = false;
+            }
+        }
+        edge_search_touched_states.clear();
+        closedSet.clear();
+
+        for (int i = nodesCount; i < nodesCount + 2; i++)
+        {
+            int offset = i * edge_node_neighbour_stride;
+            int current_node_neighbours_count = edge_node_neighbour_counts[i];
+            for (int j = 0; j < current_node_neighbours_count; j++)
+            {
+                int p = edge_node_neighbours[offset + j];
+                if (edge_node_neighbour_counts[p] > 0)
                 {
-                    edge_search_nodes[state_idx].gCost = 0.0f;
-                    edge_search_nodes[state_idx].hCost = 0.0f;
-                    edge_search_nodes[state_idx].parent = -1;
-                    edge_search_nodes[state_idx].heapIndex = -1;
-                    edge_search_nodes[state_idx].isInClosedSet = false;
+                    edge_node_neighbour_counts[p]--;
                 }
             }
-            edge_search_touched_states.clear();
-            closedSet.clear();
+            edge_node_neighbour_counts[i] = 0;
         }
-        else
-        {
-            PathfindingNode node;
-            int closed_set_count = closedSet.size();
-            for (int i = 0; i < closed_set_count; i++)
-            {
-                int nodeIndex = closedSet[i];
-
-                node = nodes[nodeIndex];
-                node.gCost = 0;
-                node.hCost = 0;
-                node.parent = -1;
-                node.heapIndex = -1;
-                node.isInClosedSet = false;
-                nodes[nodeIndex] = node;
-            }
-
-            openSet.Clear(nodes);
-            closedSet.clear();
-        }
-
-        if (triangleEdgesMode)
-        {
-            for (int i = nodesCount; i < nodesCount + 2; i++)
-            {
-                int offset = i * edge_node_neighbour_stride;
-                int current_node_neighbours_count = edge_node_neighbour_counts[i];
-                for (int j = 0; j < current_node_neighbours_count; j++)
-                {
-                    int p = edge_node_neighbours[offset + j];
-                    if (edge_node_neighbour_counts[p] > 0)
-                    {
-                        edge_node_neighbour_counts[p]--;
-                    }
-                }
-                edge_node_neighbour_counts[i] = 0;
-            }
-        }
-        else
-        {
-            for (int i = nodesCount; i < nodesCount + 2; i++)
-            {
-                int current_node_neighbours_count = nodeNeighbours[i].size();
-                for (int j = 0; j < current_node_neighbours_count; j++)
-                {
-                    int p = nodeNeighbours[i][j];
-                    int lastNeighbourNode = nodeNeighbours[p].size() - 1;
-                    nodeNeighbours[p].erase(nodeNeighbours[p].begin() + lastNeighbourNode);
-                }
-                nodeNeighbours[i].clear();
-            }
-        }
-    }
-
-    void Pathfinding::ClearAdditionalCosts()
-    {
-        int added_additional_costs_count = addedAdditionalCosts.size();
-        for (int i = 0; i < added_additional_costs_count; i++)
-        {
-            int nodeIndex = addedAdditionalCosts[i];
-            additionalCosts[nodeIndex] = 0.0f;
-            additionalCostsModified[nodeIndex] = false;
-        }
-
-        addedAdditionalCosts.clear();
-    }
-
-    void Pathfinding::RetracePath(
-        vector<Float2> &waypoints,
-        vector<int> &waypointIndices,
-        int startNode,
-        int endNode)
-    {
-        int currentNode = endNode;
-        Float2 waypointPosition;
-        int nodes_count = (int)nodes.size();
-        int max_steps = nodes_count + 1;
-        int steps = 0;
-
-        while (currentNode != startNode)
-        {
-            if (currentNode < 0 || currentNode >= nodes_count || steps >= max_steps)
-            {
-                Debug::log("Pathfinding RetracePath loop limit or invalid parent reached");
-                break;
-            }
-            steps++;
-            waypointPosition = nodePositions[currentNode];
-            waypoints.push_back(waypointPosition);
-            waypointIndices.push_back(currentNode);
-            currentNode = nodes[currentNode].parent;
-        }
-
-        waypointPosition = nodePositions[startNode];
-        waypoints.push_back(waypointPosition);
-        waypointIndices.push_back(startNode);
     }
 
     void Pathfinding::RetraceEdgeStatePath(
@@ -1477,120 +1095,11 @@ namespace rts
         position = cornerIndex >= 0 ? navMesh.allPoints[cornerIndex] : waypoints[index];
     }
 
-    float Pathfinding::Orient2D(Float2 &a, Float2 &b, Float2 &c)
+    float Pathfinding::Orient2D(const Float2 &a, const Float2 &b, const Float2 &c)
     {
         Float2 ba = b - a;
         Float2 ca = c - a;
         return ba.cross(ca);
-    }
-
-    void Pathfinding::SimplifyPathCorners(
-        vector<Float2> &waypoints,
-        NavMesh &navMesh)
-    {
-        vector<bool> mergeConsidered;
-        vector<float> straightLineDistancesSqr;
-
-        int merge_considered_count = waypoints.size() - 2;
-        mergeConsidered.resize(merge_considered_count);
-        straightLineDistancesSqr.resize(merge_considered_count);
-
-        for (int i = 0; i < merge_considered_count; i++)
-        {
-            mergeConsidered[i] = false;
-            straightLineDistancesSqr[i] = (waypoints[i] - waypoints[i + 2]).length_squared();
-        }
-
-        bool mergeFound = true;
-        int max_merge_iterations = (int)waypoints.size() * 8 + 64;
-        int merge_iterations = 0;
-
-        while (mergeFound)
-        {
-            if (merge_iterations >= max_merge_iterations)
-            {
-                Debug::log("Pathfinding SimplifyPathCorners loop limit reached");
-                break;
-            }
-            merge_iterations++;
-            mergeFound = false;
-            float largestDistanceSqr = 0.0f;
-            int largestDistanceSqrIndex = -1;
-
-            int straight_line_distances_sqr_count = straightLineDistancesSqr.size();
-            for (int i = 0; i < straight_line_distances_sqr_count; i++)
-            {
-                if (!mergeConsidered[i])
-                {
-                    if (straightLineDistancesSqr[i] > largestDistanceSqr)
-                    {
-                        largestDistanceSqr = straightLineDistancesSqr[i];
-                        largestDistanceSqrIndex = i;
-                        mergeFound = true;
-                    }
-                }
-            }
-
-            if (mergeFound)
-            {
-                mergeConsidered[largestDistanceSqrIndex] = true;
-                if (CanWaypointsBeMerged(waypoints, largestDistanceSqrIndex, navMesh))
-                {
-                    int removalIndex = largestDistanceSqrIndex + 1;
-
-                    waypoints.erase(waypoints.begin() + removalIndex);
-
-                    mergeConsidered.erase(mergeConsidered.begin() + largestDistanceSqrIndex);
-                    straightLineDistancesSqr.erase(straightLineDistancesSqr.begin() + largestDistanceSqrIndex);
-
-                    int waypointsSize = waypoints.size();
-                    if (removalIndex - 1 >= 0 && removalIndex + 1 < waypointsSize)
-                    {
-                        straightLineDistancesSqr[largestDistanceSqrIndex] = (waypoints[removalIndex - 1] - waypoints[removalIndex + 1]).length_squared();
-                        mergeConsidered[largestDistanceSqrIndex] = false;
-                    }
-                    if (removalIndex - 2 >= 0 && removalIndex < waypointsSize)
-                    {
-                        straightLineDistancesSqr[largestDistanceSqrIndex - 1] = (waypoints[removalIndex - 2] - waypoints[removalIndex]).length_squared();
-                        mergeConsidered[largestDistanceSqrIndex - 1] = false;
-                    }
-                }
-            }
-        }
-    }
-
-    bool Pathfinding::CanWaypointsBeMerged(
-        vector<Float2> &waypoints,
-        int i,
-        NavMesh &navMesh)
-    {
-        if (i + 2 >= waypoints.size())
-        {
-            return false;
-        }
-
-        Float2 p1 = waypoints[i];
-        Float2 p3 = waypoints[i + 2];
-
-        if (navMesh.CanPointsBeReachedInStraightLine(p1, p3))
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    vector<Float2> Pathfinding::ReversePath(vector<Float2> &waypoints)
-    {
-        vector<Float2> reversedWaypoints;
-        int waypointsCount = waypoints.size();
-
-        for (int i = waypointsCount - 1; i >= 0; i--)
-        {
-            reversedWaypoints.push_back(waypoints[i]);
-        }
-
-        return reversedWaypoints;
     }
 
     void Pathfinding::ReversePathInPlace(vector<Float2> &waypoints)
@@ -1607,7 +1116,7 @@ namespace rts
         }
     }
 
-    int Pathfinding::UpdatePositionNodeEdges(Float2 &position, NavMesh &navMesh, int nodeIndex)
+    int Pathfinding::UpdatePositionNodeEdges(const Float2 &position, NavMesh &navMesh, int nodeIndex)
     {
         int triangle = navMesh.FindWalkableTriangleForPoint(position);
 
@@ -1650,90 +1159,11 @@ namespace rts
         return triangle;
     }
 
-    int Pathfinding::UpdatePositionNodeCorners(Float2 &position, NavMesh &navMesh, int nodeIndex)
-    {
-        int triangle = navMesh.FindWalkableTriangleForPoint(position);
-
-        if (triangle != -1 && navMesh.trianglesWalkability[triangle] != -1)
-        {
-            triangle = -1;
-        }
-
-        PathfindingNode node = PathfindingNode{
-            .gCost = 0,
-            .hCost = 0,
-            .parent = -1,
-            .heapIndex = -1,
-            .isInClosedSet = false};
-        vector<int> neighbours;
-
-        if (triangle != -1)
-        {
-            int e0 = 3 * triangle;
-            for (int i = 0; i < 3; i++)
-            {
-                int p = navMesh.delaunator.triangles[e0 + i];
-
-                neighbours.push_back(p);
-                nodeNeighbours[p].push_back(nodeIndex);
-            }
-        }
-
-        nodes[nodeIndex] = node;
-        nodePositions[nodeIndex] = position;
-        nodeNeighbours[nodeIndex] = neighbours;
-        return triangle;
-    }
-
     float Pathfinding::GetDistance(int nodeA, int nodeB)
     {
         Float2 centerA = nodePositions[nodeA];
         Float2 centerB = nodePositions[nodeB];
 
         return (centerA - centerB).length();
-    }
-
-    Float2 Pathfinding::ComputePortalCrossingPoint(
-        Float2 from_point,
-        Float2 segment_a,
-        Float2 segment_b,
-        Float2 target_point)
-    {
-        if ((target_point - from_point).length_squared() > 1e-8f)
-        {
-            LineSegmentsIntersectionResult intersectionResult = VectorUtils::LineSegmentsIntersection(
-                from_point,
-                target_point,
-                segment_a,
-                segment_b);
-            if (intersectionResult.intersects)
-            {
-                return intersectionResult.intersection;
-            }
-        }
-
-        float distA = (segment_a - from_point).length() + (target_point - segment_a).length();
-        float distB = (segment_b - from_point).length() + (target_point - segment_b).length();
-        if (distA <= distB)
-        {
-            return segment_a;
-        }
-        return segment_b;
-    }
-
-    float Pathfinding::DistancePointToSegment(
-        Float2 point,
-        Float2 segment_a,
-        Float2 segment_b)
-    {
-        Float2 ab = segment_b - segment_a;
-        float abLenSqr = ab.length_squared();
-        if (abLenSqr <= 1e-12f)
-        {
-            return (point - segment_a).length();
-        }
-        float t = MathUtils::clamp((point - segment_a).dot(ab) / abLenSqr, 0.0f, 1.0f);
-        Float2 projection = segment_a + ab * t;
-        return (point - projection).length();
     }
 }

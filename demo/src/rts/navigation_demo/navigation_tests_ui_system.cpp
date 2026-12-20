@@ -93,68 +93,44 @@ namespace rts
         number_of_buttons = scene_indices.size();
     }
 
-    float NavigationTestsUISystem::compute_game_speed_from_step(int step)
+    float NavigationTestsUISystem::compute_multiplier_from_step(int step)
     {
-        const float speeds[15] = {
+        const float values[15] = {
             0.1f, 0.15f, 0.2f, 0.25f, 0.35f, 0.5f, 0.75f,
             1.0f,
             1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 7.5f, 10.0f};
         int clamped_step = MathUtils::clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
-        return speeds[clamped_step];
+        return values[clamped_step];
     }
 
-    string NavigationTestsUISystem::format_game_speed_label(int step, float speed)
+    string NavigationTestsUISystem::format_multiplier_label(const string &prefix, int step)
     {
         const string labels[15] = {
-            "[center]Speed: 0.1x[/center]",
-            "[center]Speed: 0.15x[/center]",
-            "[center]Speed: 0.2x[/center]",
-            "[center]Speed: 0.25x[/center]",
-            "[center]Speed: 0.35x[/center]",
-            "[center]Speed: 0.5x[/center]",
-            "[center]Speed: 0.75x[/center]",
-            "[center]Speed: 1.0x[/center]",
-            "[center]Speed: 1.5x[/center]",
-            "[center]Speed: 2.0x[/center]",
-            "[center]Speed: 3.0x[/center]",
-            "[center]Speed: 4.0x[/center]",
-            "[center]Speed: 5.0x[/center]",
-            "[center]Speed: 7.5x[/center]",
-            "[center]Speed: 10.0x[/center]"};
+            "0.1x", "0.15x", "0.2x", "0.25x", "0.35x", "0.5x", "0.75x",
+            "1.0x",
+            "1.5x", "2.0x", "3.0x", "4.0x", "5.0x", "7.5x", "10.0x"};
         int clamped_step = MathUtils::clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
-        return labels[clamped_step];
+        return "[center]" + prefix + ": " + labels[clamped_step] + "[/center]";
+    }
+
+    float NavigationTestsUISystem::compute_game_speed_from_step(int step)
+    {
+        return compute_multiplier_from_step(step);
+    }
+
+    string NavigationTestsUISystem::format_game_speed_label(int step)
+    {
+        return format_multiplier_label("Speed", step);
     }
 
     float NavigationTestsUISystem::compute_scene_scale_from_step(int step)
     {
-        const float scales[15] = {
-            0.1f, 0.15f, 0.2f, 0.25f, 0.35f, 0.5f, 0.75f,
-            1.0f,
-            1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 7.5f, 10.0f};
-        int clamped_step = MathUtils::clamp(step, SCENE_SCALE_MIN_STEP, SCENE_SCALE_MAX_STEP);
-        return scales[clamped_step];
+        return compute_multiplier_from_step(step);
     }
 
-    string NavigationTestsUISystem::format_scene_scale_label(int step, float scale)
+    string NavigationTestsUISystem::format_scene_scale_label(int step)
     {
-        const string labels[15] = {
-            "[center]Scale: 0.1x[/center]",
-            "[center]Scale: 0.15x[/center]",
-            "[center]Scale: 0.2x[/center]",
-            "[center]Scale: 0.25x[/center]",
-            "[center]Scale: 0.35x[/center]",
-            "[center]Scale: 0.5x[/center]",
-            "[center]Scale: 0.75x[/center]",
-            "[center]Scale: 1.0x[/center]",
-            "[center]Scale: 1.5x[/center]",
-            "[center]Scale: 2.0x[/center]",
-            "[center]Scale: 3.0x[/center]",
-            "[center]Scale: 4.0x[/center]",
-            "[center]Scale: 5.0x[/center]",
-            "[center]Scale: 7.5x[/center]",
-            "[center]Scale: 10.0x[/center]"};
-        int clamped_step = MathUtils::clamp(step, SCENE_SCALE_MIN_STEP, SCENE_SCALE_MAX_STEP);
-        return labels[clamped_step];
+        return format_multiplier_label("Scale", step);
     }
 
     void NavigationTestsUISystem::create_buttons(
@@ -170,16 +146,14 @@ namespace rts
             GAME_SPEED_MIN_STEP,
             GAME_SPEED_MAX_STEP,
             GAME_SPEED_DEFAULT_STEP);
-        float initial_speed = compute_game_speed_from_step(GAME_SPEED_DEFAULT_STEP);
-        game_speed_slider.set_label(ui_renderer, format_game_speed_label(GAME_SPEED_DEFAULT_STEP, initial_speed));
+        game_speed_slider.set_label(ui_renderer, format_game_speed_label(GAME_SPEED_DEFAULT_STEP));
 
         scene_scale_slider.create(
             ui_renderer,
             SCENE_SCALE_MIN_STEP,
             SCENE_SCALE_MAX_STEP,
             SCENE_SCALE_DEFAULT_STEP);
-        float initial_scale = compute_scene_scale_from_step(SCENE_SCALE_DEFAULT_STEP);
-        scene_scale_slider.set_label(ui_renderer, format_scene_scale_label(SCENE_SCALE_DEFAULT_STEP, initial_scale));
+        scene_scale_slider.set_label(ui_renderer, format_scene_scale_label(SCENE_SCALE_DEFAULT_STEP));
 
         update_buttons_size(ui_renderer, godot_screen_system);
 
@@ -326,16 +300,15 @@ namespace rts
         game_speed = compute_game_speed_from_step(GAME_SPEED_DEFAULT_STEP);
         game_speed_slider.set_label(
             ui_renderer,
-            format_game_speed_label(GAME_SPEED_DEFAULT_STEP, game_speed));
+            format_game_speed_label(GAME_SPEED_DEFAULT_STEP));
     }
 
     void NavigationTestsUISystem::reset_scene_scale(GodotUIRenderer &ui_renderer)
     {
         scene_scale_slider.set_step(ui_renderer, SCENE_SCALE_DEFAULT_STEP);
-        float default_scale = compute_scene_scale_from_step(SCENE_SCALE_DEFAULT_STEP);
         scene_scale_slider.set_label(
             ui_renderer,
-            format_scene_scale_label(SCENE_SCALE_DEFAULT_STEP, default_scale));
+            format_scene_scale_label(SCENE_SCALE_DEFAULT_STEP));
     }
 
     void NavigationTestsUISystem::update(
@@ -368,7 +341,7 @@ namespace rts
             game_speed = compute_game_speed_from_step(game_speed_slider.current_step);
             game_speed_slider.set_label(
                 ui_renderer,
-                format_game_speed_label(game_speed_slider.current_step, game_speed));
+                format_game_speed_label(game_speed_slider.current_step));
         }
 
         bool force_telemetry = navigation_tests_system.scene_just_loaded || navigation_system.navMesh.last_build_changed;
@@ -378,7 +351,7 @@ namespace rts
             float new_scale = compute_scene_scale_from_step(scene_scale_slider.current_step);
             scene_scale_slider.set_label(
                 ui_renderer,
-                format_scene_scale_label(scene_scale_slider.current_step, new_scale));
+                format_scene_scale_label(scene_scale_slider.current_step));
             navigation_tests_system.rescale_current_scene(
                 new_scale,
                 navigation_system,

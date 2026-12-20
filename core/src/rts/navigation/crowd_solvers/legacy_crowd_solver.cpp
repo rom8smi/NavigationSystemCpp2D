@@ -1,6 +1,6 @@
 #include "legacy_crowd_solver.hpp"
+#include "crowd_solver_utils.hpp"
 #include "rts/math/math_utils.hpp"
-#include "rts/debug/debug.hpp"
 
 namespace rts
 {
@@ -122,15 +122,7 @@ namespace rts
                     Float2 right_dir = Float2(path_dir.y, -path_dir.x);
                     float my_vx = path_dir.x * agent_speed;
                     float my_vy = path_dir.y * agent_speed;
-                    float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
-                    float destination_factor = 1.0f;
-                    float destination_full_sqr = 25.0f * radius * radius;
-                    if (dist_to_dest_sqr < destination_full_sqr)
-                    {
-                        float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
-                        destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
-                    }
-                    float agent_predict_scale = density_factor * destination_factor;
+                    float agent_predict_scale = CrowdSpatialGrid::ComputePredictScale(agents[i].density, dist_to_dest_sqr, radius);
                     float agent_speed_sqr = agent_speed * agent_speed;
                     float min_closing_sqr = 0.04f * agent_speed_sqr;
                     float min_other_approach_sqr = 0.01f * agent_speed_sqr;
@@ -164,47 +156,22 @@ namespace rts
                                      distance_square < 12.25f * radii_sum_square &&
                                      spatial_grid.grid_agent_is_soft[j] == 0)
                             {
-                                float other_vx = spatial_grid.grid_agent_vel_x[j];
-                                float other_vy = spatial_grid.grid_agent_vel_y[j];
-                                float other_speed_sqr = other_vx * other_vx + other_vy * other_vy;
-                                if (other_speed_sqr > 1e-8f)
-                                {
-                                    float velocity_alignment = my_vx * other_vx + my_vy * other_vy;
-                                    if (velocity_alignment <= 0.0f ||
-                                        (velocity_alignment * velocity_alignment < 0.01f * agent_speed_sqr * other_speed_sqr))
-                                    {
-                                        float other_approach_dot = other_vx * relative.x + other_vy * relative.y;
-                                        if (other_approach_dot > 0.0f &&
-                                            other_approach_dot * other_approach_dot > min_other_approach_sqr * distance_square)
-                                        {
-                                            float forward_dot = -(relative.x * path_dir.x + relative.y * path_dir.y);
-                                            if (forward_dot > 0.0f && forward_dot * forward_dot > 0.01f * distance_square)
-                                            {
-                                                float rel_vx = my_vx - other_vx;
-                                                float rel_vy = my_vy - other_vy;
-                                                float rel_dot_to_neighbour = -(rel_vx * relative.x + rel_vy * relative.y);
-                                                if (rel_dot_to_neighbour > 0.0f &&
-                                                    rel_dot_to_neighbour * rel_dot_to_neighbour > min_closing_sqr * distance_square)
-                                                {
-                                                    CrowdSpatialGrid::AccumulatePredictiveAvoidanceFromCpa(
-                                                        relative,
-                                                        distance_square,
-                                                        radii_sum,
-                                                        right_dir,
-                                                        agent_speed,
-                                                        velocity_alignment,
-                                                        other_speed_sqr,
-                                                        other_approach_dot,
-                                                        forward_dot,
-                                                        rel_vx,
-                                                        rel_vy,
-                                                        rel_dot_to_neighbour,
-                                                        predictive_lateral_steer);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                CrowdSpatialGrid::EvaluateCpaCandidate(
+                                    relative.x,
+                                    relative.y,
+                                    distance_square,
+                                    radii_sum,
+                                    path_dir,
+                                    right_dir,
+                                    agent_speed,
+                                    agent_speed_sqr,
+                                    my_vx,
+                                    my_vy,
+                                    spatial_grid.grid_agent_vel_x[j],
+                                    spatial_grid.grid_agent_vel_y[j],
+                                    min_other_approach_sqr,
+                                    min_closing_sqr,
+                                    predictive_lateral_steer);
                             }
                         }
                     }
@@ -400,15 +367,7 @@ namespace rts
 
                             if ((combined_dir_mask & opposing_mask) != 0)
                             {
-                                float density_factor = MathUtils::clamp01(1.0f - (agents[i].density / 0.15f));
-                                float destination_factor = 1.0f;
-                                float destination_full_sqr = 25.0f * radius * radius;
-                                if (dist_to_dest_sqr < destination_full_sqr)
-                                {
-                                    float dist_to_dest = MathUtils::sqrt(dist_to_dest_sqr);
-                                    destination_factor = MathUtils::clamp01((dist_to_dest - 2.0f * radius) / (3.0f * radius));
-                                }
-                                float agent_predict_scale = density_factor * destination_factor;
+                                float agent_predict_scale = CrowdSpatialGrid::ComputePredictScale(agents[i].density, dist_to_dest_sqr, radius);
                                 float agent_speed_sqr = agent_speed * agent_speed;
                                 float min_closing_sqr = 0.04f * agent_speed_sqr;
                                 float min_other_approach_sqr = 0.01f * agent_speed_sqr;
@@ -501,70 +460,17 @@ namespace rts
 
         Float2 currentPosition = agentPositions[i];
         Float2 newPosition = currentPosition + finalVelocity;
-        GetNearestWalkablePositionResult getNearestWalkablePositionResult = navMesh.TryMoveToWalkableAreaCached(newPosition, agents[i].current_triangle);
-
-        if (getNearestWalkablePositionResult.wasMoved)
-        {
-            newPosition = getNearestWalkablePositionResult.position;
-            agents[i].wall_contact_steps++;
-        }
-        else
-        {
-            agents[i].wall_contact_steps = 0;
-        }
-
-        Float2 realized = newPosition - currentPosition;
-        Float2 velocity_sample = realized;
-        if (speedDeltaTime > 0.0f && velocity_sample.length_squared() > speedDeltaTime * speedDeltaTime)
-        {
-            velocity_sample = velocity_sample.normalized() * speedDeltaTime;
-        }
-
-        if (getNearestWalkablePositionResult.wasMoved &&
-            speedDeltaTime > 0.0f &&
-            realized.length_squared() > speedDeltaTime * speedDeltaTime)
-        {
-            Float2 clamped_step = realized.normalized() * speedDeltaTime;
-            Float2 clamped_pos = currentPosition + clamped_step;
-            bool clamped_walkable = navMesh.worldBounds.IsInside(clamped_pos) &&
-                                    navMesh.FindUnwalkableTriangleForPoint(clamped_pos) == -1;
-            if (clamped_walkable)
-            {
-                realized = clamped_step;
-                agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(clamped_pos);
-            }
-            else
-            {
-                bool current_walkable = navMesh.worldBounds.IsInside(currentPosition) &&
-                                        navMesh.FindUnwalkableTriangleForPoint(currentPosition) == -1;
-                if (!current_walkable)
-                {
-                    realized = clamped_step;
-                    agents[i].current_triangle = -1;
-                }
-                else
-                {
-                    Float2 slide_probe = currentPosition + clamped_step * 0.45f;
-                    GetNearestWalkablePositionResult slide_res = navMesh.TryMoveToWalkableAreaCached(slide_probe, agents[i].current_triangle);
-                    Float2 slide_step = slide_res.position - currentPosition;
-                    bool slide_valid =
-                        slide_step.length_squared() <= speedDeltaTime * speedDeltaTime &&
-                        navMesh.worldBounds.IsInside(slide_res.position) &&
-                        navMesh.FindUnwalkableTriangleForPoint(slide_res.position) == -1;
-                    if (slide_valid)
-                    {
-                        realized = slide_step;
-                        velocity_sample = slide_step;
-                    }
-                    else
-                    {
-                        realized = Float2(0.0f, 0.0f);
-                        velocity_sample = Float2(0.0f, 0.0f);
-                        agents[i].current_triangle = navMesh.FindWalkableTriangleForPoint(currentPosition);
-                    }
-                }
-            }
-        }
+        Float2 realized = Float2(0.0f, 0.0f);
+        Float2 velocity_sample = Float2(0.0f, 0.0f);
+        CrowdSolverUtils::CommitAgentStepWithWallSlide(
+            agents[i],
+            currentPosition,
+            newPosition,
+            speedDeltaTime,
+            false,
+            navMesh,
+            realized,
+            velocity_sample);
 
         agents[i].finalVelocity = velocity_sample;
         agentPositions[i] = currentPosition + realized;

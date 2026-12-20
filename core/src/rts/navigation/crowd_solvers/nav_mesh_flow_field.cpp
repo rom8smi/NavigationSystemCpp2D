@@ -6,7 +6,6 @@ namespace rts
     {
         goal_triangle = -1;
         goal_position = Float2(0.0f, 0.0f);
-        goal_is_clamped = false;
         is_built_for_current_nav_mesh = false;
         last_used_step = 0;
         last_rebuilt_step = -1;
@@ -21,7 +20,6 @@ namespace rts
     {
         goal_triangle = -1;
         goal_position = Float2(0.0f, 0.0f);
-        goal_is_clamped = false;
         is_built_for_current_nav_mesh = false;
         last_used_step = 0;
         last_rebuilt_step = -1;

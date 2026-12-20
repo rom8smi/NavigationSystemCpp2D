@@ -101,6 +101,23 @@ namespace rts
             uint16_t combined_dir_mask,
             bool check_remaining_overlap,
             float &out_predictive_lateral_steer) const;
+        static float ComputePredictScale(float density, float dist_to_dest_sqr, float radius);
+        static void EvaluateCpaCandidate(
+            float rel_x,
+            float rel_y,
+            float distance_square,
+            float radii_sum,
+            const Float2 &path_dir,
+            const Float2 &right_dir,
+            float agent_speed,
+            float agent_speed_sqr,
+            float my_vx,
+            float my_vy,
+            float other_vx,
+            float other_vy,
+            float min_other_approach_sqr,
+            float min_closing_sqr,
+            float &out_predictive_lateral_steer);
         static void AccumulatePredictiveAvoidanceFromCpa(
             const Float2 &relative,
             float distance_square,

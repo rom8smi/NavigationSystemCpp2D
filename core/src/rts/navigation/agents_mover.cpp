@@ -1,6 +1,8 @@
 #include "agents_mover.hpp"
+#include "crowd_solvers/crowd_solver_utils.hpp"
 #include "path_utils.hpp"
 #include "rts/math/math_utils.hpp"
+#include <chrono>
 
 namespace rts
 {
@@ -12,6 +14,7 @@ namespace rts
         last_crowd_solver_mode = crowd_solver_mode;
         force_walkable_check_next_step = true;
         has_synced_nav_mesh = false;
+        collect_profile_timings = false;
     }
 
     void AgentsMover::SyncAgentTriangleCacheWithNavMesh(
@@ -72,13 +75,44 @@ namespace rts
         Pathfinding &pathfinding,
         float deltaTime)
     {
+        if (!collect_profile_timings)
+        {
+            Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+            if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
+            {
+                return;
+            }
+            CalculatePathVelocities(agents, agentPositions, navMesh);
+
+            if (agents.size() < 3)
+            {
+                CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
+            }
+            else
+            {
+                BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
+                CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
+            }
+            return;
+        }
+
+        last_profile_timings.Clear();
+        auto stopwatch = std::chrono::high_resolution_clock::now();
+
         Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+        float t1 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
+        last_profile_timings.repath_ms = t1;
+
         if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
         {
             return;
         }
-        CalculatePathVelocities(agents, agentPositions, navMesh);
 
+        CalculatePathVelocities(agents, agentPositions, navMesh);
+        float t2 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
+        last_profile_timings.calculate_path_velocities_ms = t2 - t1;
+
+        float t3 = t2;
         if (agents.size() < 3)
         {
             CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
@@ -86,8 +120,13 @@ namespace rts
         else
         {
             BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
+            t3 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
+            last_profile_timings.find_neighbours_ms = t3 - t2;
+
             CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
         }
+        float t4 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
+        last_profile_timings.calculate_velocities_from_neighbours_ms = t4 - t3;
     }
 
     void AgentsMover::CalculatePathVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh)
@@ -131,12 +170,13 @@ namespace rts
         spatial_grid.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
     }
 
-    void AgentsMover::CalculateVelocitiesDirect(
+    void AgentsMover::CalculateVelocitiesInternal(
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
         vector<AgentType> &agentTypes,
         NavMesh &navMesh,
-        float deltaTime)
+        float deltaTime,
+        bool use_spatial_grid)
     {
         SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
         if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
@@ -146,13 +186,14 @@ namespace rts
         if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
         {
             hierarchical_crowd_solver.CalculateVelocities(
+                pbd_crowd_solver,
                 spatial_grid,
                 agents,
                 agentPositions,
                 agentTypes,
                 navMesh,
                 deltaTime,
-                false,
+                use_spatial_grid,
                 force_walkable_check_next_step);
         }
         else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA ||
@@ -165,33 +206,73 @@ namespace rts
                 agentTypes,
                 navMesh,
                 deltaTime,
+                use_spatial_grid,
+                force_walkable_check_next_step,
                 false,
-                force_walkable_check_next_step);
+                hierarchical_crowd_solver.flow_field_manager);
         }
         else if (crowd_solver_mode == CrowdSolverMode::DAMPED_FORCE)
         {
-            damped_crowd_solver.CalculateVelocitiesDirect(
-                spatial_grid,
-                agents,
-                agentPositions,
-                agentTypes,
-                navMesh,
-                deltaTime,
-                force_walkable_check_next_step);
+            if (use_spatial_grid)
+            {
+                damped_crowd_solver.CalculateVelocitiesWithSpatialGrid(
+                    spatial_grid,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    navMesh,
+                    deltaTime,
+                    force_walkable_check_next_step);
+            }
+            else
+            {
+                damped_crowd_solver.CalculateVelocitiesDirect(
+                    spatial_grid,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    navMesh,
+                    deltaTime,
+                    force_walkable_check_next_step);
+            }
         }
         else
         {
-            legacy_crowd_solver.CalculateVelocitiesDirect(
-                spatial_grid,
-                agents,
-                agentPositions,
-                agentTypes,
-                navMesh,
-                deltaTime,
-                force_walkable_check_next_step);
+            if (use_spatial_grid)
+            {
+                legacy_crowd_solver.CalculateVelocitiesWithSpatialGrid(
+                    spatial_grid,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    navMesh,
+                    deltaTime,
+                    force_walkable_check_next_step);
+            }
+            else
+            {
+                legacy_crowd_solver.CalculateVelocitiesDirect(
+                    spatial_grid,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    navMesh,
+                    deltaTime,
+                    force_walkable_check_next_step);
+            }
         }
 
         force_walkable_check_next_step = false;
+    }
+
+    void AgentsMover::CalculateVelocitiesDirect(
+        vector<Agent> &agents,
+        vector<Float2> &agentPositions,
+        vector<AgentType> &agentTypes,
+        NavMesh &navMesh,
+        float deltaTime)
+    {
+        CalculateVelocitiesInternal(agents, agentPositions, agentTypes, navMesh, deltaTime, false);
     }
 
     void AgentsMover::CalculateVelocitiesWithSpatialGrid(
@@ -201,60 +282,7 @@ namespace rts
         NavMesh &navMesh,
         float deltaTime)
     {
-        SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
-        if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
-        {
-            return;
-        }
-        if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
-        {
-            hierarchical_crowd_solver.CalculateVelocities(
-                spatial_grid,
-                agents,
-                agentPositions,
-                agentTypes,
-                navMesh,
-                deltaTime,
-                true,
-                force_walkable_check_next_step);
-        }
-        else if (crowd_solver_mode == CrowdSolverMode::PBD_CPA ||
-                 crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS)
-        {
-            pbd_crowd_solver.CalculateVelocities(
-                spatial_grid,
-                agents,
-                agentPositions,
-                agentTypes,
-                navMesh,
-                deltaTime,
-                true,
-                force_walkable_check_next_step);
-        }
-        else if (crowd_solver_mode == CrowdSolverMode::DAMPED_FORCE)
-        {
-            damped_crowd_solver.CalculateVelocitiesWithSpatialGrid(
-                spatial_grid,
-                agents,
-                agentPositions,
-                agentTypes,
-                navMesh,
-                deltaTime,
-                force_walkable_check_next_step);
-        }
-        else
-        {
-            legacy_crowd_solver.CalculateVelocitiesWithSpatialGrid(
-                spatial_grid,
-                agents,
-                agentPositions,
-                agentTypes,
-                navMesh,
-                deltaTime,
-                force_walkable_check_next_step);
-        }
-
-        force_walkable_check_next_step = false;
+        CalculateVelocitiesInternal(agents, agentPositions, agentTypes, navMesh, deltaTime, true);
     }
 
     void AgentsMover::Repath(
@@ -308,7 +336,7 @@ namespace rts
         for (int i = 0; i < agents_count; i++)
         {
             findPathsIndex++;
-            if (findPathsIndex >= agents.size())
+            if (findPathsIndex >= agents_count)
             {
                 findPathsIndex = 0;
             }
@@ -480,16 +508,7 @@ namespace rts
 
     bool AgentsMover::CanReachWaypointInStraightLine(const Float2 &position, const Float2 &targetWaypoint, NavMesh &navMesh)
     {
-        Float2 toTarget = targetWaypoint - position;
-        float toTargetLenSqr = toTarget.length_squared();
-        Float2 pulledTarget = targetWaypoint;
-        if (toTargetLenSqr > 0.01f)
-        {
-            float toTargetLen = MathUtils::sqrt(toTargetLenSqr);
-            float pullDistance = MathUtils::min(0.05f, toTargetLen * 0.25f);
-            pulledTarget = targetWaypoint - toTarget * (pullDistance / toTargetLen);
-        }
-        return navMesh.CanPointsBeReachedInStraightLine(position, pulledTarget);
+        return CrowdSolverUtils::CanReachPointCleanly(position, targetWaypoint, navMesh);
     }
 
     bool AgentsMover::HasReachedGoal(
@@ -529,7 +548,7 @@ namespace rts
         return false;
     }
 
-    Float2 AgentsMover::FollowPath(Float2 &position, Agent &agent, NavMesh &navMesh)
+    Float2 AgentsMover::FollowPath(const Float2 &position, Agent &agent, NavMesh &navMesh)
     {
         if (!agent.followingPath)
         {
