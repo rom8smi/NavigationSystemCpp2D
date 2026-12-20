@@ -32,7 +32,7 @@
 - **Reuse before duplicating:** Extract shared helpers for non-trivial logic reused across multiple files, solvers, or UI components instead of copy-pasting blocks.
 - **No dead code or generated artifacts:** Remove unused structs, fields, methods, debug scaffolding, and obsolete files rather than leaving them unreferenced or commented out; never commit generated logs or benchmark outputs (`debug.log`, `*.dat`).
 - **Avoid overengineering:** Favor flat, straightforward code and direct data structures over speculative abstractions, redundant scratch buffers, or extra indirection layers that do not address a concrete need.
-- **Single-source-of-truth profiling:** Keep simulation logic in one place rather than duplicating entire update/build loops inside `Debug*` systems; collect optional timings via `ProfileTimer` and a lightweight `*ProfileTimings` struct, keeping file I/O, formatting, and sampling cadence inside the `Debug*` system.
+- **Strict isolation of profiling & measurements (exception to deduplication):** Production systems must remain completely free of profiling hooks, timing flags (such as `collect_profile_timings`), `ProfileTimer` calls, `*ProfileTimings` members, and debug-wrapper dispatch checks (`use_debug_*`)—not even inexpensive boolean checks. Profiling is an explicit exception to the code-duplication rule: place all profiling traces, timing structs, sampling cadence, and file I/O exclusively inside `Debug*` (or `VisualTesting*`) systems, copying the necessary orchestration/update/build sections there to call the actual production systems and helpers.
 
 ## Copy-Paste Portability with `NavigationSystemUnityCs2D`
 

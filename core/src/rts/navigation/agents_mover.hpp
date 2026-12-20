@@ -8,7 +8,6 @@
 #include "nav_mesh.hpp"
 #include "pathfinding.hpp"
 #include "crowd_solver_mode.hpp"
-#include "agents_mover_profile_timings.hpp"
 #include "crowd_solvers/crowd_spatial_grid.hpp"
 #include "crowd_solvers/legacy_crowd_solver.hpp"
 #include "crowd_solvers/damped_crowd_solver.hpp"
@@ -28,8 +27,6 @@ namespace rts
         int last_crowd_solver_mode;
         bool force_walkable_check_next_step;
         bool has_synced_nav_mesh;
-        bool collect_profile_timings;
-        AgentsMoverProfileTimings last_profile_timings;
 
         CrowdSpatialGrid spatial_grid;
         LegacyCrowdSolver legacy_crowd_solver;

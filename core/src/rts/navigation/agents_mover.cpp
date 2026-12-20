@@ -2,7 +2,6 @@
 #include "crowd_solvers/crowd_solver_utils.hpp"
 #include "path_utils.hpp"
 #include "rts/math/math_utils.hpp"
-#include "rts/debug/profile_timer.hpp"
 
 namespace rts
 {
@@ -14,7 +13,6 @@ namespace rts
         last_crowd_solver_mode = crowd_solver_mode;
         force_walkable_check_next_step = true;
         has_synced_nav_mesh = false;
-        collect_profile_timings = false;
     }
 
     void AgentsMover::SyncAgentTriangleCacheWithNavMesh(
@@ -75,15 +73,7 @@ namespace rts
         Pathfinding &pathfinding,
         float deltaTime)
     {
-        ProfileTimer profile_timer;
-        profile_timer.begin(collect_profile_timings);
-        if (profile_timer.active)
-        {
-            last_profile_timings.Clear();
-        }
-
         Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
-        profile_timer.record_lap_float(last_profile_timings.repath_ms);
 
         if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
         {
@@ -91,7 +81,6 @@ namespace rts
         }
 
         CalculatePathVelocities(agents, agentPositions, navMesh);
-        profile_timer.record_lap_float(last_profile_timings.calculate_path_velocities_ms);
 
         if (agents.size() < 3)
         {
@@ -100,11 +89,9 @@ namespace rts
         else
         {
             BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
-            profile_timer.record_lap_float(last_profile_timings.find_neighbours_ms);
 
             CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
         }
-        profile_timer.record_lap_float(last_profile_timings.calculate_velocities_from_neighbours_ms);
     }
 
     void AgentsMover::CalculatePathVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh)

@@ -2,7 +2,6 @@
 #include "rts/math/math_utils.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/debug/debug.hpp"
-#include "rts/debug/profile_timer.hpp"
 
 namespace rts
 {
@@ -24,7 +23,6 @@ namespace rts
         flow_field_can_incremental_sync = false;
         hierarchical_groups_needs_sync = true;
         agents_mover_triangle_cache_dirty = true;
-        collect_profile_timings = true;
         random.seed = 8;
     }
 
@@ -118,12 +116,6 @@ namespace rts
     void NavMesh::Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason)
     {
         worldBounds = bounds;
-        ProfileTimer profile_timer;
-        profile_timer.begin(collect_profile_timings);
-        if (profile_timer.active)
-        {
-            last_profile_timings.Clear();
-        }
 
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
@@ -149,18 +141,8 @@ namespace rts
                 return;
             }
 
-            profile_timer.record_lap_double(last_profile_timings.add_obstacles_with_constraints_ms);
-
             FinalizeTiledBuild();
             built_obstacles_count = obstacles.size();
-
-            if (profile_timer.active)
-            {
-                last_profile_timings.has_sample = true;
-                last_profile_timings.all_points_count = GetActivePointsCount();
-                profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
-                profile_timer.record_total_double(last_profile_timings.total_ms);
-            }
             return;
         }
 
@@ -178,24 +160,18 @@ namespace rts
                 allPoints,
                 last_constraint_edges,
                 totalNumberOfWorldBoundCorners);
-            profile_timer.record_lap_double(last_profile_timings.add_obstacles_with_constraints_ms);
 
             delaunator.Create(allPoints);
             delaunator.ClearTemporaryLists();
-            profile_timer.record_lap_double(last_profile_timings.delaunator_ms);
 
             constrainautor.Create(delaunator, last_constraint_edges, reason);
-            profile_timer.record_lap_double(last_profile_timings.constrainautor_ms);
 
             delaunator.GetTriangles(allTriangles);
             delaunator.GetEdges(allEdges);
 
             CalculateTriangleCoords();
-            profile_timer.record_lap_double(last_profile_timings.all_triangle_bounds_ms);
             CalculateTriangleCentroidsArrayOnly();
-            profile_timer.record_lap_double(last_profile_timings.calculate_triangle_centroids_ms);
             CalculateEdgesAroundPointsMap();
-            profile_timer.record_lap_double(last_profile_timings.calculate_edges_around_points_map_ms);
 
             unwalkable_components_count = fixed_point_builder.ResolveWalkabilityAndComponents(
                 delaunator,
@@ -205,16 +181,8 @@ namespace rts
                 edgesWalkability,
                 triangle_walkable_region_ids);
             constrainautor.ClearTemporaryListsKeepConstrainedEdges();
-            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
 
             FinalizeNonTiledBuild(obstacles, true, true, true);
-            if (profile_timer.active)
-            {
-                last_profile_timings.has_sample = true;
-                last_profile_timings.all_points_count = GetActivePointsCount();
-                profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
-                profile_timer.record_total_double(last_profile_timings.total_ms);
-            }
             return;
         }
 
@@ -232,26 +200,20 @@ namespace rts
             last_constraint_edges,
             obstacleIntersections,
             totalNumberOfWorldBoundCorners);
-        profile_timer.record_lap_double(last_profile_timings.add_obstacles_with_constraints_ms);
 
         delaunator.Create(allPoints);
         delaunator.ClearTemporaryLists();
-        profile_timer.record_lap_double(last_profile_timings.delaunator_ms);
 
         constrainautor.Create(delaunator, last_constraint_edges, reason);
         constrainautor.ClearTemporaryLists();
-        profile_timer.record_lap_double(last_profile_timings.constrainautor_ms);
 
         delaunator.GetTriangles(allTriangles);
         delaunator.GetEdges(allEdges);
 
         CalculateTriangleCoords();
-        profile_timer.record_lap_double(last_profile_timings.all_triangle_bounds_ms);
 
         legacy_builder.CalculateTriangleCentroids(delaunator, allPoints, allTriangles, allTriangleCentroids);
-        profile_timer.record_lap_double(last_profile_timings.calculate_triangle_centroids_ms);
         CalculateEdgesAroundPointsMap();
-        profile_timer.record_lap_double(last_profile_timings.calculate_edges_around_points_map_ms);
         legacy_builder.FindWalkableEdges(
             obstacles,
             worldBounds,
@@ -263,15 +225,7 @@ namespace rts
             totalNumberOfWorldBoundCorners,
             trianglesWalkability,
             edgesWalkability);
-        profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
         FinalizeNonTiledBuild(obstacles, true, true, false);
-        if (profile_timer.active)
-        {
-            last_profile_timings.has_sample = true;
-            last_profile_timings.all_points_count = GetActivePointsCount();
-            profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
-            profile_timer.record_total_double(last_profile_timings.total_ms);
-        }
     }
 
     void NavMesh::FinalizeTiledBuild()
@@ -346,13 +300,6 @@ namespace rts
             return;
         }
 
-        ProfileTimer profile_timer;
-        profile_timer.begin(collect_profile_timings);
-        if (profile_timer.active)
-        {
-            last_profile_timings.Clear();
-        }
-
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
         {
             int build_result = tiled_fixed_point_builder.UpdateWalkabilityOnlySlotted(
@@ -373,16 +320,8 @@ namespace rts
                 last_build_changed = false;
                 return;
             }
-            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
 
             FinalizeTiledBuild();
-            if (profile_timer.active)
-            {
-                last_profile_timings.has_sample = true;
-                last_profile_timings.all_points_count = GetActivePointsCount();
-                profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
-                profile_timer.record_total_double(last_profile_timings.total_ms);
-            }
             return;
         }
 
@@ -396,7 +335,6 @@ namespace rts
                 trianglesWalkability,
                 edgesWalkability,
                 triangle_walkable_region_ids);
-            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
 
             FinalizeNonTiledBuild(obstacles, false, false, true);
         }
@@ -414,16 +352,7 @@ namespace rts
                 totalNumberOfWorldBoundCorners,
                 trianglesWalkability,
                 edgesWalkability);
-            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
             FinalizeNonTiledBuild(obstacles, false, false, false);
-        }
-
-        if (profile_timer.active)
-        {
-            last_profile_timings.has_sample = true;
-            last_profile_timings.all_points_count = GetActivePointsCount();
-            profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
-            profile_timer.record_total_double(last_profile_timings.total_ms);
         }
     }
 
