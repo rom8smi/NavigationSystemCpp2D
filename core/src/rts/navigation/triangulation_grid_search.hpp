@@ -14,11 +14,34 @@ namespace rts
         Aabb triangulationBounds;
         float nodeDiameterX;
         float nodeDiameterY;
+        float inverseNodeDiameterX;
+        float inverseNodeDiameterY;
         int resolution;
 
         vector<int> trianglesStart;
         vector<int> trianglesCount;
         vector<int> trianglesByCells;
+
+        vector<int> temp_cell_indices;
+        vector<int> temp_triangle_indices;
+        vector<int> temp_write_offsets;
+
+        TriangulationGridSearch();
+        void BeginCreate(Aabb &p_triangulationBounds, int p_resolution);
+        void AddTriangleCell(int cell_index, int triangle_index);
+        void FinishCreate();
+        static void ClipRowRangeForEdge(
+            float col_base,
+            float step_y,
+            float inv_step_y,
+            float eps,
+            int &row_min,
+            int &row_max);
+        void RasterizeTriangle(
+            int triangle_index,
+            Float2 p1,
+            Float2 p2,
+            Float2 p3);
 
         void Create(
             Aabb &p_triangulationBounds,
@@ -28,11 +51,27 @@ namespace rts
             int p_trianglesCount,
             vector<bool> &p_trianglesMask);
         int FindTriangleForPoint(
-            Float2 &p_position,
+            Float2 p_position,
             Delaunator &p_delaunator,
             vector<Float2> &p_delaunatorPoints);
-        int GetGridIndexX(Float2 &position);
-        int GetGridIndexY(Float2 &position);
+        int FindTriangleForPointFiltered(
+            Float2 p_position,
+            Delaunator &p_delaunator,
+            vector<Float2> &p_delaunatorPoints,
+            vector<int> &p_trianglesWalkability,
+            bool p_require_walkable);
+        int FindWalkableTriangleForPoint(
+            Float2 p_position,
+            Delaunator &p_delaunator,
+            vector<Float2> &p_delaunatorPoints,
+            vector<int> &p_trianglesWalkability);
+        int FindUnwalkableTriangleForPoint(
+            Float2 p_position,
+            Delaunator &p_delaunator,
+            vector<Float2> &p_delaunatorPoints,
+            vector<int> &p_trianglesWalkability);
+        int GetGridIndexX(Float2 position);
+        int GetGridIndexY(Float2 position);
     };
 }
 

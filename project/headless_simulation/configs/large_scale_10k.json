@@ -1,0 +1,15 @@
+{
+  "output_directory": "outputs/large_scale_10k",
+  "scene_name": "large_scale_10k",
+  "total_steps": 600,
+  "delta": 0.01666667,
+  "use_fixed_seed": true,
+  "seed": 12345,
+  "export_debug_agents_mover": true,
+  "debug_agents_mover_interval": 3,
+  "export_debug_nav_mesh": true,
+  "report_interval_seconds": 2.0,
+  "cpu_budget": 1.0,
+  "max_wall_seconds": 0.0,
+  "verbose_godot_prints": false
+}

@@ -106,12 +106,12 @@ namespace rts
         return -1;
     }
 
-    void ButtonUIDirectionalGroup::process(const MouseMotion &mouse_motion, int &press_mode, int &index)
+    void ButtonUIDirectionalGroup::update(const MouseMotion &mouse_motion, int &press_mode, int &index)
     {
         for (int i = 0; i < ui_elements_count; i++)
         {
             int button_press_mode;
-            ui_elements[i].process(mouse_motion, button_press_mode);
+            ui_elements[i].update(mouse_motion, button_press_mode);
 
             if (button_press_mode != UIButtonPressMode::UNPRESSED)
             {

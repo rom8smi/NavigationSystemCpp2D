@@ -20,7 +20,7 @@ namespace rts
         bool is_element_visible(int index);
         int get_visible_elements_count();
         int get_visible_element_index(int index);
-        void process(const MouseMotion &mouse_motion, int &press_mode, int &index);
+        void update(const MouseMotion &mouse_motion, int &press_mode, int &index);
     };
 }
 

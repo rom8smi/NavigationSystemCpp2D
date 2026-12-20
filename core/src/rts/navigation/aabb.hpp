@@ -12,7 +12,7 @@ namespace rts
         float minY;
         float maxY;
 
-        bool IsInside(Float2 &point);
+        bool IsInside(const Float2 &point) const;
         bool IsInsideOrOnTheBoundary(Float2 &point);
         static bool AreBoundsOverlapping(Aabb &boundsA, Aabb &boundsB);
         string GetString();

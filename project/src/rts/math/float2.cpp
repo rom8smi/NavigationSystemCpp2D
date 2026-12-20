@@ -1,6 +1,6 @@
 #include "float2.hpp"
+#include "math_utils.hpp"
 #include <string>
-#include <cmath>
 
 using namespace std;
 
@@ -20,7 +20,7 @@ namespace rts
 
 	float Float2::length() const
 	{
-		return sqrt(x * x + y * y);
+		return MathUtils::sqrt(x * x + y * y);
 	}
 
 	float Float2::length_squared() const
@@ -41,13 +41,13 @@ namespace rts
 	// Returns angle between [-180, 180] degrees. See Tests::angle_to_test() for confirmation
 	float Float2::angle_to(const Float2 &p_v) const
 	{
-		return atan2(cross(p_v), dot(p_v));
+		return MathUtils::atan2(cross(p_v), dot(p_v));
 	}
 
 	Float2 Float2::rotated(float angle) const
 	{
-		float sine = sin(angle);
-		float cosi = cos(angle);
+		float sine = MathUtils::sin(angle);
+		float cosi = MathUtils::cos(angle);
 		return Float2(x * cosi - y * sine, x * sine + y * cosi);
 	}
 
@@ -56,7 +56,7 @@ namespace rts
 		float l = x * x + y * y;
 		if (l != 0)
 		{
-			l = sqrtf(l);
+			l = MathUtils::sqrt(l);
 			x /= l;
 			y /= l;
 		}
@@ -69,7 +69,7 @@ namespace rts
 		float l = x * x + y * y;
 		if (l != 0)
 		{
-			l = sqrtf(l);
+			l = MathUtils::sqrt(l);
 			p_x /= l;
 			p_y /= l;
 		}
@@ -121,6 +121,11 @@ namespace rts
 	Float2 Float2::operator-() const
 	{
 		return Float2(-x, -y);
+	}
+
+	Float2 Float2::Zero()
+	{
+		return Float2(0.0f, 0.0f);
 	}
 
 	string Float2::get_string() const

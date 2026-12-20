@@ -1,4 +1,5 @@
 #include "heap.hpp"
+#include "rts/debug/debug.hpp"
 
 namespace rts
 {
@@ -63,8 +64,23 @@ namespace rts
 
     void Heap::SortDown(int item, vector<PathfindingNode> &pathfindingNodes)
     {
+        if (count <= 1)
+        {
+            return;
+        }
+
+        int max_steps = count + 1;
+        int steps = 0;
+
         while (true)
         {
+            if (steps >= max_steps || pathfindingNodes[item].heapIndex < 0 || pathfindingNodes[item].heapIndex >= count)
+            {
+                Debug::log("Heap::SortDown loop limit reached");
+                return;
+            }
+            steps++;
+
             int childIndexLeft = pathfindingNodes[item].heapIndex * 2 + 1;
             int childIndexRight = pathfindingNodes[item].heapIndex * 2 + 2;
             int swapIndex = 0;
@@ -99,10 +115,28 @@ namespace rts
 
     void Heap::SortUp(int item, vector<PathfindingNode> &pathfindingNodes)
     {
+        if (pathfindingNodes[item].heapIndex <= 0 || pathfindingNodes[item].heapIndex > count)
+        {
+            return;
+        }
+
         int parentIndex = (pathfindingNodes[item].heapIndex - 1) / 2;
+        int max_steps = count + 2;
+        int steps = 0;
 
         while (true)
         {
+            if (pathfindingNodes[item].heapIndex <= 0)
+            {
+                break;
+            }
+            if (steps >= max_steps)
+            {
+                Debug::log("Heap::SortUp loop limit reached");
+                break;
+            }
+            steps++;
+
             int parentItem = items[parentIndex];
             if (CompareTo(item, parentItem, pathfindingNodes) > 0)
             {

@@ -95,7 +95,7 @@ namespace rts
                 // parent is smaller
                 while (data[j] > data[(j - 1) / 2])
                 {
-                    float temp = data[j];
+                    double temp = data[j];
                     data[j] = data[(j - 1) / 2];
                     data[(j - 1) / 2] = temp;
 
@@ -113,7 +113,7 @@ namespace rts
             // swap value of first indexed
             // with last indexed
 
-            float temp = data[0];
+            double temp = data[0];
             data[0] = data[i];
             data[i] = temp;
 
@@ -142,7 +142,7 @@ namespace rts
                 // having higher value
                 if (index < i && data[j] < data[index])
                 {
-                    float temp1 = data[j];
+                    double temp1 = data[j];
                     data[j] = data[index];
                     data[index] = temp1;
 

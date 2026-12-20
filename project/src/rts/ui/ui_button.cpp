@@ -43,7 +43,7 @@ namespace rts
         }
     }
 
-    void UIButton::process(const MouseMotion &mouse_motion, int &press_mode)
+    void UIButton::update(const MouseMotion &mouse_motion, int &press_mode)
     {
         if (just_became_visible)
         {

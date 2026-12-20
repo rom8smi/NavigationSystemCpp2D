@@ -30,6 +30,7 @@ namespace rts
 		Float2 operator*(float r) const;
 		Float2 operator/(float r) const;
 		Float2 operator-() const;
+		static Float2 Zero();
 		string get_string() const;
 	};
 }

@@ -1,5 +1,5 @@
-#ifndef TESTS_HPP
-#define TESTS_HPP
+#ifndef RTS_HEAP_SORT_HPP
+#define RTS_HEAP_SORT_HPP
 
 #include <vector>
 

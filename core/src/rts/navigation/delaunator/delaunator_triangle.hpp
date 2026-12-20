@@ -1,16 +1,14 @@
 #ifndef RTS_DELAUNATOR_TRIANGLE_HPP
 #define RTS_DELAUNATOR_TRIANGLE_HPP
 
-#include <vector>
-
-using namespace std;
-
 namespace rts
 {
 	struct DelaunatorTriangle
 	{
         int index;
-        vector<int> points;
+        int p0;
+        int p1;
+        int p2;
     };
 }
 

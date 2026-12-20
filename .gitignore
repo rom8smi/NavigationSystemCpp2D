@@ -8,3 +8,7 @@ libgdexample.dylib
 *.o
 *.os
 *.dblite
+/project/headless_simulation/build/
+/project/headless_simulation/outputs/
+/project/headless_simulation/Library/
+.local/

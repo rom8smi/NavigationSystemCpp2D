@@ -76,6 +76,32 @@ namespace rts
         }
     }
 
+    void GodotUIRenderer::draw_circle(
+        int canvas_item_index,
+        const Float2 &center,
+        float radius,
+        const Rgba &color)
+    {
+        if (canvas_item_index < 0 || canvas_item_index >= (int)canvas_items.size())
+        {
+            return;
+        }
+
+        RenderingServer *rendering_server = RenderingServer::get_singleton();
+        RID item = canvas_items[canvas_item_index];
+        rendering_server->canvas_item_clear(item);
+
+        if (radius > 0.0f)
+        {
+            rendering_server->canvas_item_add_circle(
+                item,
+                Vector2(center.x, center.y),
+                radius,
+                GodotUtils::to_color(color),
+                true);
+        }
+    }
+
     int GodotUIRenderer::create_text_paragraph()
     {
         Ref<TextParagraph> paragraph;

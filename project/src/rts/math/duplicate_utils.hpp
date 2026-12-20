@@ -1,7 +1,7 @@
 #ifndef DUPLICATE_UTILS_HPP
 #define DUPLICATE_UTILS_HPP
 
-#include "rts/math/kd_tree_2d.hpp"
+#include "rts/math/kd_tree.hpp"
 
 using namespace std;
 

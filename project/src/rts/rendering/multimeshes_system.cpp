@@ -2,7 +2,7 @@
 
 namespace rts
 {
-    void MultimeshesSystem::ready()
+    void MultimeshesSystem::start()
     {
         renderer.free_all();
         multimeshes.clear();

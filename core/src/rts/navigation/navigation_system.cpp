@@ -3,11 +3,14 @@
 
 namespace rts
 {
-    void NavigationSystem::ready(const vector<AgentType> &p_agent_types)
+    void NavigationSystem::start(const vector<AgentType> &p_agent_types)
     {
-        use_debug_agents_mover = false;
-        use_debug_nav_mesh = false;
         nav_mesh_updated = false;
+        nav_mesh_rebuild_needed = false;
+        nav_mesh_rebuild_reason = "";
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
+        nav_mesh_build_count = 0;
 
         agentTypes = p_agent_types;
 
@@ -17,63 +20,125 @@ namespace rts
         {
             largestAgentRadius = MathUtils::max(largestAgentRadius, agentTypes[i].radius);
         }
+    }
 
-        if (use_debug_agents_mover)
-        {
-            debug_agents_mover.ready();
-        }
+    void NavigationSystem::set_static_obstacles_count(int count)
+    {
+        navMesh.SetStaticObstaclesCount(count);
+    }
 
-        if (use_debug_nav_mesh)
+    void NavigationSystem::configure_streaming_tile_grid(
+        float tile_size,
+        int tile_cols_count,
+        int tile_rows_count,
+        Float2 world_center)
+    {
+        navMesh.ConfigureStreamingTileGrid(tile_size, tile_cols_count, tile_rows_count, world_center);
+        update_streaming_world_bounds(world_center);
+    }
+
+    void NavigationSystem::disable_streaming_tile_grid()
+    {
+        navMesh.DisableStreamingTileGrid();
+    }
+
+    bool NavigationSystem::update_streaming_world_bounds(Float2 world_center)
+    {
+        Aabb new_bounds;
+        bool changed = navMesh.UpdateStreamingWorldBounds(world_center, new_bounds);
+        if (changed)
         {
-            debug_nav_mesh.ready();
+            worldBounds = new_bounds;
+            paddedWorldBounds = new_bounds;
+            request_nav_mesh_rebuild("streaming_shift");
         }
+        return changed;
+    }
+
+    void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason)
+    {
+        float halfWorldSize = 0.5f * worldSize;
+        worldBounds = Aabb{
+            .minX = -halfWorldSize,
+            .maxX = halfWorldSize,
+            .minY = -halfWorldSize,
+            .maxY = halfWorldSize};
+        paddedWorldBounds = worldBounds;
+        create_nav_mesh(p_obstacles, paddedWorldBounds, p_reason);
     }
 
     void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason)
     {
-        if (use_debug_nav_mesh)
-        {
-            debug_nav_mesh.Create(navMesh, p_obstacles, p_bounds, p_reason);
-        }
-        else
-        {
-            navMesh.Create(p_obstacles, p_bounds, p_reason);
-        }
+        paddedWorldBounds = p_bounds;
+        navMesh.Create(p_obstacles, p_bounds, p_reason);
         nav_mesh_updated = true;
+        nav_mesh_build_count++;
+        nav_mesh_rebuild_needed = false;
+        nav_mesh_rebuild_reason = "";
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
+        agentsMover.force_walkable_check_next_step = true;
     }
 
-    void NavigationSystem::process(float delta)
+    void NavigationSystem::update_nav_mesh_walkability(vector<Obstacle> &p_obstacles, const string &p_reason)
     {
-        if (use_debug_agents_mover)
+        navMesh.UpdateWalkabilityOnly(p_obstacles, p_reason);
+        nav_mesh_updated = true;
+        nav_mesh_build_count++;
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
+        agentsMover.force_walkable_check_next_step = true;
+    }
+
+    void NavigationSystem::request_nav_mesh_rebuild(const string &p_reason)
+    {
+        nav_mesh_rebuild_needed = true;
+        nav_mesh_rebuild_reason = p_reason;
+    }
+
+    void NavigationSystem::request_nav_mesh_walkability_update(const string &p_reason)
+    {
+        nav_mesh_walkability_update_needed = true;
+        nav_mesh_walkability_update_reason = p_reason;
+    }
+
+    void NavigationSystem::rebuild_nav_mesh_if_needed()
+    {
+        if (nav_mesh_rebuild_needed)
         {
-            debug_agents_mover.process(
-                agentsMover,
-                agents,
-                agentPositions,
-                agentNeighbours,
-                agentNeighbourCounts,
-                agentTypes,
-                largestAgentRadius,
-                navMesh,
-                pathfinding,
-                delta);
+            string reason = nav_mesh_rebuild_reason;
+            create_nav_mesh(obstacles, paddedWorldBounds, reason);
+            if (navMesh.last_build_changed)
+            {
+                pathfinding.CreateNodes(navMesh);
+            }
         }
-        else
+        else if (nav_mesh_walkability_update_needed)
         {
-            agentsMover.MoveAgents(
-                agents,
-                agentPositions,
-                agentNeighbours,
-                agentNeighbourCounts,
-                agentTypes,
-                largestAgentRadius,
-                navMesh,
-                pathfinding,
-                delta);
+            string reason = nav_mesh_walkability_update_reason;
+            update_nav_mesh_walkability(obstacles, reason);
+            if (navMesh.last_build_changed)
+            {
+                pathfinding.CreateNodes(navMesh);
+            }
         }
     }
 
-    void NavigationSystem::AddAgent(Float2 &position, int agentTypeIndex, int unitIndex, float speed)
+    void NavigationSystem::update(float delta)
+    {
+        rebuild_nav_mesh_if_needed();
+
+        agentsMover.MoveAgents(
+            agents,
+            agentPositions,
+            agentTypes,
+            largestAgentRadius,
+            navMesh,
+            pathfinding,
+            delta);
+    }
+
+    void NavigationSystem::AddAgent(Float2 position, int agentTypeIndex, int unitIndex, float speed)
     {
         Agent agent{
             .unitIndex = unitIndex,
@@ -90,13 +155,33 @@ namespace rts
             .finalVelocity = Float2(0.0f, 0.0f),
             .remainingPathDistance = 0.0f,
             .pathMovementFailuresCount = 0,
+            .wall_contact_steps = 0,
+            .corner_repath_cooldown = 0,
+            .waypoint_lookahead_cooldown = 0,
             .density = 0.0f,
-            .externalSpeedFlag = false};
+            .externalSpeedFlag = false,
+            .current_triangle = -1};
 
         agents.push_back(agent);
         agentPositions.push_back(position);
-        agentNeighbours.push_back(vector<int>());
-        agentNeighbourCounts.push_back(0);
+        agentsMover.force_walkable_check_next_step = true;
+    }
+
+    void NavigationSystem::on_agents_removed()
+    {
+        agentsMover.hierarchical_group_crowd_solver.OnAgentsRemoved();
+        agentsMover.hierarchical_crowd_solver.OnAgentsRemoved();
+        agentsMover.pbd_crowd_solver.OnAgentsRemoved();
+        agentsMover.damped_crowd_solver.OnAgentsRemoved();
+        agentsMover.force_walkable_check_next_step = true;
+    }
+
+    void NavigationSystem::on_agents_removed(const vector<int> &new_indices)
+    {
+        agentsMover.hierarchical_group_crowd_solver.OnAgentsRemoved(new_indices);
+        agentsMover.hierarchical_crowd_solver.OnAgentsRemoved(new_indices);
+        agentsMover.pbd_crowd_solver.OnAgentsRemoved(new_indices);
+        agentsMover.damped_crowd_solver.OnAgentsRemoved(new_indices);
     }
 
     bool NavigationSystem::HasPath(int agentIndex)
@@ -106,28 +191,46 @@ namespace rts
                agents[agentIndex].searchPathLater;
     }
 
-    void NavigationSystem::SetDestination(int agentIndex, Float2 &destination)
+    void NavigationSystem::SetDestination(int agentIndex, Float2 destination)
     {
         agents[agentIndex].destinationUpdateNeeded = true;
+        agents[agentIndex].searchPathLater = false;
         agents[agentIndex].destination = destination;
+        agents[agentIndex].wall_contact_steps = 0;
+        agents[agentIndex].corner_repath_cooldown = 0;
+        agents[agentIndex].waypoint_lookahead_cooldown = 0;
     }
 
-    void NavigationSystem::SetDestinationInstant(int agentIndex, Float2 &destination)
+    void NavigationSystem::SetDestinationInstant(int agentIndex, Float2 destination)
     {
+        rebuild_nav_mesh_if_needed();
+
         agents[agentIndex].currentWaypointIndex = 0;
         agents[agentIndex].destination = destination;
 
         Path path = pathfinding.FindPath(agentPositions[agentIndex], destination, navMesh);
 
-        if (path.success)
+        if (path.success && path.waypoints.size() > 0)
         {
             agents[agentIndex].waypoints = path.waypoints;
             agents[agentIndex].currentWaypointIndex = 0;
             agents[agentIndex].followingPath = true;
             agents[agentIndex].searchPathLater = false;
+            agents[agentIndex].destinationUpdateNeeded = false;
+        }
+        else
+        {
+            agents[agentIndex].waypoints.clear();
+            agents[agentIndex].currentWaypointIndex = 0;
+            agents[agentIndex].followingPath = false;
+            agents[agentIndex].searchPathLater = true;
+            agents[agentIndex].destinationUpdateNeeded = false;
         }
 
         agents[agentIndex].pathMovementFailuresCount = 0;
+        agents[agentIndex].wall_contact_steps = 0;
+        agents[agentIndex].corner_repath_cooldown = 0;
+        agents[agentIndex].waypoint_lookahead_cooldown = 0;
     }
 
     void NavigationSystem::stop(int agent_index)
@@ -138,6 +241,9 @@ namespace rts
         agents[agent_index].currentWaypointIndex = 0;
         agents[agent_index].destination = agentPositions[agent_index];
         agents[agent_index].pathMovementFailuresCount = 0;
+        agents[agent_index].wall_contact_steps = 0;
+        agents[agent_index].corner_repath_cooldown = 0;
+        agents[agent_index].waypoint_lookahead_cooldown = 0;
         agents[agent_index].remainingPathDistance = 0.0f;
         agents[agent_index].waypoints.clear();
     }
@@ -148,6 +254,12 @@ namespace rts
     }
 
     bool NavigationSystem::is_obstacle_part_in_unwalkable_navmesh(Obstacle &obstacle)
+    {
+        rebuild_nav_mesh_if_needed();
+        return is_obstacle_part_in_unwalkable_navmesh_without_rebuild(obstacle);
+    }
+
+    bool NavigationSystem::is_obstacle_part_in_unwalkable_navmesh_without_rebuild(Obstacle &obstacle)
     {
         int corners_count = obstacle.obstacleCorners.size();
 
@@ -179,11 +291,29 @@ namespace rts
     void NavigationSystem::reset()
     {
         nav_mesh_updated = false;
+        nav_mesh_rebuild_needed = false;
+        nav_mesh_rebuild_reason = "";
+        nav_mesh_walkability_update_needed = false;
+        nav_mesh_walkability_update_reason = "";
+        navMesh.SetStaticObstaclesCount(0);
+        navMesh.tiled_fixed_point_builder.Reset();
+        navMesh.last_build_changed = false;
+        navMesh.pathfinding_needs_sync = true;
+        navMesh.pathfinding_can_incremental_sync = false;
+        navMesh.flow_field_needs_sync = true;
+        navMesh.flow_field_can_incremental_sync = false;
+        navMesh.hierarchical_groups_needs_sync = true;
+        navMesh.agents_mover_triangle_cache_dirty = true;
+        pathfinding.has_synced_nav_mesh = false;
+        agentsMover.has_synced_nav_mesh = false;
         agents.clear();
         agentPositions.clear();
-        agentNeighbours.clear();
-        agentNeighbourCounts.clear();
         obstacles.clear();
         unextended_obstacles.clear();
+        agentsMover.damped_crowd_solver.Reset();
+        agentsMover.pbd_crowd_solver.Reset();
+        agentsMover.hierarchical_crowd_solver.Reset();
+        agentsMover.hierarchical_group_crowd_solver.Reset();
+        agentsMover.force_walkable_check_next_step = true;
     }
 }

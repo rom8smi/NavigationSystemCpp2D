@@ -71,7 +71,11 @@ namespace rts
 
 	int MathUtils::round_to_int(float f)
 	{
-		return (int)(f + 0.5f);
+		if (f >= 0.0f)
+		{
+			return (int)(f + 0.5f);
+		}
+		return (int)(f - 0.5f);
 	}
 
 	int MathUtils::abs(int i)
@@ -145,27 +149,45 @@ namespace rts
 
 	int MathUtils::floor(float f)
 	{
-		if (f < 0.0f)
+		int i = (int)f;
+		if (f < (float)i)
 		{
-			return (int)f - 1;
+			return i - 1;
 		}
 
-		return (int)f;
+		return i;
 	}
 
 	int MathUtils::floor(double d)
 	{
-		if (d < 0.0)
+		int i = (int)d;
+		if (d < (double)i)
 		{
-			return (int)d - 1;
+			return i - 1;
 		}
 
-		return (int)d;
+		return i;
+	}
+
+	int MathUtils::ceil(double d)
+	{
+		int i = (int)d;
+		if (d > (double)i)
+		{
+			return i + 1;
+		}
+
+		return i;
 	}
 
 	float MathUtils::sqrt(float f)
 	{
 		return std::sqrt(f);
+	}
+
+	double MathUtils::sqrt(double d)
+	{
+		return std::sqrt(d);
 	}
 
 	float MathUtils::pow(float f, float p)

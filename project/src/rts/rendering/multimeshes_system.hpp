@@ -17,7 +17,7 @@ namespace rts
         vector<Multimesh> multimeshes;
         vector<bool> should_compile_shader;
 
-        void ready();
+        void start();
         int add_multimesh(const Multimesh &multimesh, bool p_should_compile_shader);
         int create_multimesh(
             GodotWorld &godot_world,

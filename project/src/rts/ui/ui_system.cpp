@@ -17,31 +17,42 @@ namespace rts
         navigation_tests_ui_system.create(ui_renderer, godot_screen_system);
     }
 
-    void UISystem::process(
+    void UISystem::update(
         GodotScreenSystem &godot_screen_system,
         NavigationSystem &navigation_system,
         GodotWorld &godot_world,
         NavigationTestsSystem &navigation_tests_system,
         MultimeshesSystem &multimeshes_system,
         const MouseMotion &mouse_motion,
+        DemoInteractionSystem &demo_interaction_system,
+        float &game_speed,
         float delta)
     {
-        fps_counter_ui_system.process(ui_renderer, delta);
+        fps_counter_ui_system.update(ui_renderer, delta);
 
-        navigation_tests_ui_system.process(
+        navigation_tests_ui_system.update(
             ui_renderer,
             navigation_tests_system,
             godot_screen_system,
             navigation_system,
             godot_world,
             multimeshes_system,
-            mouse_motion);
+            mouse_motion,
+            demo_interaction_system,
+            game_speed,
+            delta);
     }
 
     void UISystem::apply_scene(
         Scene &scene,
         GodotScreenSystem &godot_screen_system)
     {
+        fps_counter_ui_system.set_visible(ui_renderer, !scene.run_navigation_tests);
         navigation_tests_ui_system.set_visible(ui_renderer, scene.run_navigation_tests, godot_screen_system);
+    }
+
+    bool UISystem::is_pointer_over_ui(const Float2 &screen_position)
+    {
+        return navigation_tests_ui_system.is_pointer_over_ui(screen_position);
     }
 }

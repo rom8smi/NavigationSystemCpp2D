@@ -169,6 +169,15 @@ namespace rts
         update_camera_transform();
     }
 
+    void GodotWorld::set_camera_size(float size)
+    {
+        camera_size = size;
+        if (!camera_perspective)
+        {
+            RenderingServer::get_singleton()->camera_set_orthogonal(camera, camera_size, camera_near, camera_far);
+        }
+    }
+
     Float3 GodotWorld::screen_to_world_position(const Float2 &screen_position)
     {
         Transform3D camera_transform = get_camera_transform();
@@ -197,6 +206,49 @@ namespace rts
         Vector3 world_direction = camera_transform.basis.xform(local_direction);
         world_direction.normalize();
         return GodotUtils::to_float3(world_direction);
+    }
+
+    Float2 GodotWorld::screen_to_world_xz(const Float2 &screen_position)
+    {
+        Rect2 visible_rect = main_component.node->get_viewport()->get_visible_rect();
+        Vector2 viewport_size = visible_rect.size;
+        if (viewport_size.x <= 0.0f || viewport_size.y <= 0.0f)
+        {
+            return Float2(0.0f, 0.0f);
+        }
+
+        Transform3D camera_transform = get_camera_transform();
+        Projection projection = get_camera_projection();
+        Vector2 half_extents = projection.get_viewport_half_extents();
+        Vector2 local_screen = Vector2(screen_position.x, screen_position.y) - visible_rect.position;
+        float ndc_x = (local_screen.x / viewport_size.x) * 2.0f - 1.0f;
+        float ndc_y = 1.0f - (local_screen.y / viewport_size.y) * 2.0f;
+
+        Vector3 ray_origin;
+        Vector3 ray_direction;
+
+        if (camera_perspective)
+        {
+            ray_origin = Vector3(camera_position.x, camera_position.y, camera_position.z);
+            Vector3 local_direction = Vector3(ndc_x * half_extents.x, ndc_y * half_extents.y, -camera_near);
+            ray_direction = camera_transform.basis.xform(local_direction);
+            ray_direction.normalize();
+        }
+        else
+        {
+            ray_origin = camera_transform.xform(Vector3(ndc_x * half_extents.x, ndc_y * half_extents.y, 0.0f));
+            ray_direction = -camera_transform.basis.get_column(2);
+            ray_direction.normalize();
+        }
+
+        if (ray_direction.y > 0.00001f || ray_direction.y < -0.00001f)
+        {
+            float t = -ray_origin.y / ray_direction.y;
+            Vector3 hit = ray_origin + ray_direction * t;
+            return Float2(hit.x, hit.z);
+        }
+
+        return Float2(0.0f, 0.0f);
     }
 
     Float2 GodotWorld::world_to_screen_position(const Float3 &world_position)

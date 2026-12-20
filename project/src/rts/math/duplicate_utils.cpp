@@ -36,8 +36,8 @@ namespace rts
 
     int DuplicateUtils::FindDuplicatesCountKdTree(vector<Float2> &points, float epsilon)
     {
-        KdTree2D kdTree;
-        kdTree.make_from_points(points);
+        KdTree kdTree;
+        kdTree.make_from_points_2d(points);
 
         int count = 0;
         float epsilonSqr = epsilon * epsilon;
@@ -79,8 +79,8 @@ namespace rts
 
     void DuplicateUtils::RemoveDuplicates(vector<Float2> &points, float epsilon)
     {
-        KdTree2D kdTree;
-        kdTree.make_from_points(points);
+        KdTree kdTree;
+        kdTree.make_from_points_2d(points);
 
         float epsilonSqr = epsilon * epsilon;
         vector<bool> duplicates;

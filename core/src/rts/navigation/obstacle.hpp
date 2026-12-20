@@ -18,6 +18,8 @@ namespace rts
         Float2 center;
         float largest_corner_distance;
         bool isWalkable;
+        bool is_walkability_enabled;
+        bool is_dynamic_walkability;
     };
 }
 

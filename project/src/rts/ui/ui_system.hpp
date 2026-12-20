@@ -1,12 +1,9 @@
 #ifndef UI_SYSTEM_HPP
 #define UI_SYSTEM_HPP
 
-#include <godot_cpp/classes/node.hpp>
 #include "rts/godot_wrapper/godot_ui_renderer.hpp"
 #include "fps_counter_ui_system.hpp"
-#include "navigation_tests_ui_system.hpp"
-
-using namespace godot;
+#include "rts/navigation_demo/navigation_tests_ui_system.hpp"
 
 namespace rts
 {
@@ -20,17 +17,20 @@ namespace rts
             GodotNodeWrapper &p_main_component,
             GodotScreenSystem &godot_screen_system,
             GodotWorld &godot_world);
-        void process(
+        void update(
             GodotScreenSystem &godot_screen_system,
             NavigationSystem &navigation_system,
             GodotWorld &godot_world,
             NavigationTestsSystem &navigation_tests_system,
             MultimeshesSystem &multimeshes_system,
             const MouseMotion &mouse_motion,
+            DemoInteractionSystem &demo_interaction_system,
+            float &game_speed,
             float delta);
         void apply_scene(
             Scene &scene,
             GodotScreenSystem &godot_screen_system);
+        bool is_pointer_over_ui(const Float2 &screen_position);
     };
 }
 

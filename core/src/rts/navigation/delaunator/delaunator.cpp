@@ -1,5 +1,4 @@
 #include "delaunator.hpp"
-#include <cmath>
 #include "rts/debug/debug.hpp"
 #include "rts/math/math_utils.hpp"
 #include "rts/math/heap_sort.hpp"
@@ -10,10 +9,11 @@ namespace rts
 {
     Delaunator::Delaunator()
     {
-        EPSILON = pow(2.0f, -52.0f);
+        EPSILON = MathUtils::pow(2.0f, -52.0f);
         EDGE_STACK.resize(512);
 
-        for (int i = 0; i < EDGE_STACK.size(); i++)
+        int edge_stack_count = EDGE_STACK.size();
+        for (int i = 0; i < edge_stack_count; i++)
         {
             EDGE_STACK[i] = 0;
         }
@@ -50,7 +50,7 @@ namespace rts
             halfedges[i] = -1;
         }
 
-        hashSize = (int)ceil(sqrt(n));
+        hashSize = MathUtils::ceil(MathUtils::sqrt((double)n));
 
         hullPrev.resize(n);
         hullNext.resize(n);
@@ -117,13 +117,14 @@ namespace rts
         // find the point closest to the seed
         for (int i = 0; i < n; i++)
         {
-            if (i == i0)
-                continue;
-            double d = Dist(i0x, i0y, coords[2 * i], coords[2 * i + 1]);
-            if (d < minDist && d > 0)
+            if (i != i0)
             {
-                i1 = i;
-                minDist = d;
+                double d = Dist(i0x, i0y, coords[2 * i], coords[2 * i + 1]);
+                if (d < minDist && d > 0)
+                {
+                    i1 = i;
+                    minDist = d;
+                }
             }
         }
 
@@ -135,13 +136,14 @@ namespace rts
         // find the third point which forms the smallest circumcircle with the first two
         for (int i = 0; i < n; i++)
         {
-            if (i == i0 || i == i1)
-                continue;
-            double r = Circumradius(i0x, i0y, i1x, i1y, coords[2 * i], coords[2 * i + 1]);
-            if (r < minRadius)
+            if (i != i0 && i != i1)
             {
-                i2 = i;
-                minRadius = r;
+                double r = Circumradius(i0x, i0y, i1x, i1y, coords[2 * i], coords[2 * i + 1]);
+                if (r < minRadius)
+                {
+                    i2 = i;
+                    minRadius = r;
+                }
             }
         }
         double i2x = coords[2 * i2];
@@ -211,95 +213,127 @@ namespace rts
             double y = coords[2 * i + 1];
 
             // skip near-duplicate points
-            if (k > 0 && abs(x - xp) <= EPSILON && abs(y - yp) <= EPSILON)
-                continue;
-            xp = x;
-            yp = y;
-
-            // skip seed triangle points
-            if (i == i0 || i == i1 || i == i2)
+            bool is_duplicate_point = (k > 0 && MathUtils::abs(x - xp) <= EPSILON && MathUtils::abs(y - yp) <= EPSILON);
+            if (!is_duplicate_point)
             {
-                continue;
-            }
+                xp = x;
+                yp = y;
 
-            // find a visible edge on the convex hull using edge hash
-            int start = 0;
-            for (int j = 0; j < hashSize; j++)
-            {
-                int key = HashKey(x, y);
-                start = hullHash[(key + j) % hashSize];
-                if (start != -1 && start != hullNext[start])
-                    break;
-            }
-
-            start = hullPrev[start];
-            int e = start;
-            int q = hullNext[e];
-
-            while (!Orient(x, y, coords[2 * e], coords[2 * e + 1], coords[2 * q], coords[2 * q + 1]))
-            {
-                e = q;
-                if (e == start)
+                // skip seed triangle points
+                if (i != i0 && i != i1 && i != i2)
                 {
-                    e = (std::numeric_limits<int>::max)();
-                    break;
+                    // find a visible edge on the convex hull using edge hash
+                    int start = 0;
+                    for (int j = 0; j < hashSize; j++)
+                    {
+                        int key = HashKey(x, y);
+                        start = hullHash[(key + j) % hashSize];
+                        if (start != -1 && start != hullNext[start])
+                            break;
+                    }
+
+                    start = hullPrev[start];
+                    int e = start;
+                    int q = hullNext[e];
+
+                    int hull_steps = 0;
+                    int max_hull_steps = n + 1;
+
+                    while (!Orient(x, y, coords[2 * e], coords[2 * e + 1], coords[2 * q], coords[2 * q + 1]))
+                    {
+                        if (hull_steps >= max_hull_steps)
+                        {
+                            Debug::log("Delaunator hull search loop limit reached");
+                            e = (std::numeric_limits<int>::max)();
+                            break;
+                        }
+                        hull_steps++;
+                        e = q;
+                        if (e == start)
+                        {
+                            e = (std::numeric_limits<int>::max)();
+                            break;
+                        }
+
+                        q = hullNext[e];
+                    }
+
+                    if (e != (std::numeric_limits<int>::max)())
+                    {
+                        // add the first triangle from the point
+                        int t = AddTriangle(e, i, hullNext[e], -1, -1, hullTri[e]);
+
+                        // recursively flip triangles from the point until they satisfy the Delaunay condition
+                        hullTri[i] = Legalize(t + 2);
+                        hullTri[e] = t; // keep track of boundary triangles on the hull
+                        hullSize++;
+
+                        // walk forward through the hull, adding more triangles and flipping recursively
+                        int next = hullNext[e];
+                        q = hullNext[next];
+                        int forward_steps = 0;
+                        int max_forward_steps = n + 1;
+
+                        while (Orient(x, y, coords[2 * next], coords[2 * next + 1], coords[2 * q], coords[2 * q + 1]))
+                        {
+                            if (forward_steps >= max_forward_steps || q == next)
+                            {
+                                if (forward_steps >= max_forward_steps)
+                                {
+                                    Debug::log("Delaunator forward hull walk loop limit reached");
+                                }
+                                break;
+                            }
+                            forward_steps++;
+                            t = AddTriangle(next, i, q, hullTri[i], -1, hullTri[next]);
+                            hullTri[i] = Legalize(t + 2);
+                            hullNext[next] = next; // mark as removed
+                            hullSize--;
+                            next = q;
+
+                            q = hullNext[next];
+                        }
+
+                        // walk backward from the other side, adding more triangles and flipping
+                        if (e == start)
+                        {
+                            q = hullPrev[e];
+                            int backward_steps = 0;
+                            int max_backward_steps = n + 1;
+
+                            while (Orient(x, y, coords[2 * q], coords[2 * q + 1], coords[2 * e], coords[2 * e + 1]))
+                            {
+                                if (backward_steps >= max_backward_steps || q == e)
+                                {
+                                    if (backward_steps >= max_backward_steps)
+                                    {
+                                        Debug::log("Delaunator backward hull walk loop limit reached");
+                                    }
+                                    break;
+                                }
+                                backward_steps++;
+                                t = AddTriangle(q, i, e, -1, hullTri[e], hullTri[q]);
+                                Legalize(t + 2);
+                                hullTri[q] = t;
+                                hullNext[e] = e; // mark as removed
+                                hullSize--;
+                                e = q;
+
+                                q = hullPrev[e];
+                            }
+                        }
+
+                        // update the hull indices
+                        hullStart = hullPrev[i] = e;
+                        hullNext[e] = hullPrev[next] = i;
+                        hullNext[i] = next;
+
+                        // save the two new edges in the hash table
+                        hullHash[HashKey(x, y)] = i;
+                        hullHash[HashKey(coords[2 * e], coords[2 * e + 1])] = e;
+                    }
                 }
-
-                q = hullNext[e];
             }
-
-            if (e == (std::numeric_limits<int>::max)())
-                continue; // likely a near-duplicate point; skip it
-
-            // add the first triangle from the point
-            int t = AddTriangle(e, i, hullNext[e], -1, -1, hullTri[e]);
-
-            // recursively flip triangles from the point until they satisfy the Delaunay condition
-            hullTri[i] = Legalize(t + 2);
-            hullTri[e] = t; // keep track of boundary triangles on the hull
-            hullSize++;
-
-            // walk forward through the hull, adding more triangles and flipping recursively
-            int next = hullNext[e];
-            q = hullNext[next];
-
-            while (Orient(x, y, coords[2 * next], coords[2 * next + 1], coords[2 * q], coords[2 * q + 1]))
-            {
-                t = AddTriangle(next, i, q, hullTri[i], -1, hullTri[next]);
-                hullTri[i] = Legalize(t + 2);
-                hullNext[next] = next; // mark as removed
-                hullSize--;
-                next = q;
-
-                q = hullNext[next];
-            }
-
-            // walk backward from the other side, adding more triangles and flipping
-            if (e == start)
-            {
-                q = hullPrev[e];
-
-                while (Orient(x, y, coords[2 * q], coords[2 * q + 1], coords[2 * e], coords[2 * e + 1]))
-                {
-                    t = AddTriangle(q, i, e, -1, hullTri[e], hullTri[q]);
-                    Legalize(t + 2);
-                    hullTri[q] = t;
-                    hullNext[e] = e; // mark as removed
-                    hullSize--;
-                    e = q;
-
-                    q = hullPrev[e];
-                }
-            }
-
-            // update the hull indices
-            hullStart = hullPrev[i] = e;
-            hullNext[e] = hullPrev[next] = i;
-            hullNext[i] = next;
-
-            // save the two new edges in the hash table
-            hullHash[HashKey(x, y)] = i;
-            hullHash[HashKey(coords[2 * e], coords[2 * e + 1])] = e;
         }
     }
 
@@ -320,10 +354,19 @@ namespace rts
     {
         int i = 0;
         int ar;
+        int legalize_steps = 0;
+        int max_legalize_steps = (int)halfedges.size() * 4 + 64;
 
         // recursion eliminated with a fixed-size stack
         while (true)
         {
+            if (legalize_steps >= max_legalize_steps)
+            {
+                Debug::log("Delaunator Legalize loop limit reached");
+                break;
+            }
+            legalize_steps++;
+
             int b = halfedges[a];
 
             /* if the pair of triangles doesn't satisfy the Delaunay condition
@@ -349,62 +392,71 @@ namespace rts
                 if (i == 0)
                     break;
                 a = EDGE_STACK[--i];
-                continue;
-            }
-
-            int b0 = b - b % 3;
-            int al = a0 + (a + 1) % 3;
-            int bl = b0 + (b + 2) % 3;
-
-            int p0 = triangles[ar];
-            int pr = triangles[a];
-            int pl = triangles[al];
-            int p1 = triangles[bl];
-
-            bool illegal = InCircle(
-                coords[2 * p0], coords[2 * p0 + 1],
-                coords[2 * pr], coords[2 * pr + 1],
-                coords[2 * pl], coords[2 * pl + 1],
-                coords[2 * p1], coords[2 * p1 + 1]);
-
-            if (illegal)
-            {
-                triangles[a] = p1;
-                triangles[b] = p0;
-
-                int hbl = halfedges[bl];
-
-                // edge swapped on the other side of the hull (rare); fix the halfedge reference
-                if (hbl == -1)
-                {
-                    int e = hullStart;
-                    do
-                    {
-                        if (hullTri[e] == bl)
-                        {
-                            hullTri[e] = a;
-                            break;
-                        }
-                        e = hullPrev[e];
-                    } while (e != hullStart);
-                }
-                Link(a, hbl);
-                Link(b, halfedges[ar]);
-                Link(ar, bl);
-
-                int br = b0 + (b + 1) % 3;
-
-                // don't worry about hitting the cap: it can only happen on extremely degenerate input
-                if (i < EDGE_STACK.size())
-                {
-                    EDGE_STACK[i++] = br;
-                }
             }
             else
             {
-                if (i == 0)
-                    break;
-                a = EDGE_STACK[--i];
+                int b0 = b - b % 3;
+                int al = a0 + (a + 1) % 3;
+                int bl = b0 + (b + 2) % 3;
+
+                int p0 = triangles[ar];
+                int pr = triangles[a];
+                int pl = triangles[al];
+                int p1 = triangles[bl];
+
+                bool illegal = InCircle(
+                    coords[2 * p0], coords[2 * p0 + 1],
+                    coords[2 * pr], coords[2 * pr + 1],
+                    coords[2 * pl], coords[2 * pl + 1],
+                    coords[2 * p1], coords[2 * p1 + 1]);
+
+                if (illegal)
+                {
+                    triangles[a] = p1;
+                    triangles[b] = p0;
+
+                    int hbl = halfedges[bl];
+
+                    // edge swapped on the other side of the hull (rare); fix the halfedge reference
+                    if (hbl == -1)
+                    {
+                        int e = hullStart;
+                        int hull_fix_steps = 0;
+                        int max_hull_fix_steps = (int)hullPrev.size() + 1;
+                        do
+                        {
+                            if (hull_fix_steps >= max_hull_fix_steps)
+                            {
+                                Debug::log("Delaunator Legalize hull fix loop limit reached");
+                                break;
+                            }
+                            hull_fix_steps++;
+                            if (hullTri[e] == bl)
+                            {
+                                hullTri[e] = a;
+                                break;
+                            }
+                            e = hullPrev[e];
+                        } while (e != hullStart);
+                    }
+                    Link(a, hbl);
+                    Link(b, halfedges[ar]);
+                    Link(ar, bl);
+
+                    int br = b0 + (b + 1) % 3;
+
+                    // don't worry about hitting the cap: it can only happen on extremely degenerate input
+                    if (i < EDGE_STACK.size())
+                    {
+                        EDGE_STACK[i++] = br;
+                    }
+                }
+                else
+                {
+                    if (i == 0)
+                        break;
+                    a = EDGE_STACK[--i];
+                }
             }
         }
 
@@ -460,7 +512,7 @@ namespace rts
 
     double Delaunator::PseudoAngle(double dx, double dy)
     {
-        double p = dx / (abs(dx) + abs(dy));
+        double p = dx / (MathUtils::abs(dx) + MathUtils::abs(dy));
         return (dy > 0 ? 3 - p : 1 + p) / 4; // [0..1]
     }
 
@@ -505,82 +557,64 @@ namespace rts
 
     vector<DelaunatorTriangle> Delaunator::GetTriangles()
     {
-        vector<DelaunatorTriangle> triangles;
-        for (int t = 0; t < trianglesLen / 3; t++)
+        vector<DelaunatorTriangle> result_triangles;
+        GetTriangles(result_triangles);
+        return result_triangles;
+    }
+
+    void Delaunator::GetTriangles(vector<DelaunatorTriangle> &out_triangles)
+    {
+        int triangles_count = trianglesLen / 3;
+        out_triangles.clear();
+        out_triangles.reserve(triangles_count);
+        for (int t = 0; t < triangles_count; t++)
         {
-            triangles.push_back(DelaunatorTriangle{
-                .index = t,
-                .points = PointsOfTriangle(t)});
+            int e0 = 3 * t;
+            int p0 = triangles[e0];
+            if (p0 >= 0)
+            {
+                out_triangles.push_back(DelaunatorTriangle{
+                    .index = t,
+                    .p0 = p0,
+                    .p1 = triangles[e0 + 1],
+                    .p2 = triangles[e0 + 2]});
+            }
         }
-        return triangles;
     }
 
     vector<DelaunatorEdge> Delaunator::GetEdges()
     {
-        vector<DelaunatorEdge> edges;
+        vector<DelaunatorEdge> result_edges;
+        GetEdges(result_edges);
+        return result_edges;
+    }
+
+    void Delaunator::GetEdges(vector<DelaunatorEdge> &out_edges)
+    {
+        out_edges.clear();
         for (int e = 0; e < trianglesLen; e++)
         {
-            if (e > halfedges[e])
+            if (triangles[e] >= 0)
             {
-                int p = triangles[e];
-                int q = triangles[NextHalfedge(e)];
-                edges.push_back(DelaunatorEdge{
-                    .index = e,
-                    .p = p,
-                    .q = q});
+                if (e > halfedges[e])
+                {
+                    int p = triangles[e];
+                    int q = triangles[NextHalfedge(e)];
+                    if (q >= 0)
+                    {
+                        out_edges.push_back(DelaunatorEdge{
+                            .index = e,
+                            .p = p,
+                            .q = q});
+                    }
+                }
             }
         }
-        return edges;
-    }
-
-    /// <summary>
-    /// Returns the three point indices of a given triangle id.
-    /// </summary>
-    vector<int> Delaunator::PointsOfTriangle(int t)
-    {
-        vector<int> pointsOfTriangle;
-        pointsOfTriangle.resize(3);
-
-        for (int i = 0; i < 3; i++)
-        {
-            int edge = 3 * t + i;
-            pointsOfTriangle[i] = triangles[edge];
-        }
-
-        return pointsOfTriangle;
-    }
-
-    /// <summary>
-    /// Returns the triangle ids adjacent to the given triangle id.
-    /// Will return up to three values.
-    /// </summary>
-    vector<int> Delaunator::TrianglesAdjacentToTriangle(int t)
-    {
-        vector<int> adjacentTriangles;
-
-        for (int i = 0; i < 3; i++)
-        {
-            int e = 3 * t + i;
-            int opposite = halfedges[e];
-            if (opposite >= 0)
-            {
-                adjacentTriangles.push_back(TriangleOfEdge(opposite));
-            }
-        }
-        return adjacentTriangles;
     }
 
     int Delaunator::NextHalfedge(int e)
     {
         return (e % 3 == 2) ? e - 2 : e + 1;
-    }
-
-    /// <summary>
-    /// Returns the three half-edges of a given triangle id.
-    /// </summary>
-    vector<int> Delaunator::EdgesOfTriangle(int t)
-    {
-        return vector<int>{3 * t, 3 * t + 1, 3 * t + 2};
     }
 
     /// <summary>

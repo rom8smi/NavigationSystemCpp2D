@@ -5,6 +5,11 @@
 
 namespace rts
 {
+    ObstaclesKdTree::ObstaclesKdTree()
+    {
+        largest_corners_distance = 0.0f;
+    }
+
     void ObstaclesKdTree::build(vector<Obstacle> &obstacles)
     {
         int obstacles_count = obstacles.size();
@@ -19,7 +24,7 @@ namespace rts
             largest_corners_distance = MathUtils::max(largest_corners_distance, obstacles[i].largest_corner_distance);
         }
 
-        kd_tree.make_from_points(centers);
+        kd_tree.make_from_points_2d(centers);
     }
 
     bool ObstaclesKdTree::intersects(Obstacle &obstacle, vector<Obstacle> &obstacles)
@@ -36,7 +41,7 @@ namespace rts
         float obstacle_largest_corner_distance = obstacle.largest_corner_distance;
         float distance_to_search = largest_corners_distance + obstacle_largest_corner_distance + 0.1f;
 
-        vector<int> center_neighbours;
+        center_neighbours.clear();
         kd_tree.find_nearests_ball(center, distance_to_search, center_neighbours);
 
         int center_neighbours_count = center_neighbours.size();
@@ -44,9 +49,16 @@ namespace rts
         {
             int neighbourIndex = center_neighbours[i];
 
-            if (ObstacleUtils::are_obstacles_intersecting(obstacle.obstacleCorners, obstacles[neighbourIndex].obstacleCorners))
+            Float2 neighbour_center = obstacles[neighbourIndex].center;
+            float combined_radius = obstacle_largest_corner_distance + obstacles[neighbourIndex].largest_corner_distance + 0.1f;
+            float centers_distance_sq = (center - neighbour_center).length_squared();
+
+            if (centers_distance_sq < combined_radius * combined_radius)
             {
-                return true;
+                if (ObstacleUtils::are_obstacles_intersecting(obstacle.obstacleCorners, obstacles[neighbourIndex].obstacleCorners))
+                {
+                    return true;
+                }
             }
         }
 

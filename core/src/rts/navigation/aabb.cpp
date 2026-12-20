@@ -2,7 +2,7 @@
 
 namespace rts
 {
-    bool Aabb::IsInside(Float2 &point)
+    bool Aabb::IsInside(const Float2 &point) const
     {
         return point.x > minX && point.x < maxX && point.y > minY && point.y < maxY;
     }
