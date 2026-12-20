@@ -89,4 +89,14 @@ namespace rts
         }
         return false;
     }
+
+    void ObstaclesKdTree::shift_origin(const Float2 &delta)
+    {
+        int centers_count = centers.size();
+        for (int i = 0; i < centers_count; i++)
+        {
+            centers[i] += delta;
+        }
+        kd_tree.shift_origin_2d(delta);
+    }
 }

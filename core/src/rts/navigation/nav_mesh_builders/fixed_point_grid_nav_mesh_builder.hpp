@@ -210,6 +210,7 @@ namespace rts
             vector<double> &output_y);
 
         void InvalidateStaticObstacleCache();
+        void ShiftOrigin(Float2 delta);
         bool CollectSegmentGridCellsFlat(
             int64_t ax,
             int64_t ay,

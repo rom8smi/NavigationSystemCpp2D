@@ -15,6 +15,16 @@ namespace rts
         has_synced_nav_mesh = false;
     }
 
+    void AgentsMover::ShiftOrigin(Float2 delta)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+        hierarchical_crowd_solver.ShiftOrigin(delta);
+        hierarchical_group_crowd_solver.ShiftOrigin(delta);
+    }
+
     void AgentsMover::SyncAgentTriangleCacheWithNavMesh(
         vector<Agent> &agents,
         NavMesh &navMesh)

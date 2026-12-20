@@ -46,6 +46,68 @@ namespace rts
         }
     }
 
+    void NavMeshFlowFieldManager::ShiftOrigin(Float2 delta)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+
+        int flow_fields_count = flow_fields.size();
+        for (int i = 0; i < flow_fields_count; i++)
+        {
+            flow_fields[i].ShiftOrigin(delta);
+        }
+
+        int macro_centroids_count = macro_region_centroid.size();
+        for (int i = 0; i < macro_centroids_count; i++)
+        {
+            macro_region_centroid[i] += delta;
+        }
+
+        int resolved_goals_count = agent_resolved_goal.size();
+        for (int i = 0; i < resolved_goals_count; i++)
+        {
+            agent_resolved_goal[i] += delta;
+        }
+
+        int cached_dest_x_count = agent_cached_dest_x.size();
+        for (int i = 0; i < cached_dest_x_count; i++)
+        {
+            agent_cached_dest_x[i] += delta.x;
+        }
+
+        int cached_dest_y_count = agent_cached_dest_y.size();
+        for (int i = 0; i < cached_dest_y_count; i++)
+        {
+            agent_cached_dest_y[i] += delta.y;
+        }
+
+        int cached_resolved_count = agent_cached_resolved_goal.size();
+        for (int i = 0; i < cached_resolved_count; i++)
+        {
+            agent_cached_resolved_goal[i] += delta;
+        }
+
+        int meso_targets_count = agent_meso_cache_target.size();
+        for (int i = 0; i < meso_targets_count; i++)
+        {
+            agent_meso_cache_target[i] += delta;
+        }
+
+        int stuck_anchors_count = agent_stuck_anchor_pos.size();
+        for (int i = 0; i < stuck_anchors_count; i++)
+        {
+            agent_stuck_anchor_pos[i] += delta;
+        }
+
+        int cluster_anchors_count = goal_cluster_entry_anchor_pos.size();
+        for (int i = 0; i < cluster_anchors_count; i++)
+        {
+            goal_cluster_entry_anchor_pos[i] += delta;
+        }
+    }
+
     void NavMeshFlowFieldManager::Reset()
     {
         has_synced_nav_mesh = false;

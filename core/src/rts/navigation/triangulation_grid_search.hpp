@@ -72,6 +72,7 @@ namespace rts
             vector<int> &p_trianglesWalkability);
         int GetGridIndexX(Float2 position);
         int GetGridIndexY(Float2 position);
+        void ShiftOrigin(Float2 delta);
     };
 }
 

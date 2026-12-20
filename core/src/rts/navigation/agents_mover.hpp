@@ -36,6 +36,7 @@ namespace rts
         HierarchicalGroupCrowdSolver hierarchical_group_crowd_solver;
 
         AgentsMover();
+        void ShiftOrigin(Float2 delta);
         void MoveAgents(
             vector<Agent> &agents,
             vector<Float2> &agentPositions,

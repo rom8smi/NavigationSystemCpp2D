@@ -79,6 +79,7 @@ namespace rts
         vector<bool> isObstacleCornerIntersectingWithWorldBounds;
 
         LegacyNavMeshBuilder();
+        void ShiftOrigin(Float2 delta);
 
         vector<Float2> GetDefaultWorldBounds(Aabb &world_bounds);
         vector<Float2> GetSubdividedWorldBoundEdges(vector<Obstacle> &obstacles, Aabb &world_bounds);

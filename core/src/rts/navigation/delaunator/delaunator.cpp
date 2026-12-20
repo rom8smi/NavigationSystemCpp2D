@@ -19,6 +19,24 @@ namespace rts
         }
     }
 
+    void Delaunator::ShiftOrigin(Float2 delta)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+        double dx = (double)delta.x;
+        double dy = (double)delta.y;
+        int coords_count = coords.size();
+        for (int i = 0; i + 1 < coords_count; i += 2)
+        {
+            coords[i] += dx;
+            coords[i + 1] += dy;
+        }
+        cx_final += dx;
+        cy_final += dy;
+    }
+
     void Delaunator::Create(vector<Float2> &p_points)
     {
         int n = p_points.size();

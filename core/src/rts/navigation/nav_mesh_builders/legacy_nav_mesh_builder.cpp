@@ -20,6 +20,14 @@ namespace rts
         centroid_grid_inverse_cell_y = 1.0f;
     }
 
+    void LegacyNavMeshBuilder::ShiftOrigin(Float2 delta)
+    {
+        centroid_grid_minimum_x += delta.x;
+        centroid_grid_maximum_x += delta.x;
+        centroid_grid_minimum_y += delta.y;
+        centroid_grid_maximum_y += delta.y;
+    }
+
     vector<Float2> LegacyNavMeshBuilder::GetDefaultWorldBounds(Aabb &world_bounds)
     {
         vector<Float2> points;

@@ -664,4 +664,60 @@ namespace rts
         leaf_coordinates.clear();
         leaf_indices.clear();
     }
+
+    void KdTree::shift_origin_2d(const Float2 &delta)
+    {
+        if (size == 0 || dimensions != 2)
+        {
+            return;
+        }
+        int nodes_count = nodes.size();
+        for (int i = 0; i < nodes_count; i++)
+        {
+            if (nodes[i].count == 0)
+            {
+                nodes[i].split_value += nodes[i].axis == 0 ? delta.x : delta.y;
+            }
+        }
+        int coordinates_count = leaf_coordinates.size();
+        for (int i = 0; i + 1 < coordinates_count; i += 2)
+        {
+            leaf_coordinates[i] += delta.x;
+            leaf_coordinates[i + 1] += delta.y;
+        }
+    }
+
+    void KdTree::shift_origin_3d(const Float3 &delta)
+    {
+        if (size == 0 || dimensions != 3)
+        {
+            return;
+        }
+        int nodes_count = nodes.size();
+        for (int i = 0; i < nodes_count; i++)
+        {
+            if (nodes[i].count == 0)
+            {
+                if (nodes[i].axis == 0)
+                {
+                    nodes[i].split_value += delta.x;
+                }
+                else if (nodes[i].axis == 1)
+                {
+                    nodes[i].split_value += delta.y;
+                }
+                else
+                {
+                    nodes[i].split_value += delta.z;
+                }
+            }
+        }
+        int coordinates_count = leaf_coordinates.size();
+        for (int i = 0; i + 2 < coordinates_count; i += 3)
+        {
+            leaf_coordinates[i] += delta.x;
+            leaf_coordinates[i + 1] += delta.y;
+            leaf_coordinates[i + 2] += delta.z;
+        }
+    }
 }

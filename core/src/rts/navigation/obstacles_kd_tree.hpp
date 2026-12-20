@@ -19,6 +19,7 @@ namespace rts
         void build(vector<Obstacle> &obstacles);
         bool intersects(Obstacle &obstacle, vector<Obstacle> &obstacles);
         bool intersects_linear(Obstacle &obstacle, vector<Obstacle> &obstacles);
+        void shift_origin(const Float2 &delta);
     };
 }
 

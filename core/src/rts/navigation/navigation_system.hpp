@@ -62,6 +62,7 @@ namespace rts
         bool is_obstacle_part_in_unwalkable_navmesh(Obstacle &obstacle);
         bool is_obstacle_part_in_unwalkable_navmesh_without_rebuild(Obstacle &obstacle);
         void reset();
+        void shift_origin(Float2 delta);
     };
 }
 

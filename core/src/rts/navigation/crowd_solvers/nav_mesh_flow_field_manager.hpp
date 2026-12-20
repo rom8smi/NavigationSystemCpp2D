@@ -145,6 +145,7 @@ namespace rts
 
         NavMeshFlowFieldManager();
         void Reset();
+        void ShiftOrigin(Float2 delta);
         void ClearPerAgentVectors();
         void EnsureAgentCapacity(int agents_count);
         void OnAgentsRemoved();

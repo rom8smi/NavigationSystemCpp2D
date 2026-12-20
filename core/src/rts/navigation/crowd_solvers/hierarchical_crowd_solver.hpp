@@ -19,6 +19,7 @@ namespace rts
         NavMeshFlowFieldManager flow_field_manager;
 
         void Reset();
+        void ShiftOrigin(Float2 delta);
         void OnAgentsRemoved();
         void OnAgentsRemoved(const vector<int> &new_indices);
         void PrepareMacroFlowFields(

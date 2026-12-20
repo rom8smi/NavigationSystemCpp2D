@@ -9,6 +9,11 @@ namespace rts
         flow_field_manager.Reset();
     }
 
+    void HierarchicalCrowdSolver::ShiftOrigin(Float2 delta)
+    {
+        flow_field_manager.ShiftOrigin(delta);
+    }
+
     void HierarchicalCrowdSolver::OnAgentsRemoved()
     {
         flow_field_manager.OnAgentsRemoved();

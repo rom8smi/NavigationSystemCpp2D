@@ -79,6 +79,7 @@ namespace rts
 
         HierarchicalGroupCrowdSolver();
         void Reset();
+        void ShiftOrigin(Float2 delta);
         void OnAgentsRemoved();
         void OnAgentsRemoved(const vector<int> &new_indices);
         bool IsGroupSteeredAgent(int agent_index) const;

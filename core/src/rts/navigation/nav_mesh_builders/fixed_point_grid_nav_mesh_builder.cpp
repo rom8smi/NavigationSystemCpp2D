@@ -26,6 +26,17 @@ namespace rts
         cached_static_touches_world_bounds = false;
     }
 
+    void FixedPointGridNavMeshBuilder::ShiftOrigin(Float2 delta)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+        origin_x += (double)delta.x;
+        origin_y += (double)delta.y;
+        InvalidateStaticObstacleCache();
+    }
+
     int64_t FixedPointGridNavMeshBuilder::AbsInt64(int64_t value)
     {
         return value < 0 ? -value : value;

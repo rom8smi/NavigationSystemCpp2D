@@ -14,6 +14,32 @@ namespace rts
         current_dirty_tri_mark = 0;
     }
 
+    void Pathfinding::ShiftOrigin(Float2 delta)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+
+        int node_positions_count = nodePositions.size();
+        for (int i = 0; i < node_positions_count; i++)
+        {
+            nodePositions[i] += delta;
+        }
+
+        int edge_a_count = edge_node_point_a.size();
+        for (int i = 0; i < edge_a_count; i++)
+        {
+            edge_node_point_a[i] += delta;
+        }
+
+        int edge_b_count = edge_node_point_b.size();
+        for (int i = 0; i < edge_b_count; i++)
+        {
+            edge_node_point_b[i] += delta;
+        }
+    }
+
     void Pathfinding::CreateNodes(NavMesh &navMesh)
     {
         if (has_synced_nav_mesh &&

@@ -51,6 +51,7 @@ namespace rts
 
         Delaunator();
         void Create(vector<Float2> &p_points);
+        void ShiftOrigin(Float2 delta);
         void ClearTemporaryLists();
         int Legalize(int a);
         static bool InCircle(double ax, double ay, double bx, double by, double cx, double cy, double px, double py);

@@ -35,6 +35,16 @@ namespace rts
         }
     }
 
+    void NavMeshFlowField::ShiftOrigin(Float2 delta)
+    {
+        goal_position += delta;
+        int portals_count = triangle_portal_point.size();
+        for (int i = 0; i < portals_count; i++)
+        {
+            triangle_portal_point[i] += delta;
+        }
+    }
+
     bool NavMeshFlowField::IsTriangleCovered(int tri) const
     {
         int stamps_count = triangle_stamp.size();

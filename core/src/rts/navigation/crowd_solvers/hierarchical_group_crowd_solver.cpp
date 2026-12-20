@@ -28,6 +28,61 @@ namespace rts
         ungrouped_sync_full_needed = true;
     }
 
+    void HierarchicalGroupCrowdSolver::ShiftOrigin(Float2 delta)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+
+        int nodes_count = nodes.size();
+        for (int i = 0; i < nodes_count; i++)
+        {
+            nodes[i].centroid += delta;
+            nodes[i].destination += delta;
+            nodes[i].resolved_destination += delta;
+            nodes[i].locked_detour_point += delta;
+            nodes[i].active_detour_point += delta;
+            nodes[i].yield_hold_target += delta;
+            nodes[i].last_string_pull_detour += delta;
+
+            int static_waypoints_count = nodes[i].static_waypoints.size();
+            for (int w = 0; w < static_waypoints_count; w++)
+            {
+                nodes[i].static_waypoints[w] += delta;
+            }
+
+            int active_waypoints_count = nodes[i].active_waypoints.size();
+            for (int w = 0; w < active_waypoints_count; w++)
+            {
+                nodes[i].active_waypoints[w] += delta;
+            }
+        }
+
+        int previous_groups_count = previous_groups.size();
+        for (int i = 0; i < previous_groups_count; i++)
+        {
+            previous_groups[i].centroid += delta;
+            previous_groups[i].destination += delta;
+            previous_groups[i].resolved_destination += delta;
+            previous_groups[i].locked_detour_point += delta;
+            previous_groups[i].active_detour_point += delta;
+            previous_groups[i].yield_hold_target += delta;
+
+            int static_waypoints_count = previous_groups[i].static_waypoints.size();
+            for (int w = 0; w < static_waypoints_count; w++)
+            {
+                previous_groups[i].static_waypoints[w] += delta;
+            }
+        }
+
+        int cached_steer_count = agent_cached_steer_target.size();
+        for (int i = 0; i < cached_steer_count; i++)
+        {
+            agent_cached_steer_target[i] += delta;
+        }
+    }
+
     void HierarchicalGroupCrowdSolver::Reset()
     {
         current_step = 0;

@@ -47,6 +47,8 @@ namespace rts
             vector<int> &neighbours,
             vector<float> &squared_distances) const;
         void clear();
+        void shift_origin_2d(const Float2 &delta);
+        void shift_origin_3d(const Float3 &delta);
     };
 }
 

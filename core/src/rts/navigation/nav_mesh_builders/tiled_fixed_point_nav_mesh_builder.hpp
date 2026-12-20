@@ -177,6 +177,7 @@ namespace rts
         TiledFixedPointNavMeshBuilder();
 
         void InvalidateStaticObstacleCache();
+        void ShiftOrigin(Float2 delta, const vector<Obstacle> &shifted_obstacles, int static_obstacles_count);
         void Reset();
 
         static uint64_t HashFloatBits(float value);

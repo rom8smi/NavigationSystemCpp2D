@@ -32,6 +32,44 @@ namespace rts
         tiled_fixed_point_builder.InvalidateStaticObstacleCache();
     }
 
+    void NavMesh::ShiftOrigin(Float2 delta, const vector<Obstacle> &shifted_obstacles)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+
+        worldBounds.minX += delta.x;
+        worldBounds.maxX += delta.x;
+        worldBounds.minY += delta.y;
+        worldBounds.maxY += delta.y;
+
+        int all_points_count = allPoints.size();
+        for (int i = 0; i < all_points_count; i++)
+        {
+            allPoints[i] += delta;
+        }
+
+        int centroids_count = allTriangleCentroids.size();
+        for (int i = 0; i < centroids_count; i++)
+        {
+            allTriangleCentroids[i] += delta;
+        }
+
+        int triangle_coords_count = triangle_coords.size();
+        for (int i = 0; i + 1 < triangle_coords_count; i += 2)
+        {
+            triangle_coords[i] += delta.x;
+            triangle_coords[i + 1] += delta.y;
+        }
+
+        delaunator.ShiftOrigin(delta);
+        allTriangulationGridSearch.ShiftOrigin(delta);
+        legacy_builder.ShiftOrigin(delta);
+        fixed_point_builder.ShiftOrigin(delta);
+        tiled_fixed_point_builder.ShiftOrigin(delta, shifted_obstacles, static_obstacles_count);
+    }
+
     void NavMesh::MarkFullBuildCompleted(bool reset_agent_triangle_cache)
     {
         last_build_changed = true;

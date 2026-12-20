@@ -82,6 +82,7 @@ namespace rts
 
         NavMesh();
         void InvalidateStaticObstacleCache();
+        void ShiftOrigin(Float2 delta, const vector<Obstacle> &shifted_obstacles);
         void MarkFullBuildCompleted(bool reset_agent_triangle_cache);
         void MarkIncrementalUpdateCompleted();
         void SetStaticObstaclesCount(int count);

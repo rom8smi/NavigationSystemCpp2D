@@ -22,6 +22,67 @@ namespace rts
         }
     }
 
+    void NavigationSystem::shift_origin(Float2 delta)
+    {
+        if (delta.x == 0.0f && delta.y == 0.0f)
+        {
+            return;
+        }
+
+        worldBounds.minX += delta.x;
+        worldBounds.maxX += delta.x;
+        worldBounds.minY += delta.y;
+        worldBounds.maxY += delta.y;
+
+        paddedWorldBounds.minX += delta.x;
+        paddedWorldBounds.maxX += delta.x;
+        paddedWorldBounds.minY += delta.y;
+        paddedWorldBounds.maxY += delta.y;
+
+        int obstacles_count = obstacles.size();
+        for (int i = 0; i < obstacles_count; i++)
+        {
+            obstacles[i].center += delta;
+            int corners_count = obstacles[i].obstacleCorners.size();
+            for (int c = 0; c < corners_count; c++)
+            {
+                obstacles[i].obstacleCorners[c] += delta;
+            }
+        }
+
+        int unextended_obstacles_count = unextended_obstacles.size();
+        for (int i = 0; i < unextended_obstacles_count; i++)
+        {
+            unextended_obstacles[i].center += delta;
+            int corners_count = unextended_obstacles[i].obstacleCorners.size();
+            for (int c = 0; c < corners_count; c++)
+            {
+                unextended_obstacles[i].obstacleCorners[c] += delta;
+            }
+        }
+
+        int agent_positions_count = agentPositions.size();
+        for (int i = 0; i < agent_positions_count; i++)
+        {
+            agentPositions[i] += delta;
+        }
+
+        int agents_count = agents.size();
+        for (int i = 0; i < agents_count; i++)
+        {
+            agents[i].destination += delta;
+            int waypoints_count = agents[i].waypoints.size();
+            for (int w = 0; w < waypoints_count; w++)
+            {
+                agents[i].waypoints[w] += delta;
+            }
+        }
+
+        navMesh.ShiftOrigin(delta, obstacles);
+        pathfinding.ShiftOrigin(delta);
+        agentsMover.ShiftOrigin(delta);
+    }
+
     void NavigationSystem::set_static_obstacles_count(int count)
     {
         navMesh.SetStaticObstaclesCount(count);

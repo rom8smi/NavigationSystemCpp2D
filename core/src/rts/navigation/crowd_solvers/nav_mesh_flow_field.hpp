@@ -29,6 +29,7 @@ namespace rts
 
         NavMeshFlowField();
         void Clear();
+        void ShiftOrigin(Float2 delta);
         bool IsTriangleCovered(int tri) const;
     };
 }

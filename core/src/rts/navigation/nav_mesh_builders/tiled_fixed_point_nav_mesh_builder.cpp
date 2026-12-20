@@ -76,6 +76,315 @@ namespace rts
         }
     }
 
+    void TiledFixedPointNavMeshBuilder::ShiftOrigin(
+        Float2 delta,
+        const vector<Obstacle> &shifted_obstacles,
+        int static_obstacles_count)
+    {
+        if (!has_grid || (delta.x == 0.0f && delta.y == 0.0f))
+        {
+            return;
+        }
+
+        if (streaming_enabled)
+        {
+            int shift_tx = MathUtils::round_to_int(delta.x / streaming_tile_size);
+            int shift_ty = MathUtils::round_to_int(delta.y / streaming_tile_size);
+            float residual_x = MathUtils::abs(delta.x - (float)shift_tx * streaming_tile_size);
+            float residual_y = MathUtils::abs(delta.y - (float)shift_ty * streaming_tile_size);
+            if (residual_x > 1.0e-4f || residual_y > 1.0e-4f)
+            {
+                has_grid = false;
+                slotted_mesh_valid = false;
+                InvalidateStaticObstacleCache();
+                return;
+            }
+            streaming_world_tile_origin_x += shift_tx;
+            streaming_world_tile_origin_y += shift_ty;
+            slotted_anchor_world_tile_x += shift_tx;
+            slotted_anchor_world_tile_y += shift_ty;
+
+            int tiles_count_streaming = tiles.size();
+            for (int t = 0; t < tiles_count_streaming; t++)
+            {
+                tiles[t].world_tile_x += shift_tx;
+                tiles[t].world_tile_y += shift_ty;
+            }
+        }
+
+        cached_world_bounds.minX += delta.x;
+        cached_world_bounds.maxX += delta.x;
+        cached_world_bounds.minY += delta.y;
+        cached_world_bounds.maxY += delta.y;
+
+        origin_x += (double)delta.x;
+        origin_y += (double)delta.y;
+        slotted_anchor_origin_x += (double)delta.x;
+        slotted_anchor_origin_y += (double)delta.y;
+
+        int tile_x_count = tile_x_world.size();
+        for (int i = 0; i < tile_x_count; i++)
+        {
+            tile_x_world[i] += delta.x;
+        }
+        int tile_y_count = tile_y_world.size();
+        for (int i = 0; i < tile_y_count; i++)
+        {
+            tile_y_world[i] += delta.y;
+        }
+
+        int total_tiles = tiles.size();
+        for (int t = 0; t < total_tiles; t++)
+        {
+            tiles[t].bounds.minX += delta.x;
+            tiles[t].bounds.maxX += delta.x;
+            tiles[t].bounds.minY += delta.y;
+            tiles[t].bounds.maxY += delta.y;
+
+            int points_count = tiles[t].points.size();
+            for (int p = 0; p < points_count; p++)
+            {
+                tiles[t].points[p] += delta;
+            }
+
+            tiles[t].delaunator.ShiftOrigin(delta);
+            tiles[t].triangulation_grid_search.ShiftOrigin(delta);
+            tiles[t].builder.ShiftOrigin(delta);
+        }
+
+        int obstacles_count = shifted_obstacles.size();
+        int clamped_static_count = static_obstacles_count;
+        if (clamped_static_count < 0)
+        {
+            clamped_static_count = 0;
+        }
+        if (clamped_static_count > obstacles_count)
+        {
+            clamped_static_count = obstacles_count;
+        }
+
+        if (has_static_cache && cached_static_count == clamped_static_count)
+        {
+            int static_aabbs_count = cached_static_aabbs.size();
+            for (int i = 0; i < static_aabbs_count; i++)
+            {
+                cached_static_aabbs[i].minX += delta.x;
+                cached_static_aabbs[i].maxX += delta.x;
+                cached_static_aabbs[i].minY += delta.y;
+                cached_static_aabbs[i].maxY += delta.y;
+                if (i < obstacles_count)
+                {
+                    cached_static_geom_hashes[i] = ComputeObstacleGeometryHash(shifted_obstacles[i]);
+                }
+            }
+        }
+        else if (has_static_cache)
+        {
+            InvalidateStaticObstacleCache();
+        }
+
+        bool can_refresh_tile_hashes =
+            has_static_cache &&
+            has_static_tile_cache &&
+            cached_static_count == clamped_static_count &&
+            cached_static_tile_count == clamped_static_count &&
+            (int)cached_static_tile_offsets.size() == total_tiles + 1 &&
+            total_tiles > 0 &&
+            tile_cols > 0 &&
+            tile_rows > 0;
+
+        if (can_refresh_tile_hashes)
+        {
+            obs_geom_hashes.resize(obstacles_count);
+            obs_walk_states.resize(obstacles_count);
+            obs_is_included.resize(obstacles_count);
+            obs_tile_min_x.resize(obstacles_count);
+            obs_tile_max_x.resize(obstacles_count);
+            obs_tile_min_y.resize(obstacles_count);
+            obs_tile_max_y.resize(obstacles_count);
+
+            float tile_w_world = (float)(((double)bounds_width_fixed * inverse_coordinate_scale) / (double)tile_cols);
+            float tile_h_world = (float)(((double)bounds_height_fixed * inverse_coordinate_scale) / (double)tile_rows);
+            float inv_tile_w = tile_w_world > 0.0f ? (1.0f / tile_w_world) : 0.0f;
+            float inv_tile_h = tile_h_world > 0.0f ? (1.0f / tile_h_world) : 0.0f;
+            float overlap_eps = 1.0e-3f;
+
+            temp_dynamic_tile_counts.resize(total_tiles);
+            temp_dynamic_tile_offsets.resize(total_tiles + 1);
+            for (int t = 0; t < total_tiles; t++)
+            {
+                temp_dynamic_tile_counts[t] = 0;
+            }
+
+            for (int i = clamped_static_count; i < obstacles_count; i++)
+            {
+                bool include_obstacle =
+                    shifted_obstacles[i].obstacleCorners.size() >= 3 &&
+                    (shifted_obstacles[i].is_walkability_enabled || shifted_obstacles[i].is_dynamic_walkability);
+                if (include_obstacle)
+                {
+                    Aabb ob = ComputeObstacleAabb(shifted_obstacles[i]);
+                    if (ob.maxX + overlap_eps < cached_world_bounds.minX ||
+                        ob.minX - overlap_eps > cached_world_bounds.maxX ||
+                        ob.maxY + overlap_eps < cached_world_bounds.minY ||
+                        ob.minY - overlap_eps > cached_world_bounds.maxY)
+                    {
+                        include_obstacle = false;
+                    }
+                    else
+                    {
+                        obs_geom_hashes[i] = ComputeObstacleGeometryHash(shifted_obstacles[i]);
+                        obs_walk_states[i] = shifted_obstacles[i].is_walkability_enabled ? 1 : 0;
+
+                        int tx0 = 0;
+                        int tx1 = 0;
+                        int ty0 = 0;
+                        int ty1 = 0;
+                        ComputeTileRangeForBounds(
+                            ob.minX,
+                            ob.maxX,
+                            ob.minY,
+                            ob.maxY,
+                            cached_world_bounds.minX,
+                            cached_world_bounds.minY,
+                            inv_tile_w,
+                            inv_tile_h,
+                            overlap_eps,
+                            tx0,
+                            tx1,
+                            ty0,
+                            ty1);
+
+                        obs_tile_min_x[i] = tx0;
+                        obs_tile_max_x[i] = tx1;
+                        obs_tile_min_y[i] = ty0;
+                        obs_tile_max_y[i] = ty1;
+
+                        for (int ty = ty0; ty <= ty1; ty++)
+                        {
+                            int row_base = ty * tile_cols;
+                            for (int tx = tx0; tx <= tx1; tx++)
+                            {
+                                temp_dynamic_tile_counts[row_base + tx]++;
+                            }
+                        }
+                    }
+                }
+                obs_is_included[i] = include_obstacle ? 1 : 0;
+            }
+
+            int dynamic_running = 0;
+            temp_tile_write_cursor.resize(total_tiles);
+            for (int t = 0; t < total_tiles; t++)
+            {
+                temp_dynamic_tile_offsets[t] = dynamic_running;
+                temp_tile_write_cursor[t] = dynamic_running;
+                dynamic_running += temp_dynamic_tile_counts[t];
+            }
+            temp_dynamic_tile_offsets[total_tiles] = dynamic_running;
+
+            temp_dynamic_tile_indices.resize(dynamic_running);
+            for (int i = clamped_static_count; i < obstacles_count; i++)
+            {
+                if (obs_is_included[i] != 0)
+                {
+                    int tx0 = obs_tile_min_x[i];
+                    int tx1 = obs_tile_max_x[i];
+                    int ty0 = obs_tile_min_y[i];
+                    int ty1 = obs_tile_max_y[i];
+                    for (int ty = ty0; ty <= ty1; ty++)
+                    {
+                        int row_base = ty * tile_cols;
+                        for (int tx = tx0; tx <= tx1; tx++)
+                        {
+                            int t = row_base + tx;
+                            int slot = temp_tile_write_cursor[t];
+                            temp_tile_write_cursor[t] = slot + 1;
+                            temp_dynamic_tile_indices[slot] = i;
+                        }
+                    }
+                }
+            }
+
+            for (int t = 0; t < total_tiles; t++)
+            {
+                if (tiles[t].has_built)
+                {
+                    int s_start = cached_static_tile_offsets[t];
+                    int s_end = cached_static_tile_offsets[t + 1];
+                    int s_count = s_end - s_start;
+                    int d_start = temp_dynamic_tile_offsets[t];
+                    int d_end = temp_dynamic_tile_offsets[t + 1];
+                    int d_count = d_end - d_start;
+                    int count = s_count + d_count;
+
+                    if ((int)tiles[t].last_geom_hashes.size() == count &&
+                        tiles[t].last_static_obstacles_count == s_count)
+                    {
+                        temp_tile_hashes.resize(count);
+                        temp_tile_walk_states.resize(count);
+
+                        for (int k = 0; k < s_count; k++)
+                        {
+                            int obs_i = cached_static_tile_indices[s_start + k];
+                            temp_tile_hashes[k] = cached_static_geom_hashes[obs_i];
+                            temp_tile_walk_states[k] = shifted_obstacles[obs_i].is_walkability_enabled ? 1 : 0;
+                        }
+                        for (int k = 0; k < d_count; k++)
+                        {
+                            int obs_i = temp_dynamic_tile_indices[d_start + k];
+                            temp_tile_hashes[s_count + k] = obs_geom_hashes[obs_i];
+                            temp_tile_walk_states[s_count + k] = obs_walk_states[obs_i];
+                        }
+
+                        temp_sort_indices.resize(count);
+                        for (int k = 0; k < count; k++)
+                        {
+                            temp_sort_indices[k] = k;
+                        }
+                        for (int a = 1; a < count; a++)
+                        {
+                            int key_idx = temp_sort_indices[a];
+                            uint64_t key_h = temp_tile_hashes[key_idx];
+                            unsigned char key_w = temp_tile_walk_states[key_idx];
+                            int insert_pos = a;
+                            for (int b = a - 1; b >= 0; b--)
+                            {
+                                int cmp_idx = temp_sort_indices[b];
+                                uint64_t cmp_h = temp_tile_hashes[cmp_idx];
+                                unsigned char cmp_w = temp_tile_walk_states[cmp_idx];
+                                if (cmp_h > key_h || (cmp_h == key_h && cmp_w > key_w))
+                                {
+                                    temp_sort_indices[b + 1] = cmp_idx;
+                                    insert_pos = b;
+                                }
+                                else
+                                {
+                                    break;
+                                }
+                            }
+                            temp_sort_indices[insert_pos] = key_idx;
+                        }
+
+                        temp_sorted_geom_hashes.resize(count);
+                        temp_sorted_walk_states.resize(count);
+                        for (int k = 0; k < count; k++)
+                        {
+                            int src_idx = temp_sort_indices[k];
+                            temp_sorted_geom_hashes[k] = temp_tile_hashes[src_idx];
+                            temp_sorted_walk_states[k] = temp_tile_walk_states[src_idx];
+                        }
+
+                        tiles[t].last_geom_hashes = temp_tile_hashes;
+                        tiles[t].last_walk_states = temp_tile_walk_states;
+                        tiles[t].last_sorted_geom_hashes = temp_sorted_geom_hashes;
+                        tiles[t].last_sorted_walk_states = temp_sorted_walk_states;
+                    }
+                }
+            }
+        }
+    }
+
     void TiledFixedPointNavMeshBuilder::Reset()
     {
         has_grid = false;

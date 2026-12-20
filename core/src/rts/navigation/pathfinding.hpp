@@ -44,6 +44,7 @@ namespace rts
         int current_dirty_tri_mark;
 
         Pathfinding();
+        void ShiftOrigin(Float2 delta);
         void CreateNodes(NavMesh &navMesh);
         void CreateNodesEdges(NavMesh &navMesh);
         void EnsureEdgeSearchBuffers();

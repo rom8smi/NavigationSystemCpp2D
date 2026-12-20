@@ -13,6 +13,14 @@ namespace rts
         resolution = 0;
     }
 
+    void TriangulationGridSearch::ShiftOrigin(Float2 delta)
+    {
+        triangulationBounds.minX += delta.x;
+        triangulationBounds.maxX += delta.x;
+        triangulationBounds.minY += delta.y;
+        triangulationBounds.maxY += delta.y;
+    }
+
     void TriangulationGridSearch::BeginCreate(Aabb &p_triangulationBounds, int p_resolution)
     {
         resolution = p_resolution;
