@@ -2,7 +2,7 @@
 #include "crowd_solvers/crowd_solver_utils.hpp"
 #include "path_utils.hpp"
 #include "rts/math/math_utils.hpp"
-#include <chrono>
+#include "rts/debug/profile_timer.hpp"
 
 namespace rts
 {
@@ -75,33 +75,15 @@ namespace rts
         Pathfinding &pathfinding,
         float deltaTime)
     {
-        if (!collect_profile_timings)
+        ProfileTimer profile_timer;
+        profile_timer.begin(collect_profile_timings);
+        if (profile_timer.active)
         {
-            Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
-            if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
-            {
-                return;
-            }
-            CalculatePathVelocities(agents, agentPositions, navMesh);
-
-            if (agents.size() < 3)
-            {
-                CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
-            }
-            else
-            {
-                BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
-                CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
-            }
-            return;
+            last_profile_timings.Clear();
         }
 
-        last_profile_timings.Clear();
-        auto stopwatch = std::chrono::high_resolution_clock::now();
-
         Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
-        float t1 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-        last_profile_timings.repath_ms = t1;
+        profile_timer.record_lap_float(last_profile_timings.repath_ms);
 
         if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
         {
@@ -109,10 +91,8 @@ namespace rts
         }
 
         CalculatePathVelocities(agents, agentPositions, navMesh);
-        float t2 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-        last_profile_timings.calculate_path_velocities_ms = t2 - t1;
+        profile_timer.record_lap_float(last_profile_timings.calculate_path_velocities_ms);
 
-        float t3 = t2;
         if (agents.size() < 3)
         {
             CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
@@ -120,13 +100,11 @@ namespace rts
         else
         {
             BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
-            t3 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-            last_profile_timings.find_neighbours_ms = t3 - t2;
+            profile_timer.record_lap_float(last_profile_timings.find_neighbours_ms);
 
             CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
         }
-        float t4 = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - stopwatch).count();
-        last_profile_timings.calculate_velocities_from_neighbours_ms = t4 - t3;
+        profile_timer.record_lap_float(last_profile_timings.calculate_velocities_from_neighbours_ms);
     }
 
     void AgentsMover::CalculatePathVelocities(vector<Agent> &agents, vector<Float2> &agentPositions, NavMesh &navMesh)

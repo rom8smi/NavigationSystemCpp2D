@@ -432,9 +432,7 @@ namespace rts
         multimeshes_system.reset(obstacles_multimesh_index);
 
         float nav_margin = 1.0f;
-        float boundary_pad = MathUtils::max(3.0f, tile_size * 0.02f);
-        float inset = nav_margin + boundary_pad;
-        float max_dim = tile_size - 2.0f * inset;
+        float max_dim = tile_size - 2.0f * nav_margin;
         float linear_scale = MathUtils::sqrt(MathUtils::clamp(scene_scale, 0.1f, 10.0f));
         float min_size = navigation_tests_scene.streaming_obstacle_min_size;
         float max_size = navigation_tests_scene.streaming_obstacle_max_size;
@@ -445,6 +443,7 @@ namespace rts
         Float2 target_half = navigation_tests_scene.streaming_target_keepout_half_size;
         float keepout_margin = 4.0f * linear_scale;
         float tile_obs_margin = 2.0f * linear_scale;
+        Aabb world_bounds = navigation_system.worldBounds;
 
         if (max_dim > 2.0f && target_per_tile > 0)
         {
@@ -452,9 +451,9 @@ namespace rts
             float clamped_max = MathUtils::clamp(max_size, clamped_min, max_dim);
             int max_attempts = target_per_tile * 4;
 
-            for (int local_row = 0; local_row < rows; local_row++)
+            for (int local_row = -1; local_row <= rows; local_row++)
             {
-                for (int local_col = 0; local_col < cols; local_col++)
+                for (int local_col = -1; local_col <= cols; local_col++)
                 {
                     int world_tx = origin_tx + local_col;
                     int world_ty = origin_ty + local_row;
@@ -483,52 +482,60 @@ namespace rts
                             float half_w = ow * 0.5f;
                             float half_h = oh * 0.5f;
 
-                            float x_lo = tile_min_x + half_w + inset;
-                            float x_hi = tile_max_x - half_w - inset;
-                            float y_lo = tile_min_y + half_h + inset;
-                            float y_hi = tile_max_y - half_h - inset;
+                            float ox = tile_random.next_float(tile_min_x, tile_max_x);
+                            float oy = tile_random.next_float(tile_min_y, tile_max_y);
+                            Float2 cand_center = Float2(ox, oy);
 
-                            if (x_hi >= x_lo && y_hi >= y_lo)
+                            bool blocked =
+                                NavigationTestsScene::does_rect_overlap_with_margin(
+                                    cand_center,
+                                    half_w,
+                                    half_h,
+                                    spawn_center,
+                                    spawn_half.x,
+                                    spawn_half.y,
+                                    keepout_margin) ||
+                                NavigationTestsScene::does_rect_overlap_with_margin(
+                                    cand_center,
+                                    half_w,
+                                    half_h,
+                                    target_center,
+                                    target_half.x,
+                                    target_half.y,
+                                    keepout_margin);
+
+                            int placed_count = placed_centers.size();
+                            for (int k = 0; k < placed_count; k++)
                             {
-                                float ox = tile_random.next_float(x_lo, x_hi);
-                                float oy = tile_random.next_float(y_lo, y_hi);
-                                Float2 cand_center = Float2(ox, oy);
-
-                                bool blocked =
-                                    NavigationTestsScene::does_rect_overlap_with_margin(
-                                        cand_center,
-                                        half_w,
-                                        half_h,
-                                        spawn_center,
-                                        spawn_half.x,
-                                        spawn_half.y,
-                                        keepout_margin) ||
-                                    NavigationTestsScene::does_rect_overlap_with_margin(
-                                        cand_center,
-                                        half_w,
-                                        half_h,
-                                        target_center,
-                                        target_half.x,
-                                        target_half.y,
-                                        keepout_margin);
-
-                                int placed_count = placed_centers.size();
-                                for (int k = 0; k < placed_count; k++)
+                                if (!blocked && NavigationTestsScene::does_rect_overlap_with_margin(
+                                                    cand_center,
+                                                    half_w,
+                                                    half_h,
+                                                    placed_centers[k],
+                                                    placed_half_w[k],
+                                                    placed_half_h[k],
+                                                    tile_obs_margin))
                                 {
-                                    if (!blocked && NavigationTestsScene::does_rect_overlap_with_margin(
-                                                        cand_center,
-                                                        half_w,
-                                                        half_h,
-                                                        placed_centers[k],
-                                                        placed_half_w[k],
-                                                        placed_half_h[k],
-                                                        tile_obs_margin))
-                                    {
-                                        blocked = true;
-                                    }
+                                    blocked = true;
                                 }
+                            }
 
-                                if (!blocked)
+                            if (!blocked)
+                            {
+                                placed_centers.push_back(cand_center);
+                                placed_half_w.push_back(half_w);
+                                placed_half_h.push_back(half_h);
+                                placed++;
+
+                                float padded_half_w = half_w + nav_margin;
+                                float padded_half_h = half_h + nav_margin;
+                                bool overlaps_world_bounds =
+                                    cand_center.x + padded_half_w > world_bounds.minX &&
+                                    cand_center.x - padded_half_w < world_bounds.maxX &&
+                                    cand_center.y + padded_half_h > world_bounds.minY &&
+                                    cand_center.y - padded_half_h < world_bounds.maxY;
+
+                                if (overlaps_world_bounds)
                                 {
                                     Float3 cand_size = Float3(ow, 4.0f, oh);
                                     if (try_add_obstacle(
@@ -545,10 +552,6 @@ namespace rts
                                             cand_center,
                                             0.0f,
                                             cand_size);
-                                        placed_centers.push_back(cand_center);
-                                        placed_half_w.push_back(half_w);
-                                        placed_half_h.push_back(half_h);
-                                        placed++;
                                     }
                                 }
                             }
@@ -1336,13 +1339,21 @@ namespace rts
             MathUtils::max(MathUtils::abs(navigation_system.worldBounds.minY), MathUtils::abs(navigation_system.worldBounds.maxY)));
         float clip_line_length = 2.0f * MathUtils::max(100.0f, max_abs_bound);
 
-        Obstacle obstacle = navigation_tests_scene.streaming_enabled
-            ? ObstacleUtils::Create(corners, is_walkable)
-            : ObstacleUtils::Create(
+        bool clip_to_world_bounds =
+            !navigation_tests_scene.streaming_enabled ||
+            navigation_system.navMesh.builder_mode == NavMeshBuilderMode::LEGACY;
+        Obstacle obstacle = clip_to_world_bounds
+            ? ObstacleUtils::Create(
                 corners,
                 navigation_system.worldBounds,
                 clip_line_length,
-                is_walkable);
+                is_walkable)
+            : ObstacleUtils::Create(corners, is_walkable);
+
+        if (obstacle.obstacleCorners.size() < 3)
+        {
+            return false;
+        }
 
         if (consider_intersection && navigation_system.obstacles.size() > 0)
         {

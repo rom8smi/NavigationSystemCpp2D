@@ -2,7 +2,7 @@
 #include "rts/math/math_utils.hpp"
 #include "rts/math/vector_utils.hpp"
 #include "rts/debug/debug.hpp"
-#include <chrono>
+#include "rts/debug/profile_timer.hpp"
 
 namespace rts
 {
@@ -118,22 +118,11 @@ namespace rts
     void NavMesh::Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason)
     {
         worldBounds = bounds;
-        if (collect_profile_timings)
+        ProfileTimer profile_timer;
+        profile_timer.begin(collect_profile_timings);
+        if (profile_timer.active)
         {
             last_profile_timings.Clear();
-        }
-        std::chrono::high_resolution_clock::time_point t_initial;
-        std::chrono::high_resolution_clock::time_point t_add_obstacles;
-        std::chrono::high_resolution_clock::time_point t_delaunator;
-        std::chrono::high_resolution_clock::time_point t_constrainautor;
-        std::chrono::high_resolution_clock::time_point t_all_triangle_bounds;
-        std::chrono::high_resolution_clock::time_point t_calculate_triangle_centroids;
-        std::chrono::high_resolution_clock::time_point t_calculate_edges_around_points_map;
-        std::chrono::high_resolution_clock::time_point t_find_walkable_edges;
-        std::chrono::high_resolution_clock::time_point t_done;
-        if (collect_profile_timings)
-        {
-            t_initial = std::chrono::high_resolution_clock::now();
         }
 
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
@@ -160,22 +149,17 @@ namespace rts
                 return;
             }
 
-            if (collect_profile_timings)
-            {
-                t_add_obstacles = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.add_obstacles_with_constraints_ms);
 
             FinalizeTiledBuild();
             built_obstacles_count = obstacles.size();
 
-            if (collect_profile_timings)
+            if (profile_timer.active)
             {
-                t_done = std::chrono::high_resolution_clock::now();
                 last_profile_timings.has_sample = true;
                 last_profile_timings.all_points_count = GetActivePointsCount();
-                last_profile_timings.add_obstacles_with_constraints_ms = std::chrono::duration<double, std::milli>(t_add_obstacles - t_initial).count();
-                last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_add_obstacles).count();
-                last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+                profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
+                profile_timer.record_total_double(last_profile_timings.total_ms);
             }
             return;
         }
@@ -194,42 +178,24 @@ namespace rts
                 allPoints,
                 last_constraint_edges,
                 totalNumberOfWorldBoundCorners);
-            if (collect_profile_timings)
-            {
-                t_add_obstacles = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.add_obstacles_with_constraints_ms);
 
             delaunator.Create(allPoints);
             delaunator.ClearTemporaryLists();
-            if (collect_profile_timings)
-            {
-                t_delaunator = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.delaunator_ms);
 
             constrainautor.Create(delaunator, last_constraint_edges, reason);
-            if (collect_profile_timings)
-            {
-                t_constrainautor = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.constrainautor_ms);
 
             delaunator.GetTriangles(allTriangles);
             delaunator.GetEdges(allEdges);
 
             CalculateTriangleCoords();
-            if (collect_profile_timings)
-            {
-                t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.all_triangle_bounds_ms);
             CalculateTriangleCentroidsArrayOnly();
-            if (collect_profile_timings)
-            {
-                t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.calculate_triangle_centroids_ms);
             CalculateEdgesAroundPointsMap();
-            if (collect_profile_timings)
-            {
-                t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.calculate_edges_around_points_map_ms);
 
             unwalkable_components_count = fixed_point_builder.ResolveWalkabilityAndComponents(
                 delaunator,
@@ -239,26 +205,15 @@ namespace rts
                 edgesWalkability,
                 triangle_walkable_region_ids);
             constrainautor.ClearTemporaryListsKeepConstrainedEdges();
-            if (collect_profile_timings)
-            {
-                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
 
             FinalizeNonTiledBuild(obstacles, true, true, true);
-            if (collect_profile_timings)
+            if (profile_timer.active)
             {
-                t_done = std::chrono::high_resolution_clock::now();
                 last_profile_timings.has_sample = true;
                 last_profile_timings.all_points_count = GetActivePointsCount();
-                last_profile_timings.add_obstacles_with_constraints_ms = std::chrono::duration<double, std::milli>(t_add_obstacles - t_initial).count();
-                last_profile_timings.delaunator_ms = std::chrono::duration<double, std::milli>(t_delaunator - t_add_obstacles).count();
-                last_profile_timings.constrainautor_ms = std::chrono::duration<double, std::milli>(t_constrainautor - t_delaunator).count();
-                last_profile_timings.all_triangle_bounds_ms = std::chrono::duration<double, std::milli>(t_all_triangle_bounds - t_constrainautor).count();
-                last_profile_timings.calculate_triangle_centroids_ms = std::chrono::duration<double, std::milli>(t_calculate_triangle_centroids - t_all_triangle_bounds).count();
-                last_profile_timings.calculate_edges_around_points_map_ms = std::chrono::duration<double, std::milli>(t_calculate_edges_around_points_map - t_calculate_triangle_centroids).count();
-                last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_calculate_edges_around_points_map).count();
-                last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
-                last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+                profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
+                profile_timer.record_total_double(last_profile_timings.total_ms);
             }
             return;
         }
@@ -277,44 +232,26 @@ namespace rts
             last_constraint_edges,
             obstacleIntersections,
             totalNumberOfWorldBoundCorners);
-        if (collect_profile_timings)
-        {
-            t_add_obstacles = std::chrono::high_resolution_clock::now();
-        }
+        profile_timer.record_lap_double(last_profile_timings.add_obstacles_with_constraints_ms);
 
         delaunator.Create(allPoints);
         delaunator.ClearTemporaryLists();
-        if (collect_profile_timings)
-        {
-            t_delaunator = std::chrono::high_resolution_clock::now();
-        }
+        profile_timer.record_lap_double(last_profile_timings.delaunator_ms);
 
         constrainautor.Create(delaunator, last_constraint_edges, reason);
         constrainautor.ClearTemporaryLists();
-        if (collect_profile_timings)
-        {
-            t_constrainautor = std::chrono::high_resolution_clock::now();
-        }
+        profile_timer.record_lap_double(last_profile_timings.constrainautor_ms);
 
         delaunator.GetTriangles(allTriangles);
         delaunator.GetEdges(allEdges);
 
         CalculateTriangleCoords();
-        if (collect_profile_timings)
-        {
-            t_all_triangle_bounds = std::chrono::high_resolution_clock::now();
-        }
+        profile_timer.record_lap_double(last_profile_timings.all_triangle_bounds_ms);
 
         legacy_builder.CalculateTriangleCentroids(delaunator, allPoints, allTriangles, allTriangleCentroids);
-        if (collect_profile_timings)
-        {
-            t_calculate_triangle_centroids = std::chrono::high_resolution_clock::now();
-        }
+        profile_timer.record_lap_double(last_profile_timings.calculate_triangle_centroids_ms);
         CalculateEdgesAroundPointsMap();
-        if (collect_profile_timings)
-        {
-            t_calculate_edges_around_points_map = std::chrono::high_resolution_clock::now();
-        }
+        profile_timer.record_lap_double(last_profile_timings.calculate_edges_around_points_map_ms);
         legacy_builder.FindWalkableEdges(
             obstacles,
             worldBounds,
@@ -326,25 +263,14 @@ namespace rts
             totalNumberOfWorldBoundCorners,
             trianglesWalkability,
             edgesWalkability);
-        if (collect_profile_timings)
-        {
-            t_find_walkable_edges = std::chrono::high_resolution_clock::now();
-        }
+        profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
         FinalizeNonTiledBuild(obstacles, true, true, false);
-        if (collect_profile_timings)
+        if (profile_timer.active)
         {
-            t_done = std::chrono::high_resolution_clock::now();
             last_profile_timings.has_sample = true;
             last_profile_timings.all_points_count = GetActivePointsCount();
-            last_profile_timings.add_obstacles_with_constraints_ms = std::chrono::duration<double, std::milli>(t_add_obstacles - t_initial).count();
-            last_profile_timings.delaunator_ms = std::chrono::duration<double, std::milli>(t_delaunator - t_add_obstacles).count();
-            last_profile_timings.constrainautor_ms = std::chrono::duration<double, std::milli>(t_constrainautor - t_delaunator).count();
-            last_profile_timings.all_triangle_bounds_ms = std::chrono::duration<double, std::milli>(t_all_triangle_bounds - t_constrainautor).count();
-            last_profile_timings.calculate_triangle_centroids_ms = std::chrono::duration<double, std::milli>(t_calculate_triangle_centroids - t_all_triangle_bounds).count();
-            last_profile_timings.calculate_edges_around_points_map_ms = std::chrono::duration<double, std::milli>(t_calculate_edges_around_points_map - t_calculate_triangle_centroids).count();
-            last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_calculate_edges_around_points_map).count();
-            last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
-            last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+            profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
+            profile_timer.record_total_double(last_profile_timings.total_ms);
         }
     }
 
@@ -420,16 +346,11 @@ namespace rts
             return;
         }
 
-        if (collect_profile_timings)
+        ProfileTimer profile_timer;
+        profile_timer.begin(collect_profile_timings);
+        if (profile_timer.active)
         {
             last_profile_timings.Clear();
-        }
-        std::chrono::high_resolution_clock::time_point t_initial;
-        std::chrono::high_resolution_clock::time_point t_find_walkable_edges;
-        std::chrono::high_resolution_clock::time_point t_done;
-        if (collect_profile_timings)
-        {
-            t_initial = std::chrono::high_resolution_clock::now();
         }
 
         if (builder_mode == NavMeshBuilderMode::TILED_FIXED_POINT)
@@ -452,20 +373,15 @@ namespace rts
                 last_build_changed = false;
                 return;
             }
-            if (collect_profile_timings)
-            {
-                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
 
             FinalizeTiledBuild();
-            if (collect_profile_timings)
+            if (profile_timer.active)
             {
-                t_done = std::chrono::high_resolution_clock::now();
                 last_profile_timings.has_sample = true;
                 last_profile_timings.all_points_count = GetActivePointsCount();
-                last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_initial).count();
-                last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
-                last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+                profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
+                profile_timer.record_total_double(last_profile_timings.total_ms);
             }
             return;
         }
@@ -480,10 +396,7 @@ namespace rts
                 trianglesWalkability,
                 edgesWalkability,
                 triangle_walkable_region_ids);
-            if (collect_profile_timings)
-            {
-                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
 
             FinalizeNonTiledBuild(obstacles, false, false, true);
         }
@@ -501,21 +414,16 @@ namespace rts
                 totalNumberOfWorldBoundCorners,
                 trianglesWalkability,
                 edgesWalkability);
-            if (collect_profile_timings)
-            {
-                t_find_walkable_edges = std::chrono::high_resolution_clock::now();
-            }
+            profile_timer.record_lap_double(last_profile_timings.find_walkable_edges_ms);
             FinalizeNonTiledBuild(obstacles, false, false, false);
         }
 
-        if (collect_profile_timings)
+        if (profile_timer.active)
         {
-            t_done = std::chrono::high_resolution_clock::now();
             last_profile_timings.has_sample = true;
             last_profile_timings.all_points_count = GetActivePointsCount();
-            last_profile_timings.find_walkable_edges_ms = std::chrono::duration<double, std::milli>(t_find_walkable_edges - t_initial).count();
-            last_profile_timings.resolve_obstacle_hull_edges_ms = std::chrono::duration<double, std::milli>(t_done - t_find_walkable_edges).count();
-            last_profile_timings.total_ms = std::chrono::duration<double, std::milli>(t_done - t_initial).count();
+            profile_timer.record_lap_double(last_profile_timings.resolve_obstacle_hull_edges_ms);
+            profile_timer.record_total_double(last_profile_timings.total_ms);
         }
     }
 

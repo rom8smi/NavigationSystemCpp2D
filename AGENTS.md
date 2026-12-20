@@ -27,6 +27,13 @@
 - Never double or square signed `int` values in loop conditions (e.g., `target_buckets *= 2` or `grid_cols * grid_cols < count`) without an explicit upper cap to prevent signed integer overflow from causing an infinite loop.
 - Explicitly bound fixed-size traversal stacks and recursion depth (e.g., cap tree build depth to match stack capacity and check `stack_size < capacity` before pushing).
 
+## Code Hygiene & Simplicity
+
+- **Reuse before duplicating:** Extract shared helpers for non-trivial logic reused across multiple files, solvers, or UI components instead of copy-pasting blocks.
+- **No dead code or generated artifacts:** Remove unused structs, fields, methods, debug scaffolding, and obsolete files rather than leaving them unreferenced or commented out; never commit generated logs or benchmark outputs (`debug.log`, `*.dat`).
+- **Avoid overengineering:** Favor flat, straightforward code and direct data structures over speculative abstractions, redundant scratch buffers, or extra indirection layers that do not address a concrete need.
+- **Single-source-of-truth profiling:** Keep simulation logic in one place rather than duplicating entire update/build loops inside `Debug*` systems; collect optional timings via `ProfileTimer` and a lightweight `*ProfileTimings` struct, keeping file I/O, formatting, and sampling cadence inside the `Debug*` system.
+
 ## Copy-Paste Portability with `NavigationSystemUnityCs2D`
 
 - Keep `core/src/rts/navigation/` 100% engine-agnostic (zero `<godot_cpp/...>` includes).
