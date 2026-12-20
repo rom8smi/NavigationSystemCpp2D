@@ -76,17 +76,37 @@ There are various example scenes set in the project to cover different kind of s
   </p>
 </details>
 
+<details>
+  <summary>Maze - procedurally generated maze where agents continuously solve long winding corridors to reach the sides and respawn.</summary>
+  <br>
+  <p align="center">
+    <img src="gifs/Maze.gif" alt="Maze" width="100%">
+  </p>
+</details>
+
+<details>
+  <summary>LargeScaleBattlefield - four opposing armies navigating across an obstacle-filled battlefield with live scene scaling.</summary>
+  <br>
+  <p align="center">
+    <img src="gifs/LargeScaleBattlefield.gif" alt="LargeScaleBattlefield" width="100%">
+  </p>
+</details>
+
 ## Demo Scene & Menu
 
-Run the Godot project to open the interactive demo driven dynamically by `MainComponent` (`project/src/main_component.cpp`) with a right-hand menu containing:
+Run the Godot project to open the interactive demo driven dynamically by `MainComponent` (`project/src/main_component.cpp`) with a two-sided menu layout and live FPS/stats HUD:
 
-- 14 simulation scenes (`BlockedDestination` through `Spiral`, plus `ManualAgentController` and `PathsRendering`)
-- `Pause` / `Resume` simulation toggle
-- `Speed` slider (`0.1x` to `10.0x` across 15 discrete logarithmic steps, `1.0x` default at midpoint)
-- `Control: Camera` / `Control: Agents` keyboard control mode toggle
-- `Show Paths` / `Hide Paths` toggle
-- `Hide NavMesh` / `Show NavMesh` toggle
-- `FileSave` / `FileLoad` scene serialization
+- **Left-hand panel**:
+  - `Scale` slider (`0.1x` to `10.0x` live scene scaling with spatial particle splitting/merging)
+  - Flat scene selector list featuring scenes such as `BlockedDestination`, `CentralPassage`, `RandomDynamicObstacles`, `Spiral`, `Maze`, `StreamingTerrainWindow`, and `LargeScaleBattlefield`
+- **Right-hand panel**:
+  - `Pause` / `Resume`, `Step 1 Frame`, and `Reset Scene`
+  - `Speed` slider (`0.1x` to `10.0x` across discrete logarithmic steps)
+  - `Control: Camera` / `Control: Agents` keyboard control mode toggle
+  - `Solver` mode switcher (`Groups` default, `Flow`, `PBD`, `Damped`, `Legacy`)
+  - `NavMesh` builder switcher (`Tiled` default, `FixedPoint`, `Legacy`)
+  - `Show Paths` / `Hide Paths`, `Hide NavMesh` / `Show NavMesh`, and `Hide Obstacles` / `Show Obstacles` toggles
+  - `FileSave` / `FileLoad` scene serialization
 
 ## Interactive Controls
 
