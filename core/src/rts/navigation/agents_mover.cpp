@@ -36,6 +36,33 @@ namespace rts
         }
     }
 
+    bool AgentsMover::HasAnyActiveAgent(const vector<Agent> &agents, const vector<AgentType> &agentTypes)
+    {
+        int agents_count = agents.size();
+        int types_count = agentTypes.size();
+        for (int i = 0; i < agents_count; i++)
+        {
+            int type_index = agents[i].agentTypeIndex;
+            if (type_index >= 0 && type_index < types_count)
+            {
+                if (!agentTypes[type_index].isStatic)
+                {
+                    if (agents[i].followingPath ||
+                        agents[i].destinationUpdateNeeded ||
+                        agents[i].searchPathLater ||
+                        agents[i].pathVelocity.length_squared() > 0.0f ||
+                        agents[i].powerFactorSum > 0.0f ||
+                        agents[i].finalVelocity.length_squared() > 1e-8f ||
+                        agents[i].wall_contact_steps > 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     void AgentsMover::MoveAgents(
         vector<Agent> &agents,
         vector<Float2> &agentPositions,
@@ -46,6 +73,10 @@ namespace rts
         float deltaTime)
     {
         Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+        if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
+        {
+            return;
+        }
         CalculatePathVelocities(agents, agentPositions, navMesh);
 
         if (agents.size() < 3)
@@ -66,18 +97,23 @@ namespace rts
         bool use_hierarchical_groups = (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS);
         for (int i = 0; i < agents_count; i++)
         {
-            bool handled = false;
-            if (use_hierarchical_flow)
+            if (agents[i].followingPath ||
+                agents[i].destinationUpdateNeeded ||
+                agents[i].pathVelocity.length_squared() > 0.0f)
             {
-                handled = hierarchical_crowd_solver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh);
-            }
-            else if (use_hierarchical_groups)
-            {
-                handled = hierarchical_group_crowd_solver.CalculateGroupPathVelocity(i, agentPositions[i], agents[i], navMesh);
-            }
-            if (!handled)
-            {
-                agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+                bool handled = false;
+                if (use_hierarchical_flow)
+                {
+                    handled = hierarchical_crowd_solver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh);
+                }
+                else if (use_hierarchical_groups)
+                {
+                    handled = hierarchical_group_crowd_solver.CalculateGroupPathVelocity(i, agentPositions[i], agents[i], navMesh);
+                }
+                if (!handled)
+                {
+                    agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+                }
             }
         }
     }
@@ -88,6 +124,10 @@ namespace rts
         vector<AgentType> &agentTypes,
         float largestAgentRadius)
     {
+        if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
+        {
+            return;
+        }
         spatial_grid.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
     }
 
@@ -99,6 +139,10 @@ namespace rts
         float deltaTime)
     {
         SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+        if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
+        {
+            return;
+        }
         if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
         {
             hierarchical_crowd_solver.CalculateVelocities(
@@ -158,6 +202,10 @@ namespace rts
         float deltaTime)
     {
         SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+        if (!force_walkable_check_next_step && !HasAnyActiveAgent(agents, agentTypes))
+        {
+            return;
+        }
         if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_FLOW)
         {
             hierarchical_crowd_solver.CalculateVelocities(
@@ -246,7 +294,15 @@ namespace rts
         else if (crowd_solver_mode == CrowdSolverMode::HIERARCHICAL_GROUPS)
         {
             SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
-            hierarchical_group_crowd_solver.PrepareGroups(agents, agentPositions, agentTypes, pathfinding, navMesh);
+            bool skip_prepare_groups =
+                !navMesh.hierarchical_groups_needs_sync &&
+                hierarchical_group_crowd_solver.has_synced_nav_mesh &&
+                hierarchical_group_crowd_solver.GetActiveGroupsCount() == 0 &&
+                !HasAnyActiveAgent(agents, agentTypes);
+            if (!skip_prepare_groups)
+            {
+                hierarchical_group_crowd_solver.PrepareGroups(agents, agentPositions, agentTypes, pathfinding, navMesh);
+            }
         }
 
         for (int i = 0; i < agents_count; i++)

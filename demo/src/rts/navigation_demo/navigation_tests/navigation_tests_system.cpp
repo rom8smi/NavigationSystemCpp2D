@@ -37,6 +37,8 @@ namespace rts
         gate_open_color = Rgba(0.20f, 0.62f, 0.36f, 1.0f);
         dynamic_agent_states.clear();
         dynamic_agent_pending_respawns.clear();
+        last_synced_agent_positions.clear();
+        agents_multimesh_dirty = true;
     }
 
     int NavigationTestsSystem::create_standard_multimesh(
@@ -79,8 +81,6 @@ namespace rts
             return;
         }
 
-        sync_agents_to_multimesh(navigation_system, multimeshes_system);
-
         update_dynamic_gates(navigation_system, godot_world, multimeshes_system, delta);
         update_random_dynamic_obstacles(navigation_system, godot_world, multimeshes_system, delta);
         update_dynamic_agents(navigation_system, multimeshes_system, delta);
@@ -107,15 +107,45 @@ namespace rts
             return;
         }
 
-        for (int i = 0; i < number_of_agents; i++)
+        if (number_of_agents == 0)
         {
-            Float3 position = VectorUtils::float2_x0z(navigation_system.agentPositions[i]);
-            multimeshes_system.multimeshes[agents_multimesh_index].update_instance_position(i, position);
+            last_synced_agent_positions.clear();
+            agents_multimesh_dirty = false;
+            return;
         }
 
-        if (number_of_agents > 0)
+        bool full_sync = agents_multimesh_dirty || ((int)last_synced_agent_positions.size() != number_of_agents);
+        if (full_sync)
         {
+            last_synced_agent_positions.resize(number_of_agents);
+            for (int i = 0; i < number_of_agents; i++)
+            {
+                Float2 pos = navigation_system.agentPositions[i];
+                last_synced_agent_positions[i] = pos;
+                Float3 position = VectorUtils::float2_x0z(pos);
+                multimeshes_system.multimeshes[agents_multimesh_index].update_instance_position(i, position);
+            }
             multimeshes_system.set_buffer(agents_multimesh_index);
+            agents_multimesh_dirty = false;
+        }
+        else
+        {
+            bool any_changed = false;
+            for (int i = 0; i < number_of_agents; i++)
+            {
+                Float2 pos = navigation_system.agentPositions[i];
+                if ((pos - last_synced_agent_positions[i]).length_squared() > 1e-10f)
+                {
+                    last_synced_agent_positions[i] = pos;
+                    Float3 position = VectorUtils::float2_x0z(pos);
+                    multimeshes_system.multimeshes[agents_multimesh_index].update_instance_position(i, position);
+                    any_changed = true;
+                }
+            }
+            if (any_changed)
+            {
+                multimeshes_system.set_buffer(agents_multimesh_index);
+            }
         }
     }
 
@@ -717,6 +747,7 @@ namespace rts
 
         navigation_system.on_agents_removed(new_indices);
         number_of_agents = new_count;
+        agents_multimesh_dirty = true;
     }
 
     void NavigationTestsSystem::update_dynamic_agents(
@@ -957,6 +988,7 @@ namespace rts
             scene_scale = 1.0f;
             current_scene_index = NavigationTestsSceneIndices::BLOCKED_DESTINATION;
             create_all(navigation_system, godot_world, multimeshes_system);
+            agents_multimesh_dirty = true;
             scene_just_loaded = true;
         }
     }
@@ -1689,6 +1721,7 @@ namespace rts
         }
 
         float linear_ratio = MathUtils::sqrt(clamped_new_scale) / MathUtils::sqrt(old_scale);
+        agents_multimesh_dirty = true;
 
         // Snapshot live state
         vector<Agent> old_agents = navigation_system.agents;
@@ -2404,6 +2437,8 @@ namespace rts
             agent_colors.clear();
             agent_group_ids.clear();
             group_base_counts.clear();
+            last_synced_agent_positions.clear();
+            agents_multimesh_dirty = true;
             scene_just_rescaled = false;
             last_rescale_linear_ratio = 1.0f;
         }

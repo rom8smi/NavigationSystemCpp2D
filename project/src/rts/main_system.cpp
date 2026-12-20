@@ -116,7 +116,8 @@ namespace rts
                     substeps = 16;
                 }
             }
-            float step_delta = (delta * effective_speed) / (float)substeps;
+            float clamped_delta = MathUtils::min(delta, 1.0f / 30.0f);
+            float step_delta = (clamped_delta * effective_speed) / (float)substeps;
             for (int s = 0; s < substeps; s++)
             {
                 navigation_system.update(step_delta);
@@ -149,10 +150,6 @@ namespace rts
                     godot_world,
                     navigation_tests_system.navigation_tests_scene.streaming_pan_velocity * step_delta);
             }
-        }
-        else
-        {
-            navigation_tests_system.sync_agents_to_multimesh(navigation_system, multimeshes_system);
         }
 
         demo_interaction_system.process_input(

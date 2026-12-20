@@ -400,6 +400,14 @@ namespace rts
         bool moving_i = !is_static_i && ((fi & 4) != 0);
         bool moving_j = !is_static_j && ((fj & 4) != 0);
         float radii_sum_sqr = radii_sum * radii_sum;
+        if (!is_static_i && !is_static_j && !moving_i && !moving_j)
+        {
+            float sleep_radii = radii_sum * 0.98f;
+            if (dist_sqr >= sleep_radii * sleep_radii)
+            {
+                return;
+            }
+        }
         float inv_radii_sum = radii_sum > 1e-6f ? (1.0f / radii_sum) : 0.0f;
 
         bool moving_vs_arrived_same_goal = false;
@@ -725,13 +733,38 @@ namespace rts
         int substeps = 1;
         if (deltaTime > 0.022f)
         {
-            float exact_substeps = deltaTime * 60.0f;
-            substeps = MathUtils::floor(exact_substeps);
-            if (exact_substeps > (float)substeps + 0.05f)
+            int agents_count = agents.size();
+            int agent_types_count = agentTypes.size();
+            float max_moving_step_ratio = 0.0f;
+            for (int i = 0; i < agents_count; i++)
             {
-                substeps++;
+                if (agents[i].followingPath && agents[i].speed > 0.001f)
+                {
+                    int type_idx = agents[i].agentTypeIndex;
+                    if (type_idx >= 0 && type_idx < agent_types_count && !agentTypes[type_idx].isStatic)
+                    {
+                        float r = agentTypes[type_idx].radius;
+                        if (r > 1e-4f)
+                        {
+                            float ratio = (agents[i].speed * deltaTime) / r;
+                            if (ratio > max_moving_step_ratio)
+                            {
+                                max_moving_step_ratio = ratio;
+                            }
+                        }
+                    }
+                }
             }
-            substeps = MathUtils::clamp(substeps, 2, 4);
+            if (max_moving_step_ratio > 0.35f)
+            {
+                float exact_substeps = max_moving_step_ratio / 0.35f;
+                substeps = MathUtils::floor(exact_substeps);
+                if (exact_substeps > (float)substeps + 0.05f)
+                {
+                    substeps++;
+                }
+                substeps = MathUtils::clamp(substeps, 2, 4);
+            }
         }
 
         float sub_delta_time = deltaTime / (float)substeps;
@@ -1207,6 +1240,17 @@ namespace rts
                             fwd_single,
                             fwd_has_active);
 
+                        bool any_fwd_active = false;
+                        for (int d = 0; d < fwd_count; d++)
+                        {
+                            if (fwd_has_active[d] != 0)
+                            {
+                                any_fwd_active = true;
+                            }
+                        }
+
+                        if (force_walkable_check || bucket_has_active || any_fwd_active)
+                        {
                         for (int slot_i = b_start; slot_i < b_end; slot_i++)
                         {
                             int i = spatial_grid.grid_sorted_agents[slot_i];
@@ -1340,6 +1384,7 @@ namespace rts
                                     }
                                 }
                             }
+                        }
                         }
                     }
                     else
@@ -1644,26 +1689,29 @@ namespace rts
 
                             if ((pair_flags & 127) == 0)
                             {
-                                float stiffness = MathUtils::interpolate_clamped(overlap_ratio, 0.06f, 0.24f, hard_min_stiffness_dt, hard_max_stiffness_dt);
-                                float push_half = (pen * stiffness) * 0.5f;
-                                float push_x = nx * push_half;
-                                float push_y = ny * push_half;
-
-                                if (pbd_overlap_count[i] == 0)
+                                if (pbd_agent_is_moving[i] != 0 || pbd_agent_is_moving[j] != 0 || overlap_ratio > 0.02f)
                                 {
-                                    pbd_touched_agents.push_back(i);
-                                }
-                                pbd_corr_x[i] += push_x;
-                                pbd_corr_y[i] += push_y;
-                                pbd_overlap_count[i]++;
+                                    float stiffness = MathUtils::interpolate_clamped(overlap_ratio, 0.06f, 0.24f, hard_min_stiffness_dt, hard_max_stiffness_dt);
+                                    float push_half = (pen * stiffness) * 0.5f;
+                                    float push_x = nx * push_half;
+                                    float push_y = ny * push_half;
 
-                                if (pbd_overlap_count[j] == 0)
-                                {
-                                    pbd_touched_agents.push_back(j);
+                                    if (pbd_overlap_count[i] == 0)
+                                    {
+                                        pbd_touched_agents.push_back(i);
+                                    }
+                                    pbd_corr_x[i] += push_x;
+                                    pbd_corr_y[i] += push_y;
+                                    pbd_overlap_count[i]++;
+
+                                    if (pbd_overlap_count[j] == 0)
+                                    {
+                                        pbd_touched_agents.push_back(j);
+                                    }
+                                    pbd_corr_x[j] -= push_x;
+                                    pbd_corr_y[j] -= push_y;
+                                    pbd_overlap_count[j]++;
                                 }
-                                pbd_corr_x[j] -= push_x;
-                                pbd_corr_y[j] -= push_y;
-                                pbd_overlap_count[j]++;
                             }
                             else
                             {
@@ -1803,7 +1851,8 @@ namespace rts
                 float speed_delta_time = agents[i].speed * deltaTime;
                 Float2 realized = Float2(0.0f, 0.0f);
 
-                if (disp.length_squared() < 1e-10f && !force_walkable_check && agents[i].wall_contact_steps == 0)
+                float sleep_disp_sqr = (!agents[i].followingPath && pbd_last_overlap_count[i] == 0) ? 1e-6f : 1e-10f;
+                if (disp.length_squared() < sleep_disp_sqr && !force_walkable_check && agents[i].wall_contact_steps == 0)
                 {
                     agents[i].finalVelocity = Float2(0.0f, 0.0f);
                     if (pbd_wall_contact[i] != 0)

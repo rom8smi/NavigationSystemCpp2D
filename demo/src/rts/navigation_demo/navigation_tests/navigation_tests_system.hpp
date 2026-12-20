@@ -50,6 +50,8 @@ namespace rts
         vector<Rgba> agent_colors;
         vector<int> agent_group_ids;
         vector<int> group_base_counts;
+        vector<Float2> last_synced_agent_positions;
+        bool agents_multimesh_dirty;
         int static_obstacles_offset;
         int static_obstacle_meshes_offset;
         Float2 streaming_camera_center;

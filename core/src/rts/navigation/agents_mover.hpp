@@ -75,6 +75,7 @@ namespace rts
             Pathfinding &pathfinding,
             NavMesh &navMesh);
         static bool CanReachWaypointInStraightLine(const Float2 &position, const Float2 &targetWaypoint, NavMesh &navMesh);
+        static bool HasAnyActiveAgent(const vector<Agent> &agents, const vector<AgentType> &agentTypes);
         static bool HasReachedGoal(
             const Float2 &position,
             const Agent &agent,
