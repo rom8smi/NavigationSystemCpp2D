@@ -535,7 +535,6 @@ namespace rts
         out_tile.bounds = tile_bounds;
         out_tile.fixed_width = fixed_width;
         out_tile.fixed_height = fixed_height;
-        out_tile.is_inserted_in_slots = false;
 
         Aabb mutable_bounds = tile_bounds;
         out_tile.builder.BuildArrangementWithScale(
@@ -719,6 +718,7 @@ namespace rts
             sorted_hashes,
             sorted_walk_states,
             reason);
+        out_tile.is_inserted_in_slots = false;
     }
 
     void TiledFixedPointNavMeshBuilder::InjectPrefetchedTiles(
