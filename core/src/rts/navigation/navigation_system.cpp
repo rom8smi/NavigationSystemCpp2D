@@ -116,6 +116,11 @@ namespace rts
         return changed;
     }
 
+    void NavigationSystem::inject_prefetched_nav_tiles(vector<NavMeshTile> &in_tiles, double in_scale)
+    {
+        navMesh.InjectPrefetchedTiles(in_tiles, in_scale);
+    }
+
     void NavigationSystem::create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason)
     {
         float halfWorldSize = 0.5f * worldSize;

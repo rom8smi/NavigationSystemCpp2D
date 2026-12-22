@@ -140,6 +140,11 @@ namespace rts
         return tiled_fixed_point_builder.UpdateStreamingWorldBounds(world_center, out_bounds);
     }
 
+    void NavMesh::InjectPrefetchedTiles(vector<NavMeshTile> &in_tiles, double in_scale)
+    {
+        tiled_fixed_point_builder.InjectPrefetchedTiles(in_tiles, in_scale);
+    }
+
     void NavMesh::Create(vector<Obstacle> &obstacles, float worldSize, const string &reason)
     {
         float halfWorldSize = 0.5f * worldSize;

@@ -44,6 +44,7 @@ namespace rts
             Float2 world_center);
         void disable_streaming_tile_grid();
         bool update_streaming_world_bounds(Float2 world_center);
+        void inject_prefetched_nav_tiles(vector<NavMeshTile> &in_tiles, double in_scale);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, float worldSize, const string &p_reason);
         void create_nav_mesh(vector<Obstacle> &p_obstacles, Aabb &p_bounds, const string &p_reason);
         void update_nav_mesh_walkability(vector<Obstacle> &p_obstacles, const string &p_reason);

@@ -93,6 +93,7 @@ namespace rts
             Float2 world_center);
         void DisableStreamingTileGrid();
         bool UpdateStreamingWorldBounds(Float2 world_center, Aabb &out_bounds);
+        void InjectPrefetchedTiles(vector<NavMeshTile> &in_tiles, double in_scale);
         void Create(vector<Obstacle> &obstacles, float worldSize, const string &reason);
         void Create(vector<Obstacle> &obstacles, Aabb &bounds, const string &reason);
         void UpdateWalkabilityOnly(vector<Obstacle> &obstacles, const string &reason);

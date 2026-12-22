@@ -174,6 +174,10 @@ namespace rts
         vector<int> pending_seam_b_start;
         vector<int> pending_seam_b_count;
 
+        vector<NavMeshTile> prefetched_tiles;
+        double prefetched_tiles_scale;
+        int last_prefetched_tiles_consumed;
+
         TiledFixedPointNavMeshBuilder();
 
         void InvalidateStaticObstacleCache();
@@ -182,6 +186,34 @@ namespace rts
 
         static uint64_t HashFloatBits(float value);
         static uint64_t ComputeObstacleGeometryHash(const Obstacle &obstacle);
+        static uint64_t ComputeObstacleGeometryHashQuantized(const Obstacle &obstacle, double p_coordinate_scale);
+        static double ComputeStreamingCoordinateScale(float tile_size, int tile_cols_count, int tile_rows_count);
+        static void BuildSingleTile(
+            NavMeshTile &out_tile,
+            int world_tile_x,
+            int world_tile_y,
+            const Aabb &tile_bounds,
+            double p_coordinate_scale,
+            int64_t fixed_width,
+            int64_t fixed_height,
+            vector<Obstacle> &tile_obstacles,
+            int static_count,
+            const vector<uint64_t> &tile_hashes,
+            const vector<unsigned char> &tile_walk_states,
+            const vector<uint64_t> &sorted_geom_hashes,
+            const vector<unsigned char> &sorted_walk_states,
+            const string &reason);
+        static void PrebuildSingleStreamingTile(
+            float tile_size,
+            int tile_cols_count,
+            int tile_rows_count,
+            int world_tile_x,
+            int world_tile_y,
+            const vector<Obstacle> &static_obstacles,
+            const string &reason,
+            NavMeshTile &out_tile,
+            double &out_scale);
+        void InjectPrefetchedTiles(vector<NavMeshTile> &in_tiles, double in_scale);
         static Aabb ComputeObstacleAabb(const Obstacle &obstacle);
         static void SortBorderEdges(vector<NavMeshTileBorderEdge> &edges);
         static void ExtractAndSortTileBorderEdges(NavMeshTile &tile);

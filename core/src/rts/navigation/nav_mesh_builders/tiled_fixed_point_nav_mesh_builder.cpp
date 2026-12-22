@@ -57,6 +57,8 @@ namespace rts
         slotted_anchor_origin_y = 0.0;
         slotted_anchor_world_tile_x = 0;
         slotted_anchor_world_tile_y = 0;
+        prefetched_tiles_scale = 0.0;
+        last_prefetched_tiles_consumed = 0;
     }
 
     void TiledFixedPointNavMeshBuilder::InvalidateStaticObstacleCache()
@@ -174,7 +176,7 @@ namespace rts
                 cached_static_aabbs[i].maxY += delta.y;
                 if (i < obstacles_count)
                 {
-                    cached_static_geom_hashes[i] = ComputeObstacleGeometryHash(shifted_obstacles[i]);
+                    cached_static_geom_hashes[i] = ComputeObstacleGeometryHashQuantized(shifted_obstacles[i], coordinate_scale);
                 }
             }
         }
@@ -233,7 +235,7 @@ namespace rts
                     }
                     else
                     {
-                        obs_geom_hashes[i] = ComputeObstacleGeometryHash(shifted_obstacles[i]);
+                        obs_geom_hashes[i] = ComputeObstacleGeometryHashQuantized(shifted_obstacles[i], coordinate_scale);
                         obs_walk_states[i] = shifted_obstacles[i].is_walkability_enabled ? 1 : 0;
 
                         int tx0 = 0;
@@ -404,6 +406,9 @@ namespace rts
         streaming_tile_rows = 0;
         streaming_world_tile_origin_x = 0;
         streaming_world_tile_origin_y = 0;
+        prefetched_tiles.clear();
+        prefetched_tiles_scale = 0.0;
+        last_prefetched_tiles_consumed = 0;
         ClearSlottedState();
         InvalidateStaticObstacleCache();
     }
@@ -444,6 +449,284 @@ namespace rts
             hash *= 1099511628211ull;
         }
         return hash;
+    }
+
+    uint64_t TiledFixedPointNavMeshBuilder::ComputeObstacleGeometryHashQuantized(
+        const Obstacle &obstacle,
+        double p_coordinate_scale)
+    {
+        uint64_t hash = 14695981039346656037ull;
+        hash ^= obstacle.isWalkable ? 1ull : 0ull;
+        hash *= 1099511628211ull;
+        hash ^= obstacle.is_dynamic_walkability ? 1ull : 0ull;
+        hash *= 1099511628211ull;
+        if (!obstacle.is_dynamic_walkability)
+        {
+            hash ^= obstacle.is_walkability_enabled ? 1ull : 0ull;
+            hash *= 1099511628211ull;
+        }
+
+        int corners_count = obstacle.obstacleCorners.size();
+        hash ^= (uint64_t)corners_count;
+        hash *= 1099511628211ull;
+
+        for (int c = 0; c < corners_count; c++)
+        {
+            int64_t qx = FixedPointGridNavMeshBuilder::RoundDoubleToInt64((double)obstacle.obstacleCorners[c].x * p_coordinate_scale);
+            int64_t qy = FixedPointGridNavMeshBuilder::RoundDoubleToInt64((double)obstacle.obstacleCorners[c].y * p_coordinate_scale);
+            hash ^= (uint64_t)qx;
+            hash *= 1099511628211ull;
+            hash ^= (uint64_t)qy;
+            hash *= 1099511628211ull;
+        }
+        return hash;
+    }
+
+    double TiledFixedPointNavMeshBuilder::ComputeStreamingCoordinateScale(
+        float tile_size,
+        int tile_cols_count,
+        int tile_rows_count)
+    {
+        double span_x = (double)tile_cols_count * (double)tile_size;
+        double span_y = (double)tile_rows_count * (double)tile_size;
+        double max_span = span_x > span_y ? span_x : span_y;
+        if (max_span < 1.0)
+        {
+            max_span = 1.0;
+        }
+
+        double scale_from_span = 1048576.0 / max_span;
+        double target_scale = 256.0;
+        int scale_steps = 0;
+        while (target_scale > scale_from_span && target_scale > 1.0 && scale_steps < 16)
+        {
+            target_scale = target_scale * 0.5;
+            scale_steps++;
+        }
+        if (scale_steps >= 16)
+        {
+            Debug::log("TiledFixedPointNavMeshBuilder streaming scale step limit reached");
+        }
+        if (target_scale < 1.0)
+        {
+            target_scale = 1.0;
+        }
+        return target_scale;
+    }
+
+    void TiledFixedPointNavMeshBuilder::BuildSingleTile(
+        NavMeshTile &out_tile,
+        int world_tile_x,
+        int world_tile_y,
+        const Aabb &tile_bounds,
+        double p_coordinate_scale,
+        int64_t fixed_width,
+        int64_t fixed_height,
+        vector<Obstacle> &tile_obstacles,
+        int static_count,
+        const vector<uint64_t> &tile_hashes,
+        const vector<unsigned char> &tile_walk_states,
+        const vector<uint64_t> &sorted_geom_hashes,
+        const vector<unsigned char> &sorted_walk_states,
+        const string &reason)
+    {
+        out_tile.world_tile_x = world_tile_x;
+        out_tile.world_tile_y = world_tile_y;
+        out_tile.bounds = tile_bounds;
+        out_tile.fixed_width = fixed_width;
+        out_tile.fixed_height = fixed_height;
+        out_tile.is_inserted_in_slots = false;
+
+        Aabb mutable_bounds = tile_bounds;
+        out_tile.builder.BuildArrangementWithScale(
+            tile_obstacles,
+            mutable_bounds,
+            (double)tile_bounds.minX,
+            (double)tile_bounds.minY,
+            p_coordinate_scale,
+            fixed_width,
+            fixed_height,
+            false,
+            static_count,
+            out_tile.points,
+            out_tile.constraint_edges,
+            out_tile.world_bound_corners_count);
+
+        out_tile.delaunator.Create(out_tile.points);
+        out_tile.delaunator.ClearTemporaryLists();
+        out_tile.constrainautor.Create(out_tile.delaunator, out_tile.constraint_edges, reason);
+
+        out_tile.unwalkable_components_count = out_tile.builder.ResolveWalkabilityAndComponents(
+            out_tile.delaunator,
+            out_tile.constrainautor.consd,
+            out_tile.points,
+            out_tile.triangles_walkability,
+            out_tile.edges_walkability,
+            out_tile.triangle_walkable_region_ids);
+        out_tile.constrainautor.ClearTemporaryListsKeepConstrainedEdges();
+
+        out_tile.fixed_x = out_tile.builder.compacted_vertex_x;
+        out_tile.fixed_y = out_tile.builder.compacted_vertex_y;
+
+        int max_region = -1;
+        int tri_count = out_tile.triangle_walkable_region_ids.size();
+        for (int tri = 0; tri < tri_count; tri++)
+        {
+            if (out_tile.triangle_walkable_region_ids[tri] > max_region)
+            {
+                max_region = out_tile.triangle_walkable_region_ids[tri];
+            }
+        }
+        out_tile.walkable_regions_count = max_region + 1;
+
+        ExtractAndSortTileBorderEdges(out_tile);
+
+        int tile_tri_count = out_tile.delaunator.trianglesLen / 3;
+        int tile_res = FixedPointGridNavMeshBuilder::ClampInt(
+            MathUtils::round_to_int(MathUtils::sqrt((float)(tile_tri_count > 1 ? tile_tri_count : 1))),
+            2,
+            32);
+        float grid_pad = MathUtils::max(1.0e-2f, (tile_bounds.maxX - tile_bounds.minX) * 1.0e-4f);
+        Aabb tile_grid_bounds{
+            .minX = tile_bounds.minX - grid_pad,
+            .maxX = tile_bounds.maxX + grid_pad,
+            .minY = tile_bounds.minY - grid_pad,
+            .maxY = tile_bounds.maxY + grid_pad};
+        out_tile.triangulation_grid_search.BeginCreate(tile_grid_bounds, tile_res);
+        for (int tri = 0; tri < tile_tri_count; tri++)
+        {
+            int base_e = tri * 3;
+            Float2 p1 = out_tile.points[out_tile.delaunator.triangles[base_e]];
+            Float2 p2 = out_tile.points[out_tile.delaunator.triangles[base_e + 1]];
+            Float2 p3 = out_tile.points[out_tile.delaunator.triangles[base_e + 2]];
+            out_tile.triangulation_grid_search.RasterizeTriangle(tri, p1, p2, p3);
+        }
+        out_tile.triangulation_grid_search.FinishCreate();
+
+        out_tile.has_built = true;
+        out_tile.last_static_obstacles_count = static_count;
+        out_tile.last_geom_hashes = tile_hashes;
+        out_tile.last_walk_states = tile_walk_states;
+        out_tile.last_sorted_geom_hashes = sorted_geom_hashes;
+        out_tile.last_sorted_walk_states = sorted_walk_states;
+    }
+
+    void TiledFixedPointNavMeshBuilder::PrebuildSingleStreamingTile(
+        float tile_size,
+        int tile_cols_count,
+        int tile_rows_count,
+        int world_tile_x,
+        int world_tile_y,
+        const vector<Obstacle> &static_obstacles,
+        const string &reason,
+        NavMeshTile &out_tile,
+        double &out_scale)
+    {
+        float safe_tile_size = tile_size > 1.0f ? tile_size : 1.0f;
+        int safe_cols = tile_cols_count > 1 ? tile_cols_count : 1;
+        int safe_rows = tile_rows_count > 1 ? tile_rows_count : 1;
+        out_scale = ComputeStreamingCoordinateScale(safe_tile_size, safe_cols, safe_rows);
+
+        int64_t tile_fixed_w = FixedPointGridNavMeshBuilder::MaxInt64(
+            1,
+            FixedPointGridNavMeshBuilder::RoundDoubleToInt64((double)safe_tile_size * out_scale));
+        int64_t tile_fixed_h = tile_fixed_w;
+
+        Aabb tile_bounds{
+            .minX = (float)((double)world_tile_x * (double)safe_tile_size),
+            .maxX = (float)((double)(world_tile_x + 1) * (double)safe_tile_size),
+            .minY = (float)((double)world_tile_y * (double)safe_tile_size),
+            .maxY = (float)((double)(world_tile_y + 1) * (double)safe_tile_size)};
+
+        float overlap_eps = 1.0e-3f;
+        vector<Obstacle> tile_obstacles;
+        vector<uint64_t> tile_hashes;
+        vector<unsigned char> tile_walk_states;
+
+        int static_total = static_obstacles.size();
+        for (int i = 0; i < static_total; i++)
+        {
+            if (static_obstacles[i].obstacleCorners.size() >= 3 &&
+                (static_obstacles[i].is_walkability_enabled || static_obstacles[i].is_dynamic_walkability))
+            {
+                Aabb ob = ComputeObstacleAabb(static_obstacles[i]);
+                if (!(ob.maxX + overlap_eps < tile_bounds.minX ||
+                      ob.minX - overlap_eps > tile_bounds.maxX ||
+                      ob.maxY + overlap_eps < tile_bounds.minY ||
+                      ob.minY - overlap_eps > tile_bounds.maxY))
+                {
+                    tile_obstacles.push_back(static_obstacles[i]);
+                    tile_hashes.push_back(ComputeObstacleGeometryHashQuantized(static_obstacles[i], out_scale));
+                    tile_walk_states.push_back(static_obstacles[i].is_walkability_enabled ? 1 : 0);
+                }
+            }
+        }
+
+        int count = tile_obstacles.size();
+        vector<int> sort_indices;
+        sort_indices.resize(count);
+        for (int k = 0; k < count; k++)
+        {
+            sort_indices[k] = k;
+        }
+        for (int a = 1; a < count; a++)
+        {
+            int key_idx = sort_indices[a];
+            uint64_t key_h = tile_hashes[key_idx];
+            unsigned char key_w = tile_walk_states[key_idx];
+            int insert_pos = a;
+            for (int b = a - 1; b >= 0; b--)
+            {
+                int cmp_idx = sort_indices[b];
+                uint64_t cmp_h = tile_hashes[cmp_idx];
+                unsigned char cmp_w = tile_walk_states[cmp_idx];
+                if (cmp_h > key_h || (cmp_h == key_h && cmp_w > key_w))
+                {
+                    sort_indices[b + 1] = cmp_idx;
+                    insert_pos = b;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            sort_indices[insert_pos] = key_idx;
+        }
+
+        vector<uint64_t> sorted_hashes;
+        vector<unsigned char> sorted_walk_states;
+        sorted_hashes.resize(count);
+        sorted_walk_states.resize(count);
+        for (int k = 0; k < count; k++)
+        {
+            int src_idx = sort_indices[k];
+            sorted_hashes[k] = tile_hashes[src_idx];
+            sorted_walk_states[k] = tile_walk_states[src_idx];
+        }
+
+        BuildSingleTile(
+            out_tile,
+            world_tile_x,
+            world_tile_y,
+            tile_bounds,
+            out_scale,
+            tile_fixed_w,
+            tile_fixed_h,
+            tile_obstacles,
+            count,
+            tile_hashes,
+            tile_walk_states,
+            sorted_hashes,
+            sorted_walk_states,
+            reason);
+    }
+
+    void TiledFixedPointNavMeshBuilder::InjectPrefetchedTiles(
+        vector<NavMeshTile> &in_tiles,
+        double in_scale)
+    {
+        prefetched_tiles.swap(in_tiles);
+        prefetched_tiles_scale = in_scale;
     }
 
     Aabb TiledFixedPointNavMeshBuilder::ComputeObstacleAabb(const Obstacle &obstacle)
@@ -790,32 +1073,7 @@ namespace rts
             int old_origin_y = streaming_world_tile_origin_y;
             double old_scale = coordinate_scale;
 
-            double span_x = (double)streaming_tile_cols * (double)streaming_tile_size;
-            double span_y = (double)streaming_tile_rows * (double)streaming_tile_size;
-            double max_span = span_x > span_y ? span_x : span_y;
-            if (max_span < 1.0)
-            {
-                max_span = 1.0;
-            }
-
-            double scale_from_span = 1048576.0 / max_span;
-            double target_scale = 256.0;
-            int scale_steps = 0;
-            while (target_scale > scale_from_span && target_scale > 1.0 && scale_steps < 16)
-            {
-                target_scale = target_scale * 0.5;
-                scale_steps++;
-            }
-            if (scale_steps >= 16)
-            {
-                Debug::log("TiledFixedPointNavMeshBuilder streaming scale step limit reached");
-            }
-            if (target_scale < 1.0)
-            {
-                target_scale = 1.0;
-            }
-
-            coordinate_scale = target_scale;
+            coordinate_scale = ComputeStreamingCoordinateScale(streaming_tile_size, streaming_tile_cols, streaming_tile_rows);
             inverse_coordinate_scale = 1.0 / coordinate_scale;
 
             int64_t tile_fixed_w = FixedPointGridNavMeshBuilder::MaxInt64(
@@ -865,6 +1123,7 @@ namespace rts
             int total_tiles = tile_cols * tile_rows;
             tiles.resize(total_tiles);
             last_reused_tiles_count = 0;
+            last_prefetched_tiles_consumed = 0;
 
             bool track_shift = can_reuse && old_scale == coordinate_scale && slotted_mesh_valid;
             streaming_shift_pending = track_shift;
@@ -921,6 +1180,37 @@ namespace rts
                         }
                     }
 
+                    if (!reused &&
+                        prefetched_tiles.size() > 0 &&
+                        prefetched_tiles_scale == coordinate_scale)
+                    {
+                        int pref_count = prefetched_tiles.size();
+                        for (int p = 0; p < pref_count; p++)
+                        {
+                            if (!reused &&
+                                prefetched_tiles[p].has_built &&
+                                prefetched_tiles[p].world_tile_x == wtx &&
+                                prefetched_tiles[p].world_tile_y == wty &&
+                                prefetched_tiles[p].fixed_width == tile_fixed_w &&
+                                prefetched_tiles[p].fixed_height == tile_fixed_h)
+                            {
+                                std::swap(tiles[t], prefetched_tiles[p]);
+                                tiles[t].tile_x = tx;
+                                tiles[t].tile_y = ty;
+                                tiles[t].fixed_origin_x = tile_x_fixed[tx];
+                                tiles[t].fixed_origin_y = tile_y_fixed[ty];
+                                tiles[t].bounds = Aabb{
+                                    .minX = tile_x_world[tx],
+                                    .maxX = tile_x_world[tx + 1],
+                                    .minY = tile_y_world[ty],
+                                    .maxY = tile_y_world[ty + 1]};
+                                tiles[t].is_inserted_in_slots = false;
+                                last_prefetched_tiles_consumed++;
+                                reused = true;
+                            }
+                        }
+                    }
+
                     if (!reused)
                     {
                         tiles[t].tile_x = tx;
@@ -970,6 +1260,8 @@ namespace rts
                 }
             }
 
+            prefetched_tiles.clear();
+            prefetched_tiles_scale = 0.0;
             streaming_world_tile_origin_x = new_origin_x;
             streaming_world_tile_origin_y = new_origin_y;
             has_static_tile_cache = false;
@@ -1120,7 +1412,7 @@ namespace rts
                 for (int i = 0; i < clamped_static_count; i++)
                 {
                     cached_static_aabbs[i] = ComputeObstacleAabb(obstacles[i]);
-                    cached_static_geom_hashes[i] = ComputeObstacleGeometryHash(obstacles[i]);
+                    cached_static_geom_hashes[i] = ComputeObstacleGeometryHashQuantized(obstacles[i], coordinate_scale);
                 }
                 has_static_cache = true;
                 cached_static_count = clamped_static_count;
@@ -1275,7 +1567,7 @@ namespace rts
                 }
                 else
                 {
-                    obs_geom_hashes[i] = ComputeObstacleGeometryHash(obstacles[i]);
+                    obs_geom_hashes[i] = ComputeObstacleGeometryHashQuantized(obstacles[i], coordinate_scale);
                     obs_walk_states[i] = obstacles[i].is_walkability_enabled ? 1 : 0;
 
                     int tx0 = 0;
@@ -1525,77 +1817,21 @@ namespace rts
                     {
                         last_dirty_tiles_count++;
                         tile_geom_dirty[t] = 1;
-                        tiles[t].builder.BuildArrangementWithScale(
-                            temp_tile_obstacles,
+                        BuildSingleTile(
+                            tiles[t],
+                            tiles[t].world_tile_x,
+                            tiles[t].world_tile_y,
                             tiles[t].bounds,
-                            (double)tiles[t].bounds.minX,
-                            (double)tiles[t].bounds.minY,
                             coordinate_scale,
                             tiles[t].fixed_width,
                             tiles[t].fixed_height,
-                            false,
+                            temp_tile_obstacles,
                             s_count,
-                            tiles[t].points,
-                            tiles[t].constraint_edges,
-                            tiles[t].world_bound_corners_count);
-
-                        tiles[t].delaunator.Create(tiles[t].points);
-                        tiles[t].delaunator.ClearTemporaryLists();
-                        tiles[t].constrainautor.Create(tiles[t].delaunator, tiles[t].constraint_edges, reason);
-
-                        tiles[t].unwalkable_components_count = tiles[t].builder.ResolveWalkabilityAndComponents(
-                            tiles[t].delaunator,
-                            tiles[t].constrainautor.consd,
-                            tiles[t].points,
-                            tiles[t].triangles_walkability,
-                            tiles[t].edges_walkability,
-                            tiles[t].triangle_walkable_region_ids);
-                        tiles[t].constrainautor.ClearTemporaryListsKeepConstrainedEdges();
-
-                        tiles[t].fixed_x = tiles[t].builder.compacted_vertex_x;
-                        tiles[t].fixed_y = tiles[t].builder.compacted_vertex_y;
-
-                        int max_region = -1;
-                        int tri_count = tiles[t].triangle_walkable_region_ids.size();
-                        for (int tri = 0; tri < tri_count; tri++)
-                        {
-                            if (tiles[t].triangle_walkable_region_ids[tri] > max_region)
-                            {
-                                max_region = tiles[t].triangle_walkable_region_ids[tri];
-                            }
-                        }
-                        tiles[t].walkable_regions_count = max_region + 1;
-
-                        ExtractAndSortTileBorderEdges(tiles[t]);
-
-                        int tile_tri_count = tiles[t].delaunator.trianglesLen / 3;
-                        int tile_res = FixedPointGridNavMeshBuilder::ClampInt(
-                            MathUtils::round_to_int(MathUtils::sqrt((float)(tile_tri_count > 1 ? tile_tri_count : 1))),
-                            2,
-                            32);
-                        float grid_pad = MathUtils::max(1.0e-2f, (tiles[t].bounds.maxX - tiles[t].bounds.minX) * 1.0e-4f);
-                        Aabb tile_grid_bounds{
-                            .minX = tiles[t].bounds.minX - grid_pad,
-                            .maxX = tiles[t].bounds.maxX + grid_pad,
-                            .minY = tiles[t].bounds.minY - grid_pad,
-                            .maxY = tiles[t].bounds.maxY + grid_pad};
-                        tiles[t].triangulation_grid_search.BeginCreate(tile_grid_bounds, tile_res);
-                        for (int tri = 0; tri < tile_tri_count; tri++)
-                        {
-                            int base_e = tri * 3;
-                            Float2 p1 = tiles[t].points[tiles[t].delaunator.triangles[base_e]];
-                            Float2 p2 = tiles[t].points[tiles[t].delaunator.triangles[base_e + 1]];
-                            Float2 p3 = tiles[t].points[tiles[t].delaunator.triangles[base_e + 2]];
-                            tiles[t].triangulation_grid_search.RasterizeTriangle(tri, p1, p2, p3);
-                        }
-                        tiles[t].triangulation_grid_search.FinishCreate();
-
-                        tiles[t].has_built = true;
-                        tiles[t].last_static_obstacles_count = s_count;
-                        tiles[t].last_geom_hashes = temp_tile_hashes;
-                        tiles[t].last_walk_states = temp_tile_walk_states;
-                        tiles[t].last_sorted_geom_hashes = temp_sorted_geom_hashes;
-                        tiles[t].last_sorted_walk_states = temp_sorted_walk_states;
+                            temp_tile_hashes,
+                            temp_tile_walk_states,
+                            temp_sorted_geom_hashes,
+                            temp_sorted_walk_states,
+                            reason);
                     }
                 }
             }
@@ -1853,6 +2089,8 @@ namespace rts
         removed_tri_marks.clear();
         added_tri_marks.clear();
         current_delta_mark = 0;
+        prefetched_tiles.clear();
+        prefetched_tiles_scale = 0.0;
         streaming_shift_pending = false;
         streaming_scale_changed = false;
         streaming_old_to_new_tile.clear();
